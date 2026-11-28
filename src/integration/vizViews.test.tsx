@@ -29,6 +29,20 @@ describe("visualization switcher", () => {
     }
   });
 
+  it("opens a concept from the canvas with the keyboard, including captions hidden visually", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await openBundle(user);
+    const graph = screen.getByRole("listbox", { name: /concept graph/i });
+    graph.focus();
+    await user.keyboard("{ArrowRight}");
+    const id = graph.getAttribute("aria-activedescendant");
+    const option = within(graph).getAllByRole("option").find((item) => item.id === id);
+    if (!option?.textContent) throw new Error("Missing the focused concept");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: option.textContent })).toBeInTheDocument();
+  });
+
   it("switching to treemap swaps the pane and drops graph-only chrome", async () => {
     const user = userEvent.setup();
     const { container } = renderApp();

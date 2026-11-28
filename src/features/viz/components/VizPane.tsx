@@ -20,7 +20,7 @@ import {
 } from "@/shared/selectors.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
 import { buildVizTreeAuto, findVizNode, vizPath, type VizNode } from "@/features/viz/hierarchy.ts";
-import { readVizColors, type VizColors } from "@/features/viz/nivoTheme.ts";
+import { useVizColors } from "@/features/viz/nivoTheme.ts";
 import type { HierarchyVizProps } from "@/features/viz/props.ts";
 import { ErrorBoundary } from "@/features/shell/components/ErrorBoundary.tsx";
 import { GraphView } from "@/features/viz/components/GraphView.tsx";
@@ -50,22 +50,7 @@ export function VizPane() {
 function HierarchyPane({ view }: { view: Exclude<VizView, "graph"> }) {
   const { state, actions } = useApp();
 
-  // Resolved role colors for nivo (its theme is plain JS, not var()-aware).
-  // A naive render-time read lags one theme change behind: applyTheme flips
-  // the CSS variables in an AppProvider effect AFTER this component renders.
-  // So watch the same signal the stylesheet keys on — data-theme on the
-  // document root — and re-resolve when it actually changes (also catches an
-  // OS scheme flip under the "system" setting).
-  const [colors, setColors] = useState<VizColors>(readVizColors);
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    const observer = new MutationObserver(() => setColors(readVizColors()));
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => observer.disconnect();
-  }, []);
+  const colors = useVizColors();
 
   // Drill position, shared across the three views. Reset on bundle switch
   // (ids belong to the old bundle); clamped below if filters remove the node.

@@ -24,6 +24,7 @@ generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
 | `Esc` | Close the launcher / dialog / deselect |
 | `↑` `↓` | Move through results / the sidebar |
 | `Enter` | Open the highlighted concept |
+| Arrow keys, then `Enter` or `Space` | With the Canvas graph focused, move to a concept, then open it |
 | `←` `→` (Alt) | Back / forward in [navigation history](../features/navigation.md) (per tab) |
 | `Ctrl/Cmd + T` | New reader [tab](../features/navigation.md) (empty; pick its concept anywhere) |
 | `Ctrl/Cmd + W` | Close the active tab (the last tab never closes) |

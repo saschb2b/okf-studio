@@ -2,11 +2,12 @@
 // canvas Graph View, selectable in Controls → Renderer. It runs the force
 // simulation on the GPU (scales to very large graphs), colors nodes by Louvain
 // community, and keeps the essentials: click-to-open, hover highlight (cosmos's
-// native greyout), focus mode, and an HTML label overlay for the selected and
+// native greyout), focus mode, and a collision-aware label overlay for the selected and
 // hovered concepts (cosmos draws no text itself). See docs/features/graph-view.md.
 
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { createGraphLabels, type Box } from "@/features/viz/graph/labels.ts";
+import { trackedLabels, type GpuLabelData } from "@/features/viz/graph/trackedLabels.ts";
 import { Graph } from "@cosmos.gl/graph";
 import { useApp } from "@/shared/store.tsx";
 import type { Actions } from "@/shared/store.tsx";
@@ -14,14 +15,8 @@ import { buildEdges, conceptById, egoIds, isVisible } from "@/shared/selectors.t
 import { louvain } from "@/features/viz/graph/community.ts";
 import { graphBackbone, maxPerNodeFor } from "@/features/viz/graph/backbone.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import { VIZ_FALLBACK } from "@/features/viz/nivoTheme.ts";
+import type { VizColors } from "@/features/viz/nivoTheme.ts";
 import "./CosmosGraph.css";
-
-/** Read a CSS custom property off the document root. */
-function cssVar(name: string): string {
-  if (typeof getComputedStyle === "undefined") return "";
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
 
 // Resolve any CSS color (hsl/hex/named) to normalized [r,g,b] 0-1 via a 1×1
 // canvas — cosmos.gl reads color arrays as 0-1 channels.
@@ -50,27 +45,14 @@ function rgb01(css: string): [number, number, number] {
 /** How often a settling layout is refit, and how long each refit glides. */
 const FOLLOW_INTERVAL_MS = 500;
 
-interface GData {
-  ids: string[];
-  titles: string[];
-  index: Map<string, number>;
-  /** Per point: the drawn links touching it and the points at their far ends. */
-  linksOf: number[][];
-  neighborsOf: number[][];
-}
-
-interface Label {
-  id: string;
-  title: string;
-  x: number;
-  y: number;
-}
-
-export function CosmosGraph() {
+export function CosmosGraph({ controls, colors }: { controls: Box[]; colors: VizColors }) {
   const { state, actions } = useApp();
   const wrapRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<Graph | null>(null);
-  const dataRef = useRef<GData>({
+  const dataRef = useRef<GpuLabelData>({
+    types: [],
+    sizes: new Float32Array(),
+    directions: [],
     ids: [],
     titles: [],
     index: new Map(),
@@ -78,7 +60,14 @@ export function CosmosGraph() {
     neighborsOf: [],
   });
   const hoverRef = useRef<number | null>(null);
-  const trackedRef = useRef("");
+  const layerRef = useRef<HTMLCanvasElement>(null);
+  const painterRef = useRef<ReturnType<typeof createGraphLabels> | null>(null);
+  const sampleRef = useRef<ReturnType<typeof trackedLabels> | null>(null);
+  const controlsRef = useRef<Box[]>([]);
+  const versionRef = useRef(0);
+  const colorsRef = useRef(colors);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+  const pointHoverRef = useRef<number | null>(null);
   // Auto-framing state for a settling layout: whether the user has taken the
   // view (pan, zoom, drag) and when the view last refit.
   const userViewRef = useRef(false);
@@ -91,53 +80,104 @@ export function CosmosGraph() {
     actionsRef.current = actions;
     selectedRef.current = state.activeConceptId;
   });
-  const [labels, setLabels] = useState<Label[]>([]);
   // cosmos.gl creates its WebGL device asynchronously, so a missing WebGL
   // rejects `graph.ready` instead of throwing from the effect. Rethrowing it
   // during render hands it to the ErrorBoundary around this renderer.
   const [initError, setInitError] = useState<Error | null>(null);
   if (initError) throw initError;
 
-  // Reposition the active label set (selected + hovered + hovered's neighbors)
-  // from current world positions. Cheap: only a handful of points are tracked,
-  // so the GPU read-back stays small however large the graph is.
-  function positionLabels() {
-    const g = graphRef.current;
+  function positionLabels(simulating?: boolean) {
+    const g = graphRef.current,
+      data = dataRef.current,
+      layer = layerRef.current;
+    const painter = painterRef.current;
+    if (!g?.isReady || !layer || !painter) return;
+    const ctx = layer.getContext("2d");
+    if (!ctx) return;
+    const selected = data.index.get(selectedRef.current ?? "") ?? null,
+      hovered = hoverRef.current;
+    let sample = sampleRef.current;
+    if (sample?.data !== data || sample.selected !== selected || sample.hovered !== hovered) {
+      sample = trackedLabels(data, selected, hovered);
+      g.trackPointPositionsByIndices(sample.tracked);
+      sampleRef.current = sample;
+    }
+    const w = layer.clientWidth,
+      h = layer.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3_500_000 / (w * h)));
+    if (layer.width !== Math.round(w * dpr) || layer.height !== Math.round(h * dpr)) {
+      layer.width = Math.round(w * dpr);
+      layer.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    // A settling overlay can use the last completed frame without stalling WebGL.
+    const moving = simulating ?? g.isSimulationRunning;
+    const positions = g.getTrackedPointPositionsMap({ nonBlocking: moving });
+    sample.tracked.forEach((i, j) => {
+      const p = positions.get(i),
+        n = sample.scene.nodes[j];
+      n.r = g.spaceToScreenRadius(g.getPointRadiusByIndex(i) ?? data.sizes[i]);
+      [n.x, n.y] =
+        p && Number.isFinite(p[0]) && Number.isFinite(p[1])
+          ? g.spaceToScreenPosition(p)
+          : [NaN, NaN];
+    });
+    const c = colorsRef.current;
+    painter.draw({
+      ctx,
+      data: sample.scene,
+      size: { w, h },
+      view: { tx: 0, ty: 0, scale: 1 },
+      display: { nodeScale: 1, labelScale: 1 },
+      selected: sample.local.get(selected ?? -1) ?? null,
+      hover: sample.local.get(hovered ?? -1) ?? null,
+      animating: moving,
+      positionVersion: ++versionRef.current,
+      controls: controlsRef.current,
+      colors: { ...c, labelSurface: c.bgElev },
+    });
+  }
+
+  function captionAt(x: number, y: number, follow = false) {
+    const box = layerRef.current?.getBoundingClientRect(),
+      sample = sampleRef.current;
+    if (!sample || !box) return null;
+    const local = painterRef.current?.hit(
+      x - box.left,
+      y - box.top,
+      follow ? (sample.data.ids[hoverRef.current ?? -1] ?? "") : "",
+    );
+    return local === undefined ? null : (sample.tracked[local] ?? null);
+  }
+
+  function updateHover() {
+    const pointer = pointerRef.current;
+    const i = (pointer ? captionAt(pointer.x, pointer.y, true) : null) ?? pointHoverRef.current;
+    if (i === hoverRef.current) return;
+    hoverRef.current = i;
     const data = dataRef.current;
-    if (!g?.isReady) return;
-    const ids = new Set<string>();
-    if (selectedRef.current) ids.add(selectedRef.current);
-    if (hoverRef.current != null) {
-      const hid = data.ids[hoverRef.current];
-      if (hid) ids.add(hid);
-      for (const a of data.neighborsOf[hoverRef.current] ?? []) {
-        const id = data.ids[a];
-        if (id) ids.add(id);
-      }
-    }
-    const tracked: number[] = [];
-    for (const id of ids) {
-      const i = data.index.get(id);
-      if (i != null) tracked.push(i);
-    }
-    const key = tracked.join(",");
-    if (key !== trackedRef.current) {
-      g.trackPointPositionsByIndices(tracked);
-      trackedRef.current = key;
-    }
-    if (tracked.length === 0) {
-      setLabels([]);
-      return;
-    }
-    const pos = g.getTrackedPointPositionsMap();
-    const next: Label[] = [];
-    for (const i of tracked) {
-      const p = pos.get(i);
-      if (!p || !Number.isFinite(p[0])) continue;
-      const [sx, sy] = g.spaceToScreenPosition(p);
-      next.push({ id: data.ids[i], title: data.titles[i], x: sx, y: sy });
-    }
-    setLabels(next);
+    const selected = data.index.get(selectedRef.current ?? "");
+    const link = i === null || selected === undefined ? -1 : data.neighborsOf[i].indexOf(selected);
+    const trace =
+      i !== null &&
+      selected !== undefined &&
+      link >= 0 &&
+      (data.neighborsOf[i].length > 12 || data.neighborsOf[selected].length > 12);
+    graphRef.current?.setConfigPartial({
+      highlightedPointIndices:
+        i === null ? undefined : trace ? [i, selected] : [i, ...data.neighborsOf[i]],
+      highlightedLinkIndices:
+        i === null
+          ? undefined
+          : trace
+            ? [data.linksOf[i][link]]
+            : data.neighborsOf[i].length > 12
+              ? []
+              : data.linksOf[i],
+    });
+    positionLabels();
   }
 
   // Keep a settling layout framed: the seed ring is far wider than the settled
@@ -154,10 +194,13 @@ export function CosmosGraph() {
     g.fitView(final ? 400 : FOLLOW_INTERVAL_MS);
   }
 
+  const updatePointHover = useEffectEvent(updateHover);
+
   // Create the cosmos graph once; handlers read refs to stay current.
   useEffect(() => {
     const div = wrapRef.current;
     if (!div) return;
+    painterRef.current = createGraphLabels();
     const graph = new Graph(div, {
       backgroundColor: "rgba(0,0,0,0)",
       spaceSize: 4096,
@@ -180,7 +223,8 @@ export function CosmosGraph() {
       simulationFriction: 0.85,
       simulationDecay: 1000,
       onClick: (index, _pos, event) => {
-        const id = index != null ? (dataRef.current.ids[index] ?? null) : null;
+        const hit = captionAt(event.clientX, event.clientY, true) ?? index;
+        const id = hit != null ? (dataRef.current.ids[hit] ?? null) : null;
         // Ctrl/Cmd+click opens the node in a background reader tab (Shift to
         // also switch); plain click keeps the shared-selection behavior.
         if (id && (event.ctrlKey || event.metaKey)) {
@@ -190,23 +234,12 @@ export function CosmosGraph() {
         }
       },
       onPointMouseOver: (index) => {
-        hoverRef.current = index;
-        const data = dataRef.current;
-        // Highlight the node, its neighbors, and its own links; cosmos greys
-        // out the rest.
-        graphRef.current?.setConfigPartial({
-          highlightedPointIndices: [index, ...(data.neighborsOf[index] ?? [])],
-          highlightedLinkIndices: data.linksOf[index] ?? [],
-        });
-        positionLabels();
+        pointHoverRef.current = index;
+        updatePointHover();
       },
       onPointMouseOut: () => {
-        hoverRef.current = null;
-        graphRef.current?.setConfigPartial({
-          highlightedPointIndices: undefined,
-          highlightedLinkIndices: undefined,
-        });
-        positionLabels();
+        pointHoverRef.current = null;
+        updatePointHover();
       },
       onZoomStart: (_event, userDriven) => {
         if (userDriven) userViewRef.current = true;
@@ -219,7 +252,10 @@ export function CosmosGraph() {
         positionLabels();
         followLayout(false);
       },
-      onSimulationEnd: () => followLayout(true),
+      onSimulationEnd: () => {
+        followLayout(true);
+        positionLabels(false);
+      },
     });
     graphRef.current = graph;
     graph.ready.then(
@@ -229,7 +265,7 @@ export function CosmosGraph() {
         setInitError(err instanceof Error ? err : new Error(String(err)));
       },
     );
-    // Keep the HTML label overlay aligned with the canvas when the window (and
+    // Keep the label overlay aligned with the canvas when the window (and
     // so the graph container) resizes — otherwise, once the simulation settles,
     // labels drift from their points until the next hover/zoom re-runs layout.
     const ro = new ResizeObserver(() => positionLabels());
@@ -238,9 +274,9 @@ export function CosmosGraph() {
       ro.disconnect();
       graph.destroy();
       graphRef.current = null;
-      trackedRef.current = "";
+      painterRef.current = null;
+      sampleRef.current = null;
     };
-
   }, []);
 
   // Rebuild graph data when the bundle, filters, focus, or theme change.
@@ -253,9 +289,7 @@ export function CosmosGraph() {
     // falls back to the whole graph, as in the canvas renderer.
     const focusId = conceptById(bundle, state.activeConceptId)?.id ?? null;
     const restrict =
-      state.graphMode === "focus" && focusId
-        ? egoIds(bundle, focusId, state.focusDepth)
-        : null;
+      state.graphMode === "focus" && focusId ? egoIds(bundle, focusId, state.focusDepth) : null;
     const filter = { query: "", hiddenTypes: state.hiddenTypes, activeTag: state.activeTag };
     const visible = bundle.concepts.filter(
       (c) => isVisible(c, filter) && (restrict === null || restrict.has(c.id)),
@@ -284,6 +318,8 @@ export function CosmosGraph() {
     const linkPairs: number[] = [];
     const linksOf: number[][] = ids.map(() => []);
     const neighborsOf: number[][] = ids.map(() => []);
+    const directions: number[][] = ids.map(() => []);
+    const arcs = new Set(directed.map((e) => e.a * ids.length + e.b));
     for (const e of graphBackbone({
       n: ids.length,
       directed,
@@ -294,15 +330,19 @@ export function CosmosGraph() {
       linkPairs.push(e.a, e.b);
       linksOf[e.a].push(link);
       linksOf[e.b].push(link);
+      const dir =
+        Number(arcs.has(e.a * ids.length + e.b)) | (Number(arcs.has(e.b * ids.length + e.a)) << 1);
+      directions[e.a].push(dir);
+      directions[e.b].push((dir >> 1) | ((dir & 1) << 1));
       neighborsOf[e.a].push(e.b);
       neighborsOf[e.b].push(e.a);
     }
-    dataRef.current = { ids, titles, index, linksOf, neighborsOf };
+
     const palette = buildTypePalette([...new Set(comm.map(String))], dark);
     const maxDeg = visible.reduce((m, c) => Math.max(m, c.degree), 0) || 1;
 
     const positions = new Float32Array(ids.length * 2);
-    const colors = new Float32Array(ids.length * 4);
+    const pointColors = new Float32Array(ids.length * 4);
     const sizes = new Float32Array(ids.length);
     const cx = 2048;
     const cy = 2048;
@@ -312,15 +352,25 @@ export function CosmosGraph() {
       positions[i * 2] = cx + Math.cos(angle) * radius;
       positions[i * 2 + 1] = cy + Math.sin(angle) * radius;
       const [r, g, b] = rgb01(palette.color(String(comm[i] ?? 0)));
-      colors[i * 4] = r;
-      colors[i * 4 + 1] = g;
-      colors[i * 4 + 2] = b;
-      colors[i * 4 + 3] = 1;
+      pointColors[i * 4] = r;
+      pointColors[i * 4 + 1] = g;
+      pointColors[i * 4 + 2] = b;
+      pointColors[i * 4 + 3] = 1;
       sizes[i] = 5 + Math.sqrt(c.degree / maxDeg) * 13;
     });
 
+    dataRef.current = {
+      types: visible.map((c) => c.type),
+      sizes,
+      directions,
+      ids,
+      titles,
+      index,
+      linksOf,
+      neighborsOf,
+    };
     const links = new Float32Array(linkPairs);
-    const [lr, lg, lb] = rgb01(cssVar("--text-dim") || VIZ_FALLBACK.textDim);
+    const [lr, lg, lb] = rgb01(colors.textDim);
     const linkColors = new Float32Array((linkPairs.length / 2) * 4);
     for (let i = 0; i < linkColors.length; i += 4) {
       linkColors[i] = lr;
@@ -331,12 +381,14 @@ export function CosmosGraph() {
 
     // The hovered index may not survive the new point set.
     hoverRef.current = null;
+    pointHoverRef.current = null;
+    pointerRef.current = null;
     graph.setConfigPartial({
       highlightedPointIndices: undefined,
       highlightedLinkIndices: undefined,
     });
     graph.setPointPositions(positions);
-    graph.setPointColors(colors);
+    graph.setPointColors(pointColors);
     graph.setPointSizes(sizes);
     graph.setLinks(links);
     graph.setLinkColors(linkColors);
@@ -360,28 +412,31 @@ export function CosmosGraph() {
     state.activeConceptId,
     state.linkDensity,
     state.settings.theme,
+    colors.textDim,
   ]);
 
-  // Reposition labels when the selection changes (node set is unchanged).
+  // Repaint when a stationary graph is selected or UI chrome moves over it.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    controlsRef.current = controls;
+    colorsRef.current = colors;
     positionLabels();
-  }, [state.activeConceptId]);
+  }, [state.activeConceptId, controls, colors]);
 
   return (
-    <div className="cosmos-wrap">
+    <div
+      className="cosmos-wrap"
+      onPointerMove={(e) => {
+        pointerRef.current = { x: e.clientX, y: e.clientY };
+        updateHover();
+      }}
+      onPointerLeave={() => {
+        pointerRef.current = null;
+        pointHoverRef.current = null;
+        updateHover();
+      }}
+    >
       <div ref={wrapRef} className="cosmos-canvas" />
-      <div className="cosmos-labels" aria-hidden="true">
-        {labels.map((l) => (
-          <span
-            key={l.id}
-            className="cosmos-label"
-            style={{ "--x": `${l.x}px`, "--y": `${l.y}px` } as CSSProperties}
-          >
-            {l.title}
-          </span>
-        ))}
-      </div>
+      <canvas ref={layerRef} className="cosmos-labels" aria-hidden="true" />
       <button
         type="button"
         className="cosmos-fit"

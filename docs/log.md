@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-11-28
+
+* **Update**: The [relationship graph](features/graph-view.md) places captions in free screen space and reveals more names as you zoom. Hovering a point at a dense hub traces its connection. Canvas also supports reading and opening points with the keyboard.
+
 ## 2026-11-12
 
 * **Release**: 0.12.0. Open from URL opens private GitHub repositories, and a bundle kept in a repository's `.okf/` directory is detected. A minor rather than a patch: it adds a capability, and Studio can now read GitHub credentials already on the machine when GitHub refuses an anonymous request.

@@ -25,6 +25,7 @@ if (typeof HTMLCanvasElement !== "undefined") {
       fillRect: noop,
       beginPath: noop,
       arc: noop,
+      roundRect: noop,
       moveTo: noop,
       lineTo: noop,
       stroke: noop,

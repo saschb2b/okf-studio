@@ -33,7 +33,7 @@ The [graph](../features/graph-view.md) renders on a **canvas**. Node positions a
 - **Barnes–Hut quad-tree repulsion**: the quad-tree approximates the many-body force per cell, with accuracy set by a theta threshold. That reduces the O(n²) step toward **O(n log n)**, so thousands of nodes stay interactive. Each body carries a **degree-weighted** mass, and link attraction uses ForceAtlas2's **LinLog** model, a gentle log pull rather than Hooke. Hubs therefore spread their neighbours and clusters separate into a neat distribution, with no separate community-detection pass and no central tangle.
 - **Collision**: a short-range pass over the same spatial structure keeps nodes from overlapping without scanning every pair.
 - **A cooling schedule**: every force scales by a decaying `alpha`. The loop stops once the layout settles, so an idle graph costs nothing. A hard velocity cap keeps the simulation numerically stable instead of letting it explode.
-- **Level-of-detail labels**: only dots when zoomed out. Labels fade in past a zoom threshold, and for the selection or hover, so text never dominates the frame.
+- **Graph labels** use a screen-space grid to avoid nodes and controls. Canvas caches caption measurements and reuses placements while the layout is stationary. Panning, zooming and layout changes update the available space. GPU tracks at most 32 contextual points alongside the selected and hovered points.
 
 # Client-side filtering and virtualized lists
 

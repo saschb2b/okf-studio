@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => ({
     // dependencies while Vite finishes crawling instead of blocking startup.
     holdUntilCrawlEnd: mode === "test" ? false : undefined,
     include: [
+      "@base-ui/react/slider",
       "lodash/merge.js",
       "use-sync-external-store/shim/index.js",
       "use-sync-external-store/shim/with-selector.js",

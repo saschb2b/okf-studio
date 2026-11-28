@@ -13,9 +13,10 @@
 // React Compiler is enabled: no manual useMemo/useCallback/memo. Imperative
 // canvas/sim state lives in refs and effects.
 
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type {
+  KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   WheelEvent as ReactWheelEvent,
@@ -41,11 +42,13 @@ const CosmosGraph = lazy(() =>
   })),
 );
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import { VIZ_FALLBACK } from "@/features/viz/nivoTheme.ts";
+import { useVizColors } from "@/features/viz/nivoTheme.ts";
 import { ErrorBoundary } from "@/features/shell/components/ErrorBoundary.tsx";
 import { GraphControls } from "@/features/viz/components/GraphControls.tsx";
 import { VizSwitcher } from "@/features/viz/components/VizSwitcher.tsx";
 import type { Concept } from "@/shared/types.ts";
+import { createGraphLabels, type Box } from "@/features/viz/graph/labels.ts";
+import { observeGraphControls } from "@/features/viz/graph/controlsBounds.ts";
 import { renderGraph } from "@/features/viz/graph/render.ts";
 import type {
   Display,
@@ -134,8 +137,16 @@ export function GraphView() {
   const drawReqRef = useRef<number | null>(null);
   const alphaRef = useRef(1); // simulation cooling factor; decays to ALPHA_MIN then rests
   const hoverRef = useRef<number | null>(null);
-  // Screen-px label widths, cached per (font-size, title) across frames.
-  const labelWidthRef = useRef<Map<string, number>>(new Map());
+  const [labels] = useState(createGraphLabels);
+  const colors = useVizColors();
+  const colorsRef = useRef(colors);
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
+  const [controls, setControls] = useState<Box[]>([]);
+  const controlsRef = useRef<Box[]>([]);
+  const keyboardRef = useRef<string | null>(null);
+  const [keyboardId, setKeyboardId] = useState<string | null>(null);
+  const graphId = useId();
+  const positionVersion = useRef(0);
   // RAF id of the in-flight view tween (fit / zoom-button glide), if any.
   const viewTweenRef = useRef<number | null>(null);
   const paramsRef = useRef<SimParams>({
@@ -162,17 +173,7 @@ export function GraphView() {
 
   // ---- Drawing -------------------------------------------------------------
 
-  function cssVar(name: string): string {
-    const el = containerRef.current;
-    if (!el) return "";
-    return getComputedStyle(el).getPropertyValue(name).trim();
-  }
-
-  // `animating` (set while the layout is settling) renders only the hub +
-  // always-shown labels, skipping the leaf labels and the O(labels²) collision
-  // cull — the priciest per-frame work, and unnecessary detail while nodes move.
-  // The heavy lifting is renderGraph (../graph/render.ts); this wraps it with the
-  // ref reads and theme-color lookups, so the paint pass stays a pure function.
+  // Node geometry stays in world space. Captions are measured and painted in CSS pixels.
   function draw(animating = false) {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -188,19 +189,16 @@ export function GraphView() {
       data: renderRef.current,
       display: displayRef.current,
       selected: selectedRef.current,
-      hover: hoverRef.current,
+      hover: hoverRef.current ?? renderRef.current.indexById.get(keyboardRef.current ?? "") ?? null,
       animating,
-      labelWidths: labelWidthRef.current,
-      // Fallbacks come from the shared role stand-ins, not a second invented
-      // palette; they only fire when there is no document to read.
+      labels,
+      positionVersion: positionVersion.current,
+      controls: controlsRef.current,
       colors: {
-        bg: cssVar("--bg") || VIZ_FALLBACK.bg,
-        edge: cssVar("--text-dim") || VIZ_FALLBACK.textDim,
-        accent: cssVar("--accent") || VIZ_FALLBACK.accent,
-        text: cssVar("--text") || VIZ_FALLBACK.text,
-        textDim: cssVar("--text-dim") || VIZ_FALLBACK.textDim,
-        nodeStroke: cssVar("--bg") || VIZ_FALLBACK.bg,
-        warn: cssVar("--warn") || VIZ_FALLBACK.warn,
+        ...colorsRef.current,
+        labelSurface: colorsRef.current.bgElev,
+        edge: colorsRef.current.textDim,
+        nodeStroke: colorsRef.current.bg,
       },
     });
   }
@@ -269,7 +267,7 @@ export function GraphView() {
         draw(); // landing frame: full label pass (leaves + collision cull)
         return;
       }
-      draw(true); // moving: hub anchors only, no collision cull
+      draw(true); // keep the smaller collision-checked label set while the layout moves
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
@@ -292,6 +290,7 @@ export function GraphView() {
 
   /** Persist current node positions back into the id-keyed ref. */
   function syncPositions() {
+    positionVersion.current++;
     const data = renderRef.current;
     const store = positionsRef.current;
     for (const node of data.nodes) {
@@ -352,18 +351,13 @@ export function GraphView() {
   // heavy rebuild + re-fit is skipped on pure selection moves in overview mode.
   const restrictKey = restrictIds ? [...restrictIds].sort().join(",") : "";
 
+  const filter = { query: "", hiddenTypes: state.hiddenTypes, activeTag: state.activeTag };
+  const visible = (concepts ?? []).filter(
+    (c) => isVisible(c, filter) && (restrictIds === null || restrictIds.has(c.id)),
+  );
+
   useEffect(() => {
     const list = concepts ?? [];
-    const filter = {
-      query: "",
-      hiddenTypes: state.hiddenTypes,
-      activeTag: state.activeTag,
-    };
-    // Apply type/tag filtering first, then the focus/isolate restriction on top.
-    const visible = list.filter(
-      (c) =>
-        isVisible(c, filter) && (restrictIds === null || restrictIds.has(c.id)),
-    );
 
     const dark = resolveDark(state.settings.theme);
     const types = [...new Set(list.map((c) => c.type))];
@@ -463,8 +457,7 @@ export function GraphView() {
         color: palette.color(c.type),
         clusterColor: "", // filled below once communities are detected
         dim: !matchesQuery(c, state.query),
-        orphan:
-          c.degree === 0 && c.links.length === 0 && c.citedBy.length === 0,
+        orphan: c.degree === 0 && c.links.length === 0 && c.citedBy.length === 0,
         broken: c.brokenLinks.length,
       });
     });
@@ -510,10 +503,7 @@ export function GraphView() {
         (dirSet.has(e.a * nodes.length + e.b) ? 1 : 0) |
         (dirSet.has(e.b * nodes.length + e.a) ? 2 : 0),
     );
-    const clusterPalette = buildTypePalette(
-      [...new Set(comm.map(String))],
-      dark,
-    );
+    const clusterPalette = buildTypePalette([...new Set(comm.map(String))], dark);
     for (let i = 0; i < meta.length; i++) {
       meta[i].clusterColor = clusterPalette.color(String(comm[i] ?? 0));
     }
@@ -522,6 +512,9 @@ export function GraphView() {
       if (!bundleIds.has(id)) store.delete(id);
     }
 
+    const hovered = hoverRef.current == null ? null : renderRef.current.nodes[hoverRef.current]?.id;
+    hoverRef.current = hovered ? (indexById.get(hovered) ?? null) : null;
+    if (keyboardRef.current && !indexById.has(keyboardRef.current)) keyboardRef.current = null;
     renderRef.current = { nodes, edges, edgeDir, meta, indexById, neighbors };
     // The focus/isolate set changed (or this is the first build) — frame the new
     // subgraph so it is centered and readable.
@@ -596,6 +589,26 @@ export function GraphView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [display]);
 
+  useEffect(() => {
+    colorsRef.current = colors;
+    scheduleDraw();
+    // A settled canvas also needs repainting when the OS theme changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colors]);
+
+  const hasNodes = Boolean(concepts?.length);
+  useEffect(() => {
+    const pane = containerRef.current;
+    if (!pane || !hasNodes) return;
+    return observeGraphControls(pane, popup, (boxes) => {
+      controlsRef.current = boxes;
+      setControls(boxes);
+      scheduleDraw();
+    });
+    // scheduleDraw coalesces paints and only reads refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasNodes, popup, renderer]);
+
   // ---- Sizing / HiDPI ------------------------------------------------------
 
   useEffect(() => {
@@ -632,9 +645,9 @@ export function GraphView() {
     const ro = new ResizeObserver(apply);
     ro.observe(container);
     return () => ro.disconnect();
-    // Mount-only: observes the container and draws via refs.
+    // A new canvas needs its own backing store after an empty view or a renderer switch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasNodes, renderer]);
 
   // Stop the loop on unmount.
   // Unmount-only cleanup; both helpers only touch refs.
@@ -684,45 +697,124 @@ export function GraphView() {
     return { x: (px - view.tx) / view.scale, y: (py - view.ty) / view.scale };
   }
 
-  function hitTest(worldX: number, worldY: number): number | null {
-    const data = renderRef.current;
-    // Reverse order so topmost (last drawn) wins.
-    for (let i = data.nodes.length - 1; i >= 0; i--) {
-      const node = data.nodes[i];
-      const dx = worldX - node.x;
-      const dy = worldY - node.y;
-      const hit = node.r * displayRef.current.nodeScale + 3; // slack for easier clicking
-      if (dx * dx + dy * dy <= hit * hit) return i;
+  function hitTest(clientX: number, clientY: number, followCaption = false): number | null {
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!box) return null;
+    const x = clientX - box.left,
+      y = clientY - box.top;
+    const data = renderRef.current,
+      view = viewRef.current;
+    const caption = labels.hit(
+      x,
+      y,
+      followCaption ? (data.nodes[hoverRef.current ?? -1]?.id ?? "") : "",
+    );
+    if (caption !== undefined) return caption;
+    let nearest: number | null = null,
+      best = Infinity;
+    for (let i = 0; i < data.nodes.length; i++) {
+      const n = data.nodes[i];
+      const distance =
+        (x - view.tx - n.x * view.scale) ** 2 + (y - view.ty - n.y * view.scale) ** 2;
+      const r = Math.max(12, (n.r * displayRef.current.nodeScale + 3) * view.scale);
+      if (distance <= r * r && distance < best) {
+        nearest = i;
+        best = distance;
+      }
     }
-    return null;
+    return nearest;
+  }
+
+  function keyboardPoint(id: string | null) {
+    keyboardRef.current = id;
+    setKeyboardId(id);
+    hoverRef.current = null;
+    const data = renderRef.current;
+    const i = data.indexById.get(id ?? "");
+    if (i != null) {
+      const n = data.nodes[i],
+        v = viewRef.current,
+        { w, h } = sizeRef.current;
+      const x = v.tx + n.x * v.scale,
+        y = v.ty + n.y * v.scale;
+      const covered = (px: number, py: number) =>
+        controlsRef.current.some(
+          (b) => px >= b.left - 12 && px <= b.right + 12 && py >= b.top - 12 && py <= b.bottom + 12,
+        );
+      if (x < 18 || y < 18 || x > w - 18 || y > h - 18 || covered(x, y)) {
+        const [px, py] = [
+          [0.5, 0.5],
+          [0.5, 0.75],
+          [0.75, 0.5],
+          [0.25, 0.5],
+          [0.5, 0.25],
+          [0.75, 0.8],
+          [0.25, 0.8],
+        ].find(([cx, cy]) => !covered(w * cx, h * cy)) ?? [0.5, 0.5];
+        cancelAutoFit();
+        applyView({ scale: v.scale, tx: w * px - n.x * v.scale, ty: h * py - n.y * v.scale });
+      }
+    }
+    scheduleDraw();
+  }
+
+  function onGraphKey(e: ReactKeyboardEvent<HTMLCanvasElement>) {
+    const data = renderRef.current;
+    if (!data.nodes.length || e.altKey) return;
+    const i = data.indexById.get(keyboardRef.current ?? selectedRef.current ?? "") ?? 0;
+    if (e.key === "Enter" || e.key === " ") {
+      if (e.ctrlKey || e.metaKey)
+        actions.openInNewTab(data.nodes[i].id, { background: !e.shiftKey });
+      else actions.selectConcept(data.nodes[i].id);
+    } else if (e.key === "Escape") keyboardPoint(null);
+    else if (
+      ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].includes(e.key) &&
+      !e.ctrlKey &&
+      !e.metaKey
+    ) {
+      const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+      keyboardPoint(data.nodes[(i + delta + data.nodes.length) % data.nodes.length].id);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   // ---- Pointer interactions ------------------------------------------------
 
   const dragRef = useRef<
-    | { kind: "pan"; startX: number; startY: number; tx0: number; ty0: number }
-    | { kind: "node"; index: number; moved: boolean }
+    | { kind: "pan"; pointerId: number; startX: number; startY: number; tx0: number; ty0: number }
+    | { kind: "node"; pointerId: number; id: string; moved: boolean; x: number; y: number; dx: number; dy: number }
     | null
   >(null);
 
   function onPointerDown(e: ReactPointerEvent<HTMLCanvasElement>) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || dragRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     cancelAutoFit(); // the user is taking control — stop auto-framing
     canvas.setPointerCapture(e.pointerId);
     const world = toWorld(e.clientX, e.clientY);
-    const idx = hitTest(world.x, world.y);
+    const idx = hitTest(e.clientX, e.clientY, true);
     if (idx != null) {
       const node = renderRef.current.nodes[idx];
       node.fx = node.x;
       node.fy = node.y;
-      dragRef.current = { kind: "node", index: idx, moved: false };
+      dragRef.current = {
+        kind: "node",
+        pointerId: e.pointerId,
+        id: node.id,
+        moved: false,
+        x: e.clientX,
+        y: e.clientY,
+        dx: node.x - world.x,
+        dy: node.y - world.y,
+      };
     } else {
       cancelViewTween(); // direct panning takes over from any glide
       const view = viewRef.current;
       dragRef.current = {
         kind: "pan",
+        pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
         tx0: view.tx,
@@ -735,16 +827,16 @@ export function GraphView() {
     const drag = dragRef.current;
     if (!drag) {
       // Hover handling for labels.
-      const world = toWorld(e.clientX, e.clientY);
-      const idx = hitTest(world.x, world.y);
+      const idx = hitTest(e.clientX, e.clientY, true);
       if (idx !== hoverRef.current) {
         hoverRef.current = idx;
         const canvas = canvasRef.current;
         if (canvas) canvas.style.cursor = idx != null ? "pointer" : "grab";
-        if (rafRef.current == null) draw();
+        scheduleDraw();
       }
       return;
     }
+    if (drag.pointerId !== e.pointerId) return;
     if (drag.kind === "pan") {
       const view = viewRef.current;
       view.tx = drag.tx0 + (e.clientX - drag.startX);
@@ -752,11 +844,13 @@ export function GraphView() {
       scheduleDraw();
     } else {
       const world = toWorld(e.clientX, e.clientY);
-      const node = renderRef.current.nodes[drag.index];
-      node.fx = world.x;
-      node.fy = world.y;
-      node.x = world.x;
-      node.y = world.y;
+      const index = renderRef.current.indexById.get(drag.id);
+      if (index == null || (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3))
+        return;
+      const node = renderRef.current.nodes[index];
+      node.x = node.fx = world.x + drag.dx;
+      node.y = node.fy = world.y + drag.dy;
+      positionVersion.current++;
       drag.moved = true;
       reheat();
     }
@@ -764,17 +858,18 @@ export function GraphView() {
 
   function onPointerUp(e: ReactPointerEvent<HTMLCanvasElement>) {
     const drag = dragRef.current;
-    const canvas = canvasRef.current;
-    if (canvas?.hasPointerCapture(e.pointerId))
-      canvas.releasePointerCapture(e.pointerId);
+    if (drag?.pointerId !== e.pointerId) return;
     dragRef.current = null;
-    if (!drag) return;
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     if (drag.kind === "node") {
-      const node = renderRef.current.nodes[drag.index];
+      const index = renderRef.current.indexById.get(drag.id);
+      if (index == null) return;
+      const node = renderRef.current.nodes[index];
       // Release the pin so the node rejoins the simulation.
       node.fx = null;
       node.fy = null;
-      if (!drag.moved) {
+      if (!drag.moved && e.type === "pointerup") {
         // Ctrl/Cmd+click opens the node in a background reader tab (Shift to
         // also switch); plain click keeps the shared-selection behavior.
         if (e.ctrlKey || e.metaKey) {
@@ -824,8 +919,7 @@ export function GraphView() {
   }
 
   function onDoubleClick(e: ReactMouseEvent<HTMLCanvasElement>) {
-    const world = toWorld(e.clientX, e.clientY);
-    const idx = hitTest(world.x, world.y);
+    const idx = hitTest(e.clientX, e.clientY, true);
     if (idx == null) return;
     const node = renderRef.current.nodes[idx];
     actions.selectConcept(node.id);
@@ -913,10 +1007,7 @@ export function GraphView() {
     const pad = 40;
     const bw = Math.max(1, maxX - minX);
     const bh = Math.max(1, maxY - minY);
-    const scale = Math.max(
-      MIN_SCALE,
-      Math.min(MAX_SCALE, (w - pad * 2) / bw, (h - pad * 2) / bh),
-    );
+    const scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, (w - pad * 2) / bw, (h - pad * 2) / bh));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     return { scale, tx: w / 2 - cx * scale, ty: h / 2 - cy * scale };
@@ -970,8 +1061,14 @@ export function GraphView() {
   // ---- Render --------------------------------------------------------------
 
   const nodeCount = concepts?.length ?? 0;
-  const edgeCount = concepts ? buildEdges(concepts).length : 0;
-  const ariaLabel = `Concept graph: ${nodeCount} node${nodeCount === 1 ? "" : "s"}, ${edgeCount} link${edgeCount === 1 ? "" : "s"}`;
+  const ariaLabel = `Concept graph: ${visible.length} concept${visible.length === 1 ? "" : "s"}`;
+  // Expose the active option and its place in the graph without a DOM node per point.
+  const activeIndex = Math.max(
+    0,
+    visible.findIndex((c) => c.id === (keyboardId ?? state.activeConceptId)),
+  );
+  const activeOption = visible.at(activeIndex);
+  const optionId = (id: string) => `${graphId}-${encodeURIComponent(id)}`;
 
   // Defect counts over the whole bundle (not just the rendered set) — the chip
   // reports the global health and offers to isolate it.
@@ -980,17 +1077,11 @@ export function GraphView() {
     .filter((c) => c.brokenLinks.length > 0)
     .map((c) => c.id);
   const hasDefects = orphans.length > 0 || brokenConceptIds.length > 0;
-  const selectedConcept = concepts?.find(
-    (concept) => concept.id === state.activeConceptId,
-  );
+  const selectedConcept = concepts?.find((concept) => concept.id === state.activeConceptId);
   // Focus mode is on but there is no selection (or an isolate overrides it): the
   // graph falls back to Overview, so tell the newcomer how to engage focus.
   const focusFallback =
-    state.graphMode === "focus" &&
-    focusConceptId == null &&
-    !isolate &&
-    !explore &&
-    !homeDir;
+    state.graphMode === "focus" && focusConceptId == null && !isolate && !explore && !homeDir;
 
   function isolateSet(label: string, ids: string[]) {
     // Toggle: clicking the active chip clears the isolate.
@@ -1034,26 +1125,67 @@ export function GraphView() {
               </div>
             }
           >
-            <CosmosGraph />
+            <CosmosGraph controls={controls} colors={colors} />
           </Suspense>
         </ErrorBoundary>
       ) : (
-        <canvas
-          ref={canvasRef}
-          className="graph-canvas"
-          role="img"
-          aria-label={ariaLabel}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onDoubleClick={onDoubleClick}
-          onWheel={onWheel}
-        />
+        <>
+          <span id={`${graphId}-hint`} className="sr-only">
+            Use the arrow keys to follow a concept and Enter to open it.
+          </span>
+          <canvas
+            ref={canvasRef}
+            className="graph-canvas"
+            role="listbox"
+            aria-label={ariaLabel}
+            aria-describedby={`${graphId}-hint`}
+            aria-activedescendant={activeOption && optionId(activeOption.id)}
+            tabIndex={0}
+            onKeyDown={onGraphKey}
+            onFocus={(e) => {
+              if (e.currentTarget.matches(":focus-visible")) {
+                const data = renderRef.current;
+                const i = data.indexById.get(selectedRef.current ?? "") ?? 0;
+                keyboardPoint(data.nodes[i]?.id ?? null);
+              }
+            }}
+            onBlur={() => {
+              keyboardRef.current = null;
+              setKeyboardId(null);
+              scheduleDraw();
+            }}
+            onPointerLeave={() => {
+              if (!dragRef.current) {
+                hoverRef.current = null;
+                scheduleDraw();
+              }
+            }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onLostPointerCapture={onPointerUp}
+            onDoubleClick={onDoubleClick}
+            onWheel={onWheel}
+          >
+            {activeOption && (
+              <span
+                role="option"
+                id={optionId(activeOption.id)}
+                aria-selected={activeOption.id === state.activeConceptId}
+                aria-posinset={activeIndex + 1}
+                aria-setsize={visible.length}
+              >
+                {activeOption.title}
+              </span>
+            )}
+          </canvas>
+        </>
       )}
       <div className="graph-toolbar">
         <div className="graph-toolbar-left">
           <GraphControls
+            popupRef={setPopup}
             renderer={renderer}
             setRenderer={setRenderer}
             linkDensity={state.linkDensity}
@@ -1117,11 +1249,7 @@ export function GraphView() {
               </button>
             </div>
             {state.graphMode === "focus" && (
-              <div
-                className="graph-depth"
-                role="group"
-                aria-label="Focus depth"
-              >
+              <div className="graph-depth" role="group" aria-label="Focus depth">
                 <span className="graph-depth-label">Depth</span>
                 {[1, 2, 3].map((d) => (
                   <button
@@ -1138,9 +1266,7 @@ export function GraphView() {
               </div>
             )}
           </div>
-          {focusFallback && (
-            <span className="graph-mode-hint">Select a concept to focus</span>
-          )}
+          {focusFallback && <span className="graph-mode-hint">Select a concept to focus</span>}
         </div>
         <div className="graph-toolbar-right">
           <VizSwitcher />
@@ -1173,10 +1299,9 @@ export function GraphView() {
               className="graph-chip graph-chip-warn"
               aria-label={`${orphans.length} orphan${orphans.length === 1 ? "" : "s"}, ${brokenConceptIds.length} with broken links. Click to isolate.`}
               onClick={() =>
-                isolateSet(
-                  `${orphans.length} orphans · ${brokenConceptIds.length} broken`,
-                  [...new Set([...orphans, ...brokenConceptIds])],
-                )
+                isolateSet(`${orphans.length} orphans · ${brokenConceptIds.length} broken`, [
+                  ...new Set([...orphans, ...brokenConceptIds]),
+                ])
               }
             >
               {orphans.length} orphan{orphans.length === 1 ? "" : "s"} &middot;{" "}

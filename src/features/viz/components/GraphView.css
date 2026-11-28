@@ -20,6 +20,10 @@
   touch-action: none; /* let pointer drag/pan work without browser gestures */
 }
 
+.graph-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
 .graph-canvas:active {
   cursor: grabbing;
 }
@@ -425,6 +429,9 @@
 
 /* Defect count chip — bottom left, validation severity feel. */
 .graph-chips {
+  max-width: calc(100% - 72px);
+  flex-wrap: wrap;
+  pointer-events: none;
   position: absolute;
   left: 12px;
   bottom: 12px;
@@ -434,6 +441,7 @@
 }
 
 .graph-chip {
+  pointer-events: auto;
   font: inherit;
   font-size: var(--fs-xs);
   font-weight: 600;

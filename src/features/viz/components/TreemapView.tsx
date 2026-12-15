@@ -57,7 +57,7 @@ export function TreemapView(props: HierarchyVizProps) {
             x={n.x + n.width / 2}
             y={n.y + n.height / 2}
             fit={fit}
-            fill={inkOn(n.color, props.colors, props.dark)}
+            fill={inkOn(n.color, props.colors)}
           />
         );
       })}

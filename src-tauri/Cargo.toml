@@ -3,7 +3,7 @@ name = "okf-viewer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "OKF Studio — explore connected knowledge with the agents you already use."
+description = "Read and explore connected Open Knowledge Format bundles."
 default-run = "okf-viewer"
 
 [lib]
@@ -16,48 +16,29 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-serde = { workspace = true }
-serde_json = { workspace = true }
-sha2 = "0.10"
 
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-store = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
 serde = { workspace = true }
 serde_json = { workspace = true }
-serde_yaml_ng = "0.10"
-sha2 = "0.10"
-pdf-extract = "0.12"
-csv = "1.4"
-base64 = "0.23"
 okf-core = { path = "../crates/okf-core" }
 notify = "8"
-agent-client-protocol = "=3.6.0"
-rmcp = { version = "=3.8.0", features = ["client", "transport-io"] }
-schemars = "=1.2.1"
-tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
-tokio-util = { version = "0.7", features = ["compat"] }
+tokio = { version = "1", features = ["sync"] }
 uuid = { version = "1", features = ["v4"] }
 url = "2"
 # ISO dates for generated bundle log entries and concept timestamps
 # (see src/bundle_create.rs).
 time = { version = "0.3", features = ["formatting"] }
-# Bounded unified diffs for staged-write review (see src/agent_stage.rs).
-similar = "3"
-keyring = "4.1"
-zeroize = "1.8"
 dunce = "1"
 
 # Remote-bundle fetch (Open from URL). Lightweight and blocking — ureq brings
 # rustls TLS with no async runtime; flate2 + tar handle GitHub tarballs, zip
 # handles .zip archives. No git dependency by design (see src/remote.rs).
-# Pinned to the 3.5 minor: the URL-source resolver uses ureq's `unversioned`
-# API, which can change in a minor release (see src/agent/sources/agent_url.rs).
-ureq = "~3.5"
+ureq = "3"
 flate2 = "1"
 tar = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
@@ -79,24 +60,3 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=2.0.2"
 gtk = "=0.18.2"
-# tauri-plugin-deep-link 2.6 builds rust-ini's `ParseOption` field by field,
-# and rust-ini 0.21.2 added two fields to it, so any later rust-ini fails to
-# compile the plugin on Linux. Unused directly; it only holds the version.
-rust-ini = "=0.21.1"
-
-# External ACP processes are owned as a tree. Unix uses a dedicated process
-# group; Windows uses a kill-on-close Job Object.
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_Security_Authorization",
-  "Win32_Security_Isolation",
-  "Win32_System_Com",
-  "Win32_System_Console",
-  "Win32_System_JobObjects",
-  "Win32_System_Threading",
-] }

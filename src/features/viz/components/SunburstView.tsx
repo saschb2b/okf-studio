@@ -103,7 +103,7 @@ export function SunburstView(props: HierarchyVizProps) {
             y={centerY - Math.cos(midAngle) * midR}
             fit={fit}
             rotate={rotate}
-            fill={inkOn(d.color, props.colors, props.dark)}
+            fill={inkOn(d.color, props.colors)}
           />
         );
       })}

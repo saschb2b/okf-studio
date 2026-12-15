@@ -2,8 +2,7 @@
 //!
 //! The report keeps core conformance separate from portability advice and
 //! extension-preservation information. It never rejects a bundle or edits a
-//! file. Callers may present the bounded findings or stage a declared repair
-//! through the native reviewed-write boundary.
+//! file.
 
 use crate::links;
 use crate::model::{Bundle, Issue, IssueLevel};
@@ -193,59 +192,6 @@ pub fn analyze(bundle: &Bundle) -> CompatibilityReport {
     }
 }
 
-/// Apply only parser-confirmed inline-link destination replacements. The same
-/// bytes elsewhere in prose, code, titles, or reference definitions remain
-/// untouched. Every declared repair must match at least one live link.
-pub fn apply_repairs(body: &str, repairs: &[CompatibilityRepair]) -> Result<String, String> {
-    if repairs.is_empty() {
-        return Err("No compatibility repairs were selected.".to_string());
-    }
-
-    let targets = links::targets_with_ranges(body);
-    let mut replacements = Vec::<(Range<usize>, String)>::new();
-    for repair in repairs {
-        validate_repair(repair)?;
-        let mut matched = false;
-        for target in targets
-            .iter()
-            .filter(|target| target.inline && target.href == repair.authored)
-        {
-            if let Some(range) = inline_destination_span(body, &target.source_range, &target.href) {
-                replacements.push((range, repair.replacement.clone()));
-                matched = true;
-            }
-        }
-        if !matched {
-            return Err(format!(
-                "The proposed target {} is no longer an inline Markdown link.",
-                repair.authored
-            ));
-        }
-    }
-
-    replacements.sort_by_key(|item| std::cmp::Reverse(item.0.start));
-    replacements.dedup_by(|left, right| left.0 == right.0);
-    let mut normalized = body.to_string();
-    for (range, replacement) in replacements {
-        normalized.replace_range(range, &replacement);
-    }
-    Ok(normalized)
-}
-
-fn validate_repair(repair: &CompatibilityRepair) -> Result<(), String> {
-    if repair.kind != "replace-markdown-target" {
-        return Err("This compatibility repair kind is not supported.".to_string());
-    }
-    if !repair.authored.starts_with('/')
-        || repair.replacement.starts_with('/')
-        || links::is_external(&repair.replacement)
-        || repair.replacement.is_empty()
-    {
-        return Err("The compatibility replacement is not a safe relative target.".to_string());
-    }
-    Ok(())
-}
-
 fn inline_destination_span(
     body: &str,
     source_range: &Range<usize>,
@@ -427,29 +373,6 @@ mod tests {
     }
 
     #[test]
-    fn repairs_only_inline_destination_bytes() {
-        let body = concat!(
-            "Mention /target.md in prose.\n\n",
-            "`[code](/target.md)`\n\n",
-            "[one](/target.md \"Title\") and [two](</target.md>).\n",
-            "[ref][target]\n\n[target]: /target.md \"Reference\"\n",
-        );
-        let repair = CompatibilityRepair {
-            kind: "replace-markdown-target".to_string(),
-            authored: "/target.md".to_string(),
-            replacement: "target.md".to_string(),
-        };
-
-        let repaired = apply_repairs(body, &[repair]).expect("safe repair");
-
-        assert!(repaired.contains("Mention /target.md in prose."));
-        assert!(repaired.contains("`[code](/target.md)`"));
-        assert!(repaired.contains("[one](target.md \"Title\")"));
-        assert!(repaired.contains("[two](<target.md>)"));
-        assert!(repaired.contains("[target]: /target.md \"Reference\""));
-    }
-
-    #[test]
     fn reference_style_portability_finding_has_no_automatic_repair() {
         let fixture = Fixture::new();
         fixture.write("index.md", "# Fixture\n");
@@ -467,26 +390,5 @@ mod tests {
             .expect("portable link finding");
 
         assert!(portable.repair.is_none());
-    }
-
-    #[test]
-    fn rejects_stale_or_unsafe_repair_declarations() {
-        let stale = CompatibilityRepair {
-            kind: "replace-markdown-target".to_string(),
-            authored: "/missing.md".to_string(),
-            replacement: "missing.md".to_string(),
-        };
-        assert!(apply_repairs("[Target](/target.md)", &[stale])
-            .expect_err("stale repair")
-            .contains("no longer"));
-
-        let external = CompatibilityRepair {
-            kind: "replace-markdown-target".to_string(),
-            authored: "/target.md".to_string(),
-            replacement: "https://example.com".to_string(),
-        };
-        assert!(apply_repairs("[Target](/target.md)", &[external])
-            .expect_err("external replacement")
-            .contains("safe relative"));
     }
 }

@@ -304,11 +304,7 @@ pre {
   font-size: var(--text-xs);
   color: var(--colors-text-dim);
 }
-/* The product shot is grounded: flush against the canvas foot with only its
-   top corners rounded (the app "rising from the surface"). The tinted canvas
-   supplies the atmosphere without a glow. The screenshot shows through a
-   windowed crop (~60% of the 1760x1051 capture) rather than full height:
-   the fold teases the app, the spotlight zoom still shows everything. */
+/* The hero crops the screenshot. The enlarged view shows the whole window. */
 .hero__art {
   margin: var(--space-64) auto 0;
   width: min(1000px, 100%);
@@ -324,12 +320,7 @@ pre {
   width: 100%;
   height: auto;
 }
-/* Scroll-driven pan (the Apple-style reveal): as the figure travels up the
-   viewport, the screenshot pans through its window from the app's top chrome
-   to its foot. The page scroll moves through the app. Pure CSS scroll-driven
-   animation: browsers without it keep the static top crop, and reduced
-   motion opts out entirely. -35% is the hidden remainder of the capture
-   (1 - 680/1051 of its height). */
+/* The 680px crop leaves 39% of the 1117px screenshot below the frame. */
 @supports (animation-timeline: view()) {
   .hero__art img {
     animation: hero-pan linear both;
@@ -340,7 +331,7 @@ pre {
       transform: translateY(0);
     }
     to {
-      transform: translateY(-35%);
+      transform: translateY(-39%);
     }
   }
 }
@@ -432,21 +423,12 @@ pre {
   grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: var(--space-16);
 }
-.features--product {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (max-width: 640px) {
-  .features--product {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* --- The knowledge-work loop: one contained, hairline-divided surface. The
    border-width gap over a border-colored background draws the dividers in
    both directions at every wrap point. --- */
 .loop {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--border-width);
   border: var(--border-width) solid var(--colors-border);
   border-radius: var(--radius-xl);
@@ -482,12 +464,7 @@ pre {
   font-weight: var(--font-weight-medium);
   font-size: var(--text-sm);
 }
-@media (max-width: 1080px) {
-  .loop {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-@media (max-width: 640px) {
+@media (max-width: 840px) {
   .loop {
     grid-template-columns: 1fr;
   }
@@ -691,58 +668,6 @@ pre {
 .doc-links a:hover {
   border-color: var(--colors-border-strong);
   color: var(--colors-text);
-}
-
-/* --- Flow panel: the reviewed-write pipeline as an honest diagram (not a
-   screenshot). Four steps in one hairline-divided surface, matching the frame
-   the story screenshots sit in. --- */
-.flow {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--border-width);
-  border: var(--border-width) solid var(--colors-border);
-  border-radius: var(--radius-xl);
-  background: var(--colors-border);
-  overflow: hidden;
-}
-.flow__step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-32) var(--space-24);
-  background: var(--colors-surface);
-}
-.flow__marker {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-32);
-  height: var(--space-32);
-  border: var(--border-width) solid var(--colors-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--colors-surface-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--colors-text-muted);
-}
-.flow__title {
-  margin: 0;
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--leading-snug);
-}
-.flow__body {
-  margin: 0;
-  color: var(--colors-text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-@media (max-width: 860px) {
-  .flow {
-    grid-template-columns: 1fr;
-  }
-  .flow__step {
-    padding: var(--space-24);
-  }
 }
 
 /* --- Workflow steps: a numbered path through the product. --- */

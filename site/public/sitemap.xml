@@ -16,11 +16,6 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://saschb2b.github.io/okf-studio/product/agents/</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
     <loc>https://saschb2b.github.io/okf-studio/product/review/</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>

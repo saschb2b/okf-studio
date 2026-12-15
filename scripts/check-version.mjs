@@ -78,11 +78,6 @@ const TARGETS = [
     pattern: /(export const softwareVersion = ")([^"]+)(";)/,
   },
   {
-    file: "benchmarks/okf-agent/provider-matrix.json",
-    what: "the app version this capability matrix describes",
-    pattern: /("appVersion": ")([^"]+)(")/,
-  },
-  {
     file: "design-system/patterns/hero.md",
     what: "eyebrow example in the composition table",
     pattern: /(OKF Studio · v)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)()/,
@@ -120,7 +115,6 @@ const TAURI_VERSION_POINTER = "../package.json";
  */
 const SCAN_ROOTS = [
   ".github/",
-  "benchmarks/",
   "design-system/",
   "site/",
   "src-tauri/capabilities/",
@@ -218,6 +212,7 @@ function scanFiles() {
   return tracked.filter(
     (file) =>
       inScope(file) &&
+      fs.existsSync(path.join(ROOT, file)) &&
       SCAN_EXTENSIONS.has(path.extname(file)) &&
       !declared.has(file) &&
       !LOCK_FILES.has(path.basename(file)),

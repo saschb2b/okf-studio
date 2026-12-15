@@ -45,7 +45,7 @@ export const NestedMetadata: Story = {
 };
 
 export const Narrow: Story = {
-  parameters: { viewport: { defaultViewport: "mobile1" } },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByLabelText("Bundle metadata from index.md")).toBeVisible();

@@ -1,4 +1,4 @@
-// Create a new OKF bundle from a form — static generation, no agent. The
+// Create a new OKF bundle from a form. The
 // form collects a title (which derives the folder name until it is edited),
 // an optional description, and the first concept; Rust shows the OS
 // parent-folder picker, writes a small conformant bundle atomically,

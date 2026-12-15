@@ -68,7 +68,7 @@ const related = workflows.filter((w) => family.workflows.includes(w.id));
           related.length > 0 && (
             <div class="cap-group">
               <h2 class="cap-group__title">Where this shows up</h2>
-              <p class="cap-group__lede">Task-first paths that lean on this area.</p>
+              <p class="cap-group__lede">Examples from opening a bundle to checking a change.</p>
               <div class="doc-links">
                 {related.map((w) => (
                   <a href={`${routes.workflows}#${w.id}`}>{w.title}</a>

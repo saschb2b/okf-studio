@@ -3,7 +3,7 @@ type: Feature
 title: Visualization Views
 description: The graph pane renders one of four visualizations (force-directed graph, treemap, sunburst, or circle packing) with a persisted switcher and shared drill-down.
 tags: [feature, visualization, hierarchy, graph]
-generated: { by: claude/unrecorded, at: 2026-10-21T21:55:21-04:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -39,7 +39,7 @@ All three space-filling views consume one tree, built per render from the same f
 # Switching and persistence
 
 - The switcher is an icon segmented control every view renders in the same toolbar spot. `V` cycles the views, and the [command palette](command-palette.md) has a `View: …` action per visualization.
-- The toolbar has three regions: per-view controls left, the variant control or breadcrumb centered, the switcher right. Each region lays out independently, so an empty region never shifts the others. That keeps the center **pane**-centered. The cost is a collision once the pane is too narrow for all three. Below roughly 500 CSS pixels of pane width the toolbar becomes a real grid. The pinned pair keeps the top row, and the centered region drops beneath them. The breakpoint is a **container query on the pane**, not the window. A split pane or an open agent panel narrows the pane on its own.
+- The toolbar places per-view controls on the left, mode or path in the middle and the view switcher on the right. When the three groups no longer fit side by side, the middle group moves onto a second row.
 - The choice **persists with the layout**, in the same stored blob as the pane sizes. A user who prefers the treemap gets the treemap on next launch. It never silently resets to the graph. An unknown stored value falls back to it.
 - **Drill position survives switching**: the breadcrumb (`Bundle › design › tokens ×`) holds shared state. Drilling into a group in the treemap and switching to sunburst keeps you in that group. Each crumb re-roots. `×` returns to the whole bundle.
 - Graph-only chrome (Overview/Focus, link density, defect chips, zoom keys) mounts and unmounts with the graph itself. The other views bring only their breadcrumb.
@@ -58,7 +58,7 @@ All three space-filling views consume one tree, built per render from the same f
 Nivo's built-in labels are a fixed 11px. That reads tiny on a big tile and overflows a small one. The views therefore render their own label layers over a shared fitting model (`src/viz/labels.ts`):
 
 - A name renders at the **largest font (5–14px) whose word-wrapped lines fit its shape**, over at most four lines. Lines break at spaces and after `-`, `_`, `/`, and `.`, so a slug such as `use-restaurant-platform-api` wraps at its separators. A single token wider than the shape is split across lines rather than dropping the label. The range scales with the **Chart label size** [setting](../ux/settings.md) (Smaller, Default, Larger). A shape that cannot hold its name at the smallest size stays quiet. The tooltip carries the name, and drilling in reveals more of them, the space-filling twin of the graph's level-of-detail labels.
-- **Fill luminance picks the ink**: dark ink on light type colors, light ink on dark. Labels therefore never wash out. Label text wears ink tokens, never the series color.
+- Label text uses the theme role with the highest contrast against the type color. Neutral groups use the normal text role.
 - The **sunburst rotates each label to its arc**: tangential on wide sectors, radial on thin slivers. The far half flips so nothing reads upside-down. Horizontal text only suits a ring near 12/6 o'clock.
 - Labels appear only when their sector can contain them. This follows the area-threshold treatment in the [D3 zoomable sunburst](https://observablehq.com/notebook-kit/ex/d3/zoomable-sunburst). Unlabeled concepts remain available through the tooltip and click target.
 

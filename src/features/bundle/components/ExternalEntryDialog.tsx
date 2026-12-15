@@ -4,7 +4,6 @@ import { AppWindow, ShieldCheck, X } from "lucide-react";
 import { useApp } from "@/shared/store.tsx";
 import * as ipc from "@/shared/ipc.ts";
 import type { ExternalEntryPreview } from "@/shared/ipc.ts";
-import { OKF_TASKS } from "@/features/agent/taskContext.ts";
 import "@/shared/styles/baseui.css";
 import "@/shared/styles/chrome.css";
 import "./ExternalEntryDialog.css";
@@ -26,7 +25,6 @@ export function ExternalEntryPreviewDialog({
   onDismiss,
   onContinue,
 }: ExternalEntryPreviewDialogProps) {
-  const task = entry.taskId ? OKF_TASKS[entry.taskId] : null;
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onDismiss()}>
       <Dialog.Portal>
@@ -42,7 +40,7 @@ export function ExternalEntryPreviewDialog({
             <div>
               <Dialog.Title>Review external request</Dialog.Title>
               <Dialog.Description id="external-entry-description">
-                {entry.source === "deepLink" ? "A link" : "A command"} asked OKF Studio to {actionLabel(entry.action)}.
+                {entry.source === "deepLink" ? "A link" : "A command"} asked OKF Studio to {entry.action}.
               </Dialog.Description>
             </div>
             <Dialog.Close className="btn ghost icon" aria-label="Dismiss external request" disabled={busy}>
@@ -64,23 +62,7 @@ export function ExternalEntryPreviewDialog({
                 <dt>Concept</dt>
                 <dd>{entry.conceptId ?? "Not specified"}</dd>
               </div>
-              <div>
-                <dt>Task</dt>
-                <dd>{task?.title ?? "None"}</dd>
-              </div>
-              <div>
-                <dt>Attachments</dt>
-                <dd>None</dd>
-              </div>
             </dl>
-
-            {entry.promptDraft && (
-              <section className="external-entry__draft" aria-labelledby="external-entry-draft-title">
-                <h3 id="external-entry-draft-title">Untrusted prompt draft</h3>
-                <p>This text is shown for review. It is not submitted to an agent.</p>
-                <pre>{entry.promptDraft}</pre>
-              </section>
-            )}
 
             {entry.omittedFields.length > 0 && (
               <section className="external-entry__omitted" aria-labelledby="external-entry-omitted-title">
@@ -93,7 +75,6 @@ export function ExternalEntryPreviewDialog({
               <ShieldCheck size={18} aria-hidden="true" />
               <p>
                 Continue opens the folder only. A new folder requires a system confirmation.
-                Agent work and writes remain separate, visible actions.
               </p>
             </div>
 
@@ -186,23 +167,6 @@ export function ExternalEntryDialog() {
       if (concept) actions.selectConcept(concept.id);
       if (accepted.action === "inspect" && !accepted.conceptId) actions.setOverview(true);
       if (accepted.action === "validate") actions.togglePanel("validation", true);
-      if (accepted.action === "task") {
-        if (!concept || !accepted.taskId) {
-          setBusy(false);
-          setContinueDisabled(true);
-          setError("This bundle has no concept that can anchor the requested task.");
-          return;
-        }
-        requestAnimationFrame(() => actions.openOkfTaskLauncher({
-          kind: "external",
-          id: `external:${accepted.requestId}`,
-          title: concept.title,
-          conceptId: concept.id,
-        }, {
-          preferredTaskId: accepted.taskId,
-          promptDraft: accepted.promptDraft,
-        }));
-      }
       removeCurrent();
     } catch (cause) {
       setBusy(false);
@@ -222,16 +186,11 @@ export function ExternalEntryDialog() {
   );
 }
 
-function actionLabel(action: ExternalEntryPreview["action"]): string {
-  return action === "task" ? "prepare an OKF task" : action;
-}
-
 function actionTitle(action: ExternalEntryPreview["action"]): string {
   const labels: Record<ExternalEntryPreview["action"], string> = {
     open: "Open bundle",
     inspect: "Inspect bundle",
     validate: "Show validation",
-    task: "Prepare task",
   };
   return labels[action];
 }

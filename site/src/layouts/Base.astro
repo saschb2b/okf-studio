@@ -28,9 +28,9 @@ interface Props {
 }
 
 const {
-  title = "OKF Studio: explore connected knowledge with your agents",
+  title = "OKF Studio | A desktop reader for connected Markdown",
   description =
-    "A local-first desktop workspace for exploring connected Open Knowledge Format bundles with the agents you already use. Free and open source for Windows, macOS, and Linux.",
+    "Read Open Knowledge Format bundles offline. Search Markdown, explore a concept graph and trace links between pages on Windows, Linux and macOS.",
   path = "",
 } = Astro.props;
 
@@ -73,7 +73,7 @@ const jsonLd = {
     <meta name="author" content="Sascha Becker" />
     <meta
       name="keywords"
-      content="OKF Studio, Open Knowledge Format, ODSF, knowledge graph, concept graph, desktop app, Tauri, markdown, agent knowledge"
+      content="OKF Studio, Open Knowledge Format, ODSF, knowledge graph, concept graph, desktop app, Tauri, Markdown reader"
     />
     <link rel="icon" href={`${base}icon.svg`} type="image/svg+xml" />
     <link rel="canonical" href={canonical} />
@@ -87,7 +87,7 @@ const jsonLd = {
     <meta property="og:image" content={ogImage} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="OKF Studio: explore connected knowledge with your agents. A local-first desktop workspace showing a bundle as a concept graph beside the reader." />
+    <meta property="og:image:alt" content="OKF Studio | A desktop reader for connected Markdown. A concept graph alongside the open page." />
     <meta property="og:locale" content="en_US" />
 
     <!-- Twitter / X -->
@@ -95,7 +95,7 @@ const jsonLd = {
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content="OKF Studio: explore connected knowledge with your agents. A local-first desktop workspace showing a bundle as a concept graph beside the reader." />
+    <meta name="twitter:image:alt" content="OKF Studio | A desktop reader for connected Markdown. A concept graph alongside the open page." />
 
     {isHome && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
   </head>

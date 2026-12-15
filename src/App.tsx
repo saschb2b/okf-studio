@@ -1,6 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type * as React from "react";
-import { useApp, paneClamp, workspaceFloor } from "@/shared/store.tsx";
+import { useApp, paneClamp, visibleLayout, workspaceFloor } from "@/shared/store.tsx";
 import { useGlobalKeys } from "@/keys.ts";
 import { TopBar } from "@/features/shell/components/TopBar.tsx";
 import { ActivityBar } from "@/features/shell/components/ActivityBar.tsx";
@@ -20,19 +20,16 @@ import { CreateBundleDialog } from "@/features/bundle/components/CreateBundleDia
 import { RecipientProjectionDialog } from "@/features/bundle/components/RecipientProjectionDialog.tsx";
 import { BundleDetailsDialog } from "@/features/bundle/components/BundleDetailsDialog.tsx";
 import { ConnectionsDialog } from "@/features/bundle/components/ConnectionsDialog.tsx";
-import { DelegationPlanDialog } from "@/features/agent/components/DelegationPlanDialog.tsx";
 import { ExternalEntryDialog } from "@/features/bundle/components/ExternalEntryDialog.tsx";
 import { BundleHome } from "@/features/bundle/components/BundleHome.tsx";
 import { ResizeHandles } from "@/features/shell/components/ResizeHandles.tsx";
 import { ShortcutsHelp } from "@/features/shell/components/ShortcutsHelp.tsx";
-import { AgentPanel } from "@/features/agent/components/AgentPanel.tsx";
 import { GitPanel } from "@/features/git/components/GitPanel.tsx";
 import { GitDiffWorkspace } from "@/features/git/components/GitDiffWorkspace.tsx";
 import { closeGitDiff, useGitDiff } from "@/features/git/gitRepositoryStore.ts";
-import { AgentPanelStateGallery } from "@/mock/AgentPanelStateGallery.tsx";
 import { showWindowWhenPainted } from "@/shared/platform/window.ts";
 
-const OVERVIEW_WITH_SIDEBAR_MIN_WIDTH = 704;
+const COMPACT_WIDTH = 760;
 
 function subscribeWindowResize(onChange: () => void): () => void {
   window.addEventListener("resize", onChange);
@@ -42,12 +39,14 @@ function subscribeWindowResize(onChange: () => void): () => void {
 export function App() {
   const { state, actions } = useApp();
   const gitDiff = useGitDiff();
-  useGlobalKeys();
   const windowWidth = useSyncExternalStore(
     subscribeWindowResize,
     () => window.innerWidth,
     () => 1280,
   );
+
+  const compact = windowWidth < COMPACT_WIDTH;
+  useGlobalKeys(compact);
 
   // Reveal the hidden OS window on the first painted frame. Created visible,
   // the transparent borderless shell sits on screen as an empty rectangle for
@@ -65,43 +64,25 @@ export function App() {
     closeGitDiff();
   }, [state.activeRoot]);
 
-  if (
-    import.meta.env.DEV &&
-    new URLSearchParams(window.location.search).has("agent-gallery")
-  ) {
-    return <AgentPanelStateGallery />;
-  }
-
-  // The open agent panel takes over the whole content area when what remains
-  // beside it cannot hold the visible panes at their compressed floors. This
-  // follows the actual panel width instead of a fixed viewport breakpoint, so
-  // a shrinking window hands over instead of clipping panes. Divider drags
-  // cannot cause this: the panel width clamp stops at the same floor.
-  const agentPanelWidth = state.agentPanelWidth ??
-    Math.min(440, Math.max(320, Math.round(windowWidth * 0.3)));
-  const agentTakeover = state.panels.agent &&
-    windowWidth - 48 - agentPanelWidth < workspaceFloor(state);
   const gitTakeover = state.panels.git &&
     windowWidth - 48 - Math.min(440, Math.max(320, Math.round(windowWidth * 0.3))) < workspaceFloor(state);
 
   return (
     <div className="app" data-maximized={state.maximized || undefined}>
-      <TopBar />
+      <TopBar compact={compact} />
       <div
         className="app-main"
-        data-agent-takeover={agentTakeover || undefined}
         data-git-takeover={gitTakeover || undefined}
       >
-        <ActivityBar />
+        <ActivityBar compact={compact} />
         {state.bundle
           ? gitDiff.open
             ? <GitDiffWorkspace />
-            : <Workspace windowWidth={windowWidth} />
+            : <Workspace compact={compact} />
           : <EmptyState />}
-        <AgentPanel />
         <GitPanel />
       </div>
-      <StatusBar />
+      {state.bundle && <StatusBar />}
 
       {/* Base UI Dialogs: mounted whenever a bundle is open; their `open` prop
           (from store state) drives visibility, so they manage their own
@@ -126,22 +107,8 @@ export function App() {
             bundle={state.bundle}
             onOpenChange={(open) => actions.setConnectionsOpen(open)}
           />
-          <DelegationPlanDialog
-            open={state.delegationPlanOpen}
-            bundle={state.bundle}
-            root={state.activeRoot}
-            onOpenChange={(open) => actions.setDelegationPlanOpen(open)}
-          />
         </>
       )}
-      {/* Settings, the shortcuts overlay, the launcher, and Open-from-URL work
-          without a bundle (Open-from-URL is a first-run entry point); always
-          mounted. The launcher used to be inside the bundle-only block above,
-          which made Ctrl/Cmd+K a dead key on the empty state: the handler ran,
-          called preventDefault, and flipped `palette` in the store with nothing
-          mounted to render it. It now opens on the actions that work with no
-          folder open — Open folder, Open from URL, Settings, and the rest are
-          filtered out by what they need. */}
       <Settings />
       <CommandPalette />
       <ShortcutsHelp />
@@ -161,24 +128,31 @@ export function App() {
  * `state.paneSizes` (px when the user has dragged, otherwise a CSS default).
  * See docs/proposals/reader-first-layout.md.
  */
-function Workspace({ windowWidth }: { windowWidth: number }) {
+function Workspace({ compact }: { compact: boolean }) {
   const { state } = useApp();
   const ref = useRef<HTMLDivElement>(null);
 
-  const showSidebar = state.panels.sidebar;
+  const showSidebar = !compact && state.panels.sidebar;
+  const reader = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (reader.current) reader.current.scrollTop = 0;
+  }, [state.activeRoot, state.activeTabId, state.activeConceptId]);
+
+  if (compact && state.panels.navigation) {
+    return (
+      <div className="workspace">
+        <aside className="pane sidebar"><Sidebar /></aside>
+      </div>
+    );
+  }
 
   // Overview takes over the content area: sidebar (if open) + the overview,
   // which scrolls its own content. Selecting any concept dismisses it.
   if (state.overview) {
-    // Reserve enough room for both a useful navigation column and a readable
-    // Home canvas. The stored sidebar preference remains unchanged, so it
-    // returns when the window grows or the user opens a concept.
-    const showOverviewSidebar =
-      showSidebar && windowWidth >= OVERVIEW_WITH_SIDEBAR_MIN_WIDTH;
     const sidebarTrack =
-      showOverviewSidebar && state.paneSizes.sidebar !== null
+      showSidebar && state.paneSizes.sidebar !== null
         ? `minmax(160px, ${state.paneSizes.sidebar}px)`
-        : showOverviewSidebar
+        : showSidebar
           ? "minmax(160px, var(--sidebar-default))"
           : null;
     return (
@@ -192,7 +166,7 @@ function Workspace({ windowWidth }: { windowWidth: number }) {
             .join(" "),
         }}
       >
-        {showOverviewSidebar && (
+        {showSidebar && (
           <aside className="pane sidebar">
             <Sidebar />
           </aside>
@@ -202,18 +176,16 @@ function Workspace({ windowWidth }: { windowWidth: number }) {
     );
   }
 
-  // reader pane visible: in split (unless `]` collapsed it) and reader mode.
-  const showReader =
-    (state.layout === "split" && state.panels.reader) ||
-    state.layout === "reader";
-  // graph pane visible: in split and graph mode.
-  const showGraph = state.layout === "split" || state.layout === "graph";
+  const layout = visibleLayout(state, compact);
+  const splitMode = layout === "split";
+  const showReader = layout === "reader" || (splitMode && state.panels.reader);
+  const showGraph = layout !== "reader";
 
   // Pane widths flow through CSS variables (not baked into the template string)
   // so a divider drag can update the width imperatively — writing the variable
   // on every pointermove instead of dispatching to the store, which would
   // re-render every useApp() consumer 60×/s. A sidebar width of `null` falls
-  // back to its default token; the reader's `null` keeps its co-equal fractional
+  // back to its default token; the reader's `null` keeps its larger fractional
   // weight so a fresh split favors content. The graph always takes the 1fr.
   const sidebarWidth = showSidebar
     ? state.paneSizes.sidebar !== null
@@ -228,15 +200,11 @@ function Workspace({ windowWidth }: { windowWidth: number }) {
 
   // Dividers only exist in split mode, where a drag has another pane to give
   // width to. Each one occupies its own narrow grid track.
-  const splitMode = state.layout === "split";
   const sidebarDivider = showSidebar && splitMode && showGraph;
   const readerDivider = showGraph && showReader && splitMode;
 
   // Interleave pane tracks and divider tracks so the grid template lists every
   // child's column (sidebar | div | graph | div | reader).
-  // Sidebar and reader tracks can compress below their preferred width down to
-  // a usable floor before anything clips, so a wide agent panel squeezes the
-  // workspace gracefully until the panel takes over entirely.
   const columns = [
     showSidebar ? "minmax(160px, var(--pane-sidebar))" : null,
     sidebarDivider ? "var(--divider-w)" : null,
@@ -253,7 +221,7 @@ function Workspace({ windowWidth }: { windowWidth: number }) {
     <div
       ref={ref}
       className="workspace"
-      data-layout={state.layout}
+      data-layout={layout}
       style={
         {
           gridTemplateColumns: columns,
@@ -282,7 +250,7 @@ function Workspace({ windowWidth }: { windowWidth: number }) {
           once it has an accessible name. Unnamed, everything inside it counted
           as content outside any landmark. */}
       {showReader && (
-        <section className="pane reader" aria-label="Concept reader">
+        <section ref={reader} className="pane reader" aria-label="Concept reader">
           {/* Sticky strip above the document; renders nothing below 2 tabs. */}
           <TabStrip />
           <Reader />

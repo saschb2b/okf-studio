@@ -3,7 +3,7 @@ type: UX Contract
 title: Git Experience Contract
 description: Surface ownership, interaction rules, pressure states, and safety boundaries for integrated Git support.
 tags: [product, git, ux, quality-gate]
-generated: { by: claude/unrecorded, at: 2026-07-19T17:15:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # User job
@@ -32,7 +32,7 @@ The first release covers the common local loop and explicit remote synchronizati
 
 # Layout
 
-The Git panel docks on the right and is mutually exclusive with the Agent panel. Opening either keeps one stable workspace plus one auxiliary dock. The panel uses a fixed header, a flexible list, and a fixed footer. Changes and History share the same tab strip. Switching tabs does not move repository or branch context.
+The Git panel docks on the right. The panel uses a fixed header, a flexible list, and a fixed footer. Changes and History share the same tab strip. Switching tabs does not move repository or branch context.
 
 The Changes header contains **View diff** and one split primary action. That action is **Stage all** when any unstaged change exists, and **Unstage all** when the index is non-empty. The list is the only flexible scroll region. The commit composer stays visible at the foot and grows only to a bounded height.
 
@@ -74,7 +74,7 @@ The active bundle first proves a Rust-owned folder grant. Studio then discovers 
 
 Every Git command is a fixed Rust operation invoked without a shell. Rust validates user-controlled paths as repository-relative and passes them after `--`. Local operations disable hooks, pagers, and external diff programs. Remote operations are non-interactive and run only from the named button. The frontend receives display names and repository-relative paths, never absolute roots or `.git` content.
 
-Git support does not weaken the agent boundary. `.git` remains inaccessible to agents and protected from staged bundle writes. The Git service is a separate user-operated host capability.
+The [Git service](../../architecture/git-integration.md) handles repository operations separately from bundle reading.
 
 # Pressure states
 

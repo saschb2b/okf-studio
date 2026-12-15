@@ -4,7 +4,7 @@
 //! producer conventions without fetching, executing, or silently adopting
 //! them as core format behavior.
 
-use crate::{health, profile, Bundle, Concept};
+use crate::{bundle_fingerprint, profile, Bundle, Concept};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -255,7 +255,7 @@ pub fn semantic_web_export(root: &Path, bundle: &Bundle) -> Result<String, Strin
         },
         "@type": "okf:RelationshipExchange",
         "okf:schemaVersion": 1,
-        "okf:bundleRevision": health::bundle_fingerprint(bundle),
+        "okf:bundleRevision": bundle_fingerprint(bundle),
         "@graph": graph,
         "okf:lossReport": losses,
     });
@@ -525,7 +525,7 @@ fn external_references(
                 ),
                 Some(path) => {
                     let cached = crate::read_bundle(&path);
-                    let digest = health::bundle_fingerprint(&cached);
+                    let digest = bundle_fingerprint(&cached);
                     if expected_digest
                         .as_deref()
                         .is_some_and(|expected| expected != digest)
@@ -660,7 +660,7 @@ fn sidecar(
     }
     let actual_digest = fs::read(&file)
         .ok()
-        .map(|bytes| format!("sha256:{:x}", Sha256::digest(bytes)));
+        .map(|bytes| format!("sha256:{}", hex::encode(Sha256::digest(bytes))));
     let mismatch = authored_digest
         .as_deref()
         .zip(actual_digest.as_deref())
@@ -845,6 +845,10 @@ mod tests {
             ExternalBundleStatus::NotResolved
         );
         assert_eq!(report.sidecars[0].status, SidecarStatus::Ready);
+        assert_eq!(
+            report.sidecars[0].actual_digest.as_deref(),
+            Some("sha256:6c8b4535ccc87f19061c4646189e33d78f01c8b63dc4e3cb2f630b1796ee93b6")
+        );
         assert!(matches!(
             report.sidecars[0].open_policy,
             SidecarOpenPolicy::DownloadOnly

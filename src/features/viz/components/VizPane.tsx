@@ -202,7 +202,6 @@ function HierarchyPane({ view }: { view: Exclude<VizView, "graph"> }) {
     dimmedIds,
     colorForType: (t) => palette.color(t),
     colors,
-    dark,
     labelScale: LABEL_SCALE[state.settings.vizLabelSize],
     reduceMotion: state.settings.reduceMotion,
   };

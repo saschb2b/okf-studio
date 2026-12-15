@@ -1,8 +1,3 @@
-import type {
-  AgentSourceAdapterReceipt,
-  AgentSourceInput,
-} from "@/shared/ipc.ts";
-
 export const EVIDENCE_PROFILE_NAMESPACE = "io.okf.evidence";
 export const MAX_EVIDENCE_SOURCES = 128;
 export const MAX_CLAIM_CITATIONS = 1_024;
@@ -14,6 +9,8 @@ export type EvidenceCheckStatus =
   | "unavailable"
   | "unchecked";
 
+type SourceDiscovery = "file" | "folder" | "url" | "image";
+
 export interface DurableProvenance {
   id: string;
   title: string;
@@ -24,7 +21,7 @@ export interface DurableProvenance {
   evidenceDigest: string | null;
   adapterId: string;
   adapterVersion: number;
-  discovery: AgentSourceAdapterReceipt["discovery"];
+  discovery: SourceDiscovery;
   mediaType: string;
   locator: string | null;
   localPathRedacted: boolean;
@@ -70,63 +67,6 @@ export interface ConceptEvidence {
   citations: readonly ClaimCitation[];
   diagnostics: readonly EvidenceDiagnostic[];
   truncated: boolean;
-}
-
-export function durableProvenanceFromSource(
-  id: string,
-  source: AgentSourceInput,
-  observedAt = source.adapterReceipt?.observedAt ?? new Date().toISOString(),
-): DurableProvenance | null {
-  const receipt = source.adapterReceipt;
-  if (!receipt) return null;
-  const origin = safeLocalOrigin(receipt.origin, receipt.discovery);
-  const uri = receipt.discovery === "url" ? safeHttpsUri(receipt.origin) : null;
-  const localPathRedacted =
-    receipt.discovery !== "url" && origin !== cleanText(receipt.origin);
-  return {
-    id: cleanId(id) ?? "source",
-    title: boundedText(source.title) ?? "Untitled source",
-    uri,
-    origin: receipt.discovery === "url" ? uri : origin,
-    observedAt: validTimestamp(observedAt) ?? new Date().toISOString(),
-    sourceDigest: normalizeDigest(source.sourceDigest) ??
-      normalizeDigest(receipt.sourceFingerprint),
-    evidenceDigest: normalizeDigest(receipt.evidenceFingerprint),
-    adapterId: boundedText(receipt.adapterId) ?? "unknown",
-    adapterVersion: Number.isSafeInteger(receipt.adapterVersion) &&
-        receipt.adapterVersion >= 0
-      ? receipt.adapterVersion
-      : 0,
-    discovery: receipt.discovery,
-    mediaType: boundedText(receipt.mediaType) ?? "application/octet-stream",
-    locator: uri ?? origin,
-    localPathRedacted,
-  };
-}
-
-export function provenanceFrontmatter(
-  provenance: DurableProvenance,
-): Record<string, unknown> {
-  return {
-    id: provenance.id,
-    title: provenance.title,
-    ...(provenance.uri ? { uri: provenance.uri } : {}),
-    ...(provenance.origin ? { origin: provenance.origin } : {}),
-    observed_at: provenance.observedAt,
-    ...(provenance.sourceDigest
-      ? { source_digest: provenance.sourceDigest }
-      : {}),
-    ...(provenance.evidenceDigest
-      ? { evidence_digest: provenance.evidenceDigest }
-      : {}),
-    adapter: {
-      id: provenance.adapterId,
-      version: provenance.adapterVersion,
-    },
-    discovery: provenance.discovery,
-    media_type: provenance.mediaType,
-    ...(provenance.locator ? { locator: provenance.locator } : {}),
-  };
 }
 
 export function inspectConceptEvidence(
@@ -394,7 +334,7 @@ function safeInteger(value: unknown): number | null {
 
 function discoveryValue(
   value: unknown,
-): AgentSourceAdapterReceipt["discovery"] {
+): SourceDiscovery {
   return value === "file" || value === "folder" || value === "url" ||
       value === "image"
     ? value
@@ -423,7 +363,7 @@ function safeHttpsUri(value: string | null | undefined): string | null {
 
 function safeLocalOrigin(
   value: string | null | undefined,
-  discovery: AgentSourceAdapterReceipt["discovery"],
+  discovery: SourceDiscovery,
 ): string | null {
   const clean = boundedText(value);
   if (!clean || discovery === "url") return null;

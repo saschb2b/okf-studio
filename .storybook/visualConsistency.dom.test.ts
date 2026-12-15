@@ -67,7 +67,7 @@ describe("prose with no measure", () => {
 
 describe("the enforcement list", () => {
   it("covers every story title", () => {
-    expect(isEnforced("Agent/Conversation/AgentComposer")).toBe(true);
+    expect(isEnforced("Reader/EvidencePanel")).toBe(true);
     expect(isEnforced("Shell/EmptyState")).toBe(true);
   });
 });

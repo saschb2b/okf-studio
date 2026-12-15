@@ -1,0 +1,31 @@
+.folder-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  color: var(--text-dim);
+}
+
+.folder-path button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-24);
+  min-width: var(--space-24);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.folder-path button:hover {
+  background: var(--ghost-hover);
+  color: var(--accent);
+}

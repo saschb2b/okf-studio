@@ -11,5 +11,6 @@ serde_json = { workspace = true }
 regex = "1"
 semver = "1"
 pulldown-cmark = { version = "0.13.4", default-features = false }
-sha2 = "0.10"
+hex = "0.4"
+sha2 = "0.11"
 walkdir = "2"

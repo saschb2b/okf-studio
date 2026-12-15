@@ -123,24 +123,24 @@ function wrapWords(
   return lines.length <= maxLines ? lines : null;
 }
 
-/**
- * Readable ink for a label sitting ON a colored fill. The type palette emits
- * `#rrggbb`, so the decision is made on the fill's actual relative luminance
- * rather than on a nominal lightness component: HSL's L said `hsl(60 62% 64%)`
- * and `hsl(240 62% 64%)` were equally light, and they are not.
- *
- * The 0.45 threshold is where white and black ink cross over in WCAG contrast
- * terms — above it a fill takes dark ink, below it light. Both inks are role
- * tokens (`bg` is the dark surface in dark mode and the light one in light
- * mode), so the pick stays theme-reactive. Labels on neutral surfaces (parent
- * bands, breadcrumbs) use `colors.text` directly.
- */
-export function inkOn(fill: string, colors: VizColors, dark: boolean): string {
-  const y = relativeLuminance(fill);
-  if (y === null) return colors.text;
-  const darkInk = dark ? colors.bg : colors.text;
-  const lightInk = dark ? colors.text : colors.bg;
-  return y >= 0.45 ? darkInk : lightInk;
+/** Choose the highest-contrast theme role for the actual type fill. */
+export function inkOn(fill: string, colors: VizColors): string {
+  const background = relativeLuminance(fill);
+  if (background === null) return colors.text;
+
+  let ink = colors.text;
+  let best = 0;
+  for (const token of [colors.text, colors.bg, colors.bgElev]) {
+    const foreground = relativeLuminance(token);
+    if (foreground === null) continue;
+    const contrast = (Math.max(background, foreground) + 0.05) /
+      (Math.min(background, foreground) + 0.05);
+    if (contrast > best) {
+      ink = token;
+      best = contrast;
+    }
+  }
+  return ink;
 }
 
 /** WCAG relative luminance of a `#rgb`/`#rrggbb` fill, or null if unparseable. */
@@ -150,7 +150,7 @@ function relativeLuminance(hex: string): number | null {
   const h = m[1].length === 3 ? m[1].replace(/(.)/g, "$1$1") : m[1];
   const [r, g, b] = [0, 2, 4].map((i) => {
     const s = parseInt(h.slice(i, i + 2), 16) / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

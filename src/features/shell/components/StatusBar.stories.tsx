@@ -14,7 +14,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** With the mock bundle open: bundle-scoped and global panel toggles. */
+/** With the mock bundle open: bundle panel toggles. */
 export const BundleOpen: Story = {
   render: () => (
     <WithStore withBundle>
@@ -30,22 +30,8 @@ export const BundleOpen: Story = {
     await expect(git).toBeVisible();
     await userEvent.click(git);
     await expect(git).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByRole("button", { name: "Toggle agent panel" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Toggle lineage panel" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /validation/i })).not.toBeInTheDocument();
     await expect(canvas.queryByText("45 concepts")).not.toBeInTheDocument();
-  },
-};
-
-/** No bundle: only the always-available Agent toggle remains. */
-export const NoBundle: Story = {
-  render: () => (
-    <WithStore>
-      <StatusBar />
-    </WithStore>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Toggle agent panel" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /^Toggle Git panel/ })).not.toBeInTheDocument();
   },
 };

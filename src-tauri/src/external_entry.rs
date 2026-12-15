@@ -18,24 +18,11 @@ pub const EVENT: &str = "external-entry-requested";
 const MAX_RAW_BYTES: usize = 8 * 1024;
 const MAX_PATH_CHARS: usize = 2_048;
 const MAX_FIELD_CHARS: usize = 1_024;
-const MAX_DRAFT_CHARS: usize = 4_096;
 const MAX_QUERY_FIELDS: usize = 12;
 const MAX_OMITTED_FIELDS: usize = 8;
 const MAX_PENDING: usize = 16;
 const MAX_RECENT: usize = 32;
 const DUPLICATE_WINDOW: Duration = Duration::from_secs(5);
-
-const TASK_IDS: &[&str] = &[
-    "okf-create",
-    "okf-enrich",
-    "okf-audit",
-    "okf-repair",
-    "okf-research",
-    "okf-change-impact",
-    "okf-migrate",
-    "okf-author",
-    "okf-revise",
-];
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,7 +30,6 @@ pub enum ExternalEntryAction {
     Open,
     Inspect,
     Validate,
-    Task,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -61,8 +47,6 @@ pub struct ExternalEntryPreview {
     pub action: ExternalEntryAction,
     pub bundle_root: String,
     pub concept_id: Option<String>,
-    pub task_id: Option<String>,
-    pub prompt_draft: Option<String>,
     pub omitted_fields: Vec<String>,
 }
 
@@ -72,8 +56,6 @@ struct ParsedEntry {
     action: ExternalEntryAction,
     bundle_root: String,
     concept_id: Option<String>,
-    task_id: Option<String>,
-    prompt_draft: Option<String>,
     omitted_fields: Vec<String>,
 }
 
@@ -120,8 +102,6 @@ impl ExternalEntryState {
             action: parsed.action,
             bundle_root: parsed.bundle_root,
             concept_id: parsed.concept_id,
-            task_id: parsed.task_id,
-            prompt_draft: parsed.prompt_draft,
             omitted_fields: parsed.omitted_fields,
         };
         pending.entries.push_back(preview.clone());
@@ -209,7 +189,7 @@ pub async fn accept(
             let approved = tauri::async_runtime::spawn_blocking(move || {
                 app.dialog()
                     .message(format!(
-                        "Allow OKF Studio to open this folder?\n\n{display}\n\nThis grants read access to this folder. Agent work still requires its own visible task and reviewed writes."
+                        "Allow OKF Studio to open this folder?\n\n{display}\n\nThis grants read access to this folder."
                     ))
                     .title("Open external OKF request")
                     .kind(MessageDialogKind::Warning)
@@ -257,8 +237,6 @@ fn parse_deep_link(raw: &str) -> Result<ParsedEntry, String> {
     let mut seen = HashSet::new();
     let mut bundle = None;
     let mut concept = None;
-    let mut task = None;
-    let mut prompt = None;
     let mut omitted = Vec::new();
     for (index, (key, value)) in url.query_pairs().enumerate() {
         if index >= MAX_QUERY_FIELDS {
@@ -271,8 +249,6 @@ fn parse_deep_link(raw: &str) -> Result<ParsedEntry, String> {
         match key.as_str() {
             "bundle" => bundle = Some(bounded_field(&value, MAX_PATH_CHARS, "bundle path")?),
             "concept" => concept = Some(bounded_field(&value, MAX_FIELD_CHARS, "concept")?),
-            "task" => task = Some(valid_task_id(&value)?),
-            "prompt" => prompt = Some(bounded_field(&value, MAX_DRAFT_CHARS, "prompt draft")?),
             _ if omitted.len() < MAX_OMITTED_FIELDS => omitted.push(bounded_omitted_name(&key)?),
             _ => return Err("The OKF Studio link has too many unsupported fields.".to_string()),
         }
@@ -282,8 +258,6 @@ fn parse_deep_link(raw: &str) -> Result<ParsedEntry, String> {
         action,
         bundle,
         concept,
-        task,
-        prompt,
         omitted,
     )
 }
@@ -309,9 +283,7 @@ fn parse_cli(args: Vec<OsString>) -> Result<Option<ParsedEntry>, String> {
         .map(|value| bounded_os_string(value, MAX_PATH_CHARS))
         .transpose()?;
     let mut concept = None;
-    let mut task = None;
-    let mut prompt = None;
-    let mut omitted = Vec::new();
+    let omitted = Vec::new();
     while let Some(flag) = args.next() {
         let flag = bounded_os_string(flag, 64)?;
         let value = args
@@ -319,25 +291,10 @@ fn parse_cli(args: Vec<OsString>) -> Result<Option<ParsedEntry>, String> {
             .ok_or_else(|| format!("{flag} requires a value."))?;
         match flag.as_str() {
             "--concept" => concept = Some(bounded_os_string(value, MAX_FIELD_CHARS)?),
-            "--task" => task = Some(valid_task_id(&bounded_os_string(value, MAX_FIELD_CHARS)?)?),
-            "--prompt" => prompt = Some(bounded_os_string(value, MAX_DRAFT_CHARS)?),
-            "--attachment" if omitted.len() < MAX_OMITTED_FIELDS => {
-                let _ = bounded_os_string(value, MAX_PATH_CHARS)?;
-                omitted.push("attachment".to_string());
-            }
             _ => return Err(format!("Unsupported OKF Studio option: {flag}")),
         }
     }
-    parsed_entry(
-        ExternalEntrySource::Cli,
-        action,
-        bundle,
-        concept,
-        task,
-        prompt,
-        omitted,
-    )
-    .map(Some)
+    parsed_entry(ExternalEntrySource::Cli, action, bundle, concept, omitted).map(Some)
 }
 
 fn parsed_entry(
@@ -345,27 +302,17 @@ fn parsed_entry(
     action: ExternalEntryAction,
     bundle_root: Option<String>,
     concept_id: Option<String>,
-    task_id: Option<String>,
-    prompt_draft: Option<String>,
     omitted_fields: Vec<String>,
 ) -> Result<ParsedEntry, String> {
     let bundle_root = bundle_root
         .filter(|value| !value.is_empty())
         .ok_or_else(|| "The external request requires an absolute bundle path.".to_string())?;
     validate_inert_path(&bundle_root)?;
-    if action == ExternalEntryAction::Task && task_id.is_none() {
-        return Err("A task request requires a supported --task value.".to_string());
-    }
-    if action != ExternalEntryAction::Task && task_id.is_some() {
-        return Err("Only a task request can name a task.".to_string());
-    }
     Ok(ParsedEntry {
         source,
         action,
         bundle_root,
         concept_id,
-        task_id,
-        prompt_draft,
         omitted_fields,
     })
 }
@@ -375,16 +322,8 @@ fn parse_action(value: &str) -> Result<ExternalEntryAction, String> {
         "open" => Ok(ExternalEntryAction::Open),
         "inspect" => Ok(ExternalEntryAction::Inspect),
         "validate" => Ok(ExternalEntryAction::Validate),
-        "task" => Ok(ExternalEntryAction::Task),
         _ => Err("The external request names an unsupported action.".to_string()),
     }
-}
-
-fn valid_task_id(value: &str) -> Result<String, String> {
-    TASK_IDS
-        .contains(&value)
-        .then(|| value.to_string())
-        .ok_or_else(|| "The external request names an unsupported OKF task.".to_string())
 }
 
 fn validate_inert_path(value: &str) -> Result<(), String> {
@@ -427,20 +366,14 @@ fn bounded_os_string(value: OsString, max: usize) -> Result<String, String> {
 
 fn entry_digest(entry: &ParsedEntry) -> String {
     format!(
-        "{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}",
-        entry.source,
-        entry.action,
-        entry.bundle_root,
-        entry.concept_id,
-        entry.task_id,
-        entry.prompt_draft,
+        "{:?}\u{1f}{:?}\u{1f}{}\u{1f}{:?}",
+        entry.source, entry.action, entry.bundle_root, entry.concept_id,
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{parse_cli, parse_deep_link, ExternalEntryAction, ExternalEntryState};
-    use std::ffi::OsString;
 
     fn fixture_root() -> String {
         std::env::temp_dir()
@@ -454,13 +387,22 @@ mod tests {
         let root =
             url::form_urlencoded::byte_serialize(fixture_root().as_bytes()).collect::<String>();
         let parsed = parse_deep_link(&format!(
-            "okf-studio://task?bundle={root}&concept=overview&task=okf-audit&prompt=check%20this&future=value"
+            "okf-studio://inspect?bundle={root}&concept=overview&future=value"
         ))
         .expect("parse");
-        assert_eq!(parsed.action, ExternalEntryAction::Task);
-        assert_eq!(parsed.task_id.as_deref(), Some("okf-audit"));
-        assert_eq!(parsed.prompt_draft.as_deref(), Some("check this"));
+        assert_eq!(parsed.action, ExternalEntryAction::Inspect);
+        assert_eq!(parsed.concept_id.as_deref(), Some("overview"));
         assert_eq!(parsed.omitted_fields, ["future"]);
+    }
+
+    #[test]
+    fn task_requests_cannot_open_an_external_entry() {
+        let path = fixture_root();
+        let root = url::form_urlencoded::byte_serialize(path.as_bytes()).collect::<String>();
+        assert!(parse_deep_link(&format!("okf-studio://task?bundle={root}")).is_err());
+        assert!(parse_cli(vec!["task".into(), path.into()])
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -476,18 +418,23 @@ mod tests {
     }
 
     #[test]
-    fn cli_uses_the_same_contract_and_keeps_attachments_omitted() {
-        let parsed = parse_cli(vec![
-            OsString::from("task"),
-            OsString::from(fixture_root()),
-            OsString::from("--task"),
-            OsString::from("okf-enrich"),
-            OsString::from("--attachment"),
-            OsString::from("outside.txt"),
+    fn cli_accepts_concept_navigation_and_rejects_unknown_options() {
+        let args = [
+            "inspect".into(),
+            fixture_root().into(),
+            "--concept".into(),
+            "overview".into(),
+        ];
+        let parsed = parse_cli(args.to_vec()).expect("parse").expect("entry");
+        assert_eq!(parsed.action, ExternalEntryAction::Inspect);
+        assert_eq!(parsed.concept_id.as_deref(), Some("overview"));
+        assert!(parse_cli(vec![
+            "open".into(),
+            fixture_root().into(),
+            "--unknown".into(),
+            "value".into()
         ])
-        .expect("parse")
-        .expect("entry");
-        assert_eq!(parsed.omitted_fields, ["attachment"]);
+        .is_err());
     }
 
     #[test]

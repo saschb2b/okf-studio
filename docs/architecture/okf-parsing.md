@@ -3,7 +3,7 @@ type: Reference
 title: OKF Parsing
 description: How a bundle root is turned into concepts, resolved links, backlinks, and an index tree.
 tags: [architecture, parsing, links]
-generated: { by: claude/unrecorded, at: 2026-07-23T20:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Pipeline
@@ -29,7 +29,7 @@ For each [detected bundle root](bundle-detection.md), the [Rust core](tech-stack
 
 After parsing, the same pure core can derive a bounded compatibility report without changing the bundle. Each finding carries a stable rule ID, parser/link/index/extension category, exact file, level, and basis. OKF conformance errors and warnings retain their validator meaning. Portability advice, such as replacing a resolved bundle-absolute link with a relative target, remains advisory. Preserved root and concept producer fields are informational and include no repair.
 
-A safe normalization names both the authored target and its relative replacement. The core exposes a repair function that accepts only supported relative-link declarations and matches them back to parser-confirmed inline-link source ranges. It replaces destination bytes in descending source order, so it never changes identical text in prose, code, titles, and reference definitions. The report still names reference-style destinations, but the repair function does not touch them. The native host passes the resulting complete file through [reviewed staging](../features/compatibility-clinic.md#reviewed-normalization) before Apply.
+Portability findings can name both an authored destination and a suggested relative link. The [compatibility report](../features/compatibility-clinic.md) leaves the source file unchanged.
 
 # Attested computations
 
@@ -53,18 +53,9 @@ A stale definition still attests cleanly. `verified` says the definition matches
 
 A contract that cannot be read is a bundle defect and reads as one, not as a failed run. Telling someone their query failed when the contract was never readable sends them to debug the wrong thing.
 
-## Two doors, one verdict
+## Inspecting a receipt
 
-Both call `attest_run`, so the answer cannot depend on who knocked.
-
-The **reader's dialog** takes a pasted receipt. It is a tool for someone who already holds one. Studio runs nothing, so today every receipt comes from elsewhere.
-
-The **agent panel** is the gate. `agent_receipt.rs` validates an `okf-receipt` fence in a turn, the third instance of the pattern `agent_artifact` and `agent_critic` already run. The verdict renders inside the turn, next to the number. This is where it belongs. The type exists to prevent one failure: an agent reporting a figure from a query it wrote itself. The agent makes that claim here. Security research is consistent that readers ignore a passive indicator and heed one that interrupts the task. A badge on a concept page nobody consults mid-answer would be the ineffective shape.
-
-The agent supplies **only its receipt**. Studio reads the contract it checks that receipt against from the bundle, because an agent that could supply both sides could always make them agree. Studio refuses a receipt naming a concept the bundle does not have, rather than treating it as a contract of the agent's own making.
-
-Studio still renders the agent's prose on a failure. Withholding it would hide the evidence a reader needs to judge the failure and make a false negative far more costly. What changes is that the number arrives already labelled.
-
+The reader accepts a pasted receipt. Rust reads the declared computation from the granted bundle and compares the receipt with that definition. An unreadable contract is reported separately from a mismatch. Studio does not run the computation.
 # Tolerance contract
 
 Per the [spec](../reference/okf-spec-summary.md), the parser never throws on: missing optional fields, unknown `type`, unknown extra frontmatter keys (preserved as-is), broken links, or missing indexes. It also reads a v0.1 bundle without complaint. `timestamp` still answers "when was this written" when `generated` is absent. The parser reads a legacy `# Citations` section as `sources`, and invents no credibility signals for entries that carry none. It records issues for [Validation](../features/validation.md) and keeps going.

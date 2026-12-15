@@ -4,7 +4,7 @@ title: Tauri 2.0
 description: Key facts about Tauri 2.0 (architecture, plugins, the permissions model, and per-platform prerequisites) for building OKF Studio.
 resource: https://tauri.app/
 tags: [reference, tauri, rust, external]
-generated: { by: claude/unrecorded, at: 2026-08-21T00:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 sources:
   - resource: "https://tauri.app/"
     title: Tauri
@@ -22,9 +22,8 @@ Tauri is a framework for small, fast, secure desktop and mobile apps. It pairs a
 - **Plugins (official):**
   - `tauri-plugin-dialog`: native file/folder pickers ([First Run](../ux/first-run.md)).
   - `tauri-plugin-store`: small persisted key/value (recent folders, settings).
-  - `tauri-plugin-notification`: opt-in local desktop notification permission and delivery for private background-thread state.
   - File watching via the Rust `notify` crate (or an fs-watch plugin), surfaced as events for [Live Reload](../features/live-reload.md).
-- **Capabilities and permissions (v2):** Tauri denies access by default. A `capabilities/` config grants specific permissions scoped to windows. Studio grants the webview store, opener, updater, notification, and window capabilities, but no dialog, filesystem, or general network capability. Typed Rust commands own filesystem, fetch, and agent operations behind the [IPC boundary](../architecture/ipc-and-security.md).
+- **Capabilities and permissions (v2):** Tauri denies access by default. A `capabilities/` config grants specific permissions scoped to windows. Studio grants the webview store, opener, updater and window capabilities, but no dialog, filesystem, or general network capability. Typed Rust commands own filesystem and remote bundle operations behind the [IPC boundary](../architecture/ipc-and-security.md).
 
 # Project shape
 

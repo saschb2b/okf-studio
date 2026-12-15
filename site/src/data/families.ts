@@ -19,11 +19,11 @@ export interface CapabilityGroup {
 }
 
 export interface Family {
-  id: "explore" | "agents" | "review" | "git";
+  id: "explore" | "review" | "git";
   title: string;
   href: string;
   /** The loop step this family owns on the homepage. */
-  step: "Understand" | "Ask" | "Improve" | "Keep";
+  step: "Read" | "Check" | "Compare";
   /** Homepage outcome copy: what work this family finishes. */
   outcome: string;
   /** Detail-page lede. */
@@ -38,11 +38,11 @@ export const families: Family[] = [
     id: "explore",
     title: "Explore knowledge",
     href: routes.explore,
-    step: "Understand",
+    step: "Read",
     outcome:
-      "Open a bundle in a real reader, switch among graph, treemap, sunburst, and circle-packing views, search by structure, and trace lineage across hops.",
+      "Start at the index, search the full text or follow a link. The graph highlights the page as it opens.",
     summary:
-      "Open any conformant OKF bundle in a distraction-free reader. Switch among graph views, search by text and structure, preview links, and trace dependencies across hops.",
+      "The index, graph and reader share one selection. Follow a reference in the text, open its parent folder or switch to a full-width page.",
     groups: [
       {
         title: "A real reader",
@@ -84,25 +84,25 @@ export const families: Family[] = [
           },
           {
             title: "Know when knowledge needs caution",
-            body: "Optional lifecycle, confidence, effective-time, review, contradiction, and replacement signals qualify what readers and agents see. Missing metadata never makes a concept invalid.",
+            body: "Optional lifecycle, confidence, effective-time, review, contradiction, and replacement signals qualify the text on the page. Missing metadata never makes a concept invalid.",
           },
           {
             title: "Follow a claim to its source",
-            body: "Optional evidence markers connect a sentence to a durable source record. The reader shows its locator, observation, adapter, digest, and status, and checks a public source only when you press Check source.",
+            body: "Optional evidence markers connect a sentence to a durable source record. The reader shows the recorded source, date and locator. Public HTTPS links open in the system browser.",
           },
         ],
       },
       {
         title: "Any conformant bundle",
-        lede: "Studio reads bundles from any producer, and a sloppy one still opens.",
+        lede: "Studio opens bundles even when a page has missing metadata.",
         items: [
           {
             title: "Local folder or GitHub URL",
-            body: "Open a folder on disk, or explicitly download and cache a GitHub URL on your machine. A private GitHub repository opens with the GitHub CLI sign-in or Git credentials already on the machine, or with a token pasted for that one fetch. Studio records that choice and confines readers, assets, watchers, and agents to the bundle roots its scan found.",
+            body: "Open a folder on disk, or explicitly download and cache a GitHub URL on your machine. A private GitHub repository opens with the GitHub CLI sign-in or Git credentials already on the machine, or with a token pasted for that one fetch. Studio opens the downloaded copy from a local cache.",
           },
           {
             title: "One visible ignore boundary",
-            body: "A root .okfignore keeps chosen paths out of parsing, watching, retrieval, source intake, and projections. Studio reports what it excluded and makes clear that ignore rules are not encryption or access control.",
+            body: "A root .okfignore keeps chosen paths out of parsing, file watching and exported copies. Studio reports what it excluded and makes clear that ignore rules are not encryption or access control.",
           },
           {
             title: "Bundle details stay together",
@@ -129,201 +129,67 @@ export const families: Family[] = [
       { label: "Visualization views", href: doc("features/viz-views.md"), external: true },
       { label: "Bundle Connections", href: doc("features/interoperability-lab.md"), external: true },
     ],
-    workflows: ["understand", "ask"],
-  },
-  {
-    id: "agents",
-    title: "Work with agents",
-    href: routes.agents,
-    step: "Ask",
-    outcome:
-      "Ask the agent you choose, right beside the graph and reader. Context goes in explicitly, and every answer keeps an inspectable evidence receipt.",
-    summary:
-      "Chat with Claude, Codex, Cursor, or a local model in the same workspace as the graph and reader. You decide which agent runs, what context it sees, and what evidence backs its answers. Nothing is written without your review.",
-    groups: [
-      {
-        title: "Choose your agent",
-        lede: "The agent account, login, and billing stay with the provider you picked.",
-        items: [
-          {
-            title: "Bring the agent you already use",
-            body: "Install Claude Agent, Codex, Cursor, Gemini CLI, GitHub Copilot, Qwen Code, Cline, Auggie CLI, or Factory Droid from a searchable registry. Every build is pinned and checksum-verified.",
-          },
-          {
-            title: "Or keep it fully local",
-            body: "Run Studio Agent against Ollama, LM Studio, llama.cpp, or any OpenAI-compatible endpoint. API keys live in your operating system's credential store, never in the app.",
-          },
-          {
-            title: "Threads that come back",
-            body: "Run parallel threads per agent and switch by keyboard. Reopen Studio and it reconnects the last agent, resuming its bundle-scoped transcript after agent-owned sign-in.",
-          },
-        ],
-      },
-      {
-        title: "Ask with evidence",
-        lede: "Answers stay readable; the receipts stay inspectable.",
-        items: [
-          {
-            title: "OKF methods built in",
-            body: "Studio ships a versioned capability pack of twelve focused methods, including retrieval, authoring, and meaning-preserving revision. Named tasks and ordinary chat select from the same catalog, and Settings shows the exact methods, tools, writing rules, schemas, and digests.",
-          },
-          {
-            title: "Evidence you can inspect",
-            body: "Each bundle question runs a local structural search before it reaches the agent. The answer stays readable while a compact receipt keeps excerpts, source conflicts, and missing chronology behind Inspect.",
-          },
-          {
-            title: "Context on your terms",
-            body: "Inspect a task's capabilities, tools, concept neighborhood, validation state, sources, and context budget before the first prompt. Remove optional context yourself, and refresh it when a bundle changes.",
-          },
-          {
-            title: "Sources with receipts",
-            body: "Files, folders, images, and public pages show their adapter, observed time, origin, fingerprints, and warnings before send. Named tasks carry a profile-ready provenance record, while absolute local paths and embedded instructions stay out.",
-          },
-        ],
-      },
-      {
-        title: "Work from the object in view",
-        lede: "Structured work starts where you already are.",
-        items: [
-          {
-            title: "One launcher, any starting point",
-            body: "Open authoring, audit, repair, research, enrichment, migration, or change-impact work from the object in view. Profile findings carry the selected local conventions and say which fields OKF requires, which the profile requires, and which it only recommends.",
-          },
-          {
-            title: "Plans and reports that stay usable",
-            body: "Bundle plans, source inventories, health reports, research briefs, impact maps, and staged revisions open as validated work beside the conversation, with every bundle write behind staging and review.",
-          },
-          {
-            title: "Hand work to Studio safely",
-            body: "Open a bundle, concept, or named OKF task from an installed Studio link or desktop command. Studio previews the decoded request and asks before granting a new folder. Other local agents can receive a one-shot read-only OKF MCP descriptor from Settings.",
-          },
-        ],
-      },
-      {
-        title: "Stay in control",
-        lede: "Every thread shows its scope; nothing happens without you.",
-        items: [
-          {
-            title: "One turn, fully visible",
-            body: "Each prompt and its ordered agent work read as one turn. Completed details fold away, active work stays visible, and every thread keeps its visible file, network, credential, and process scope.",
-          },
-          {
-            title: "Memory you can inspect and delete",
-            body: "Studio remembers a task-specific context choice only after showing its exact effect, keeps bounded metadata outside the bundle, and lists its owner, origin, retention, and delete action in Settings.",
-          },
-          {
-            title: "Routine checks that fail closed",
-            body: "Run or schedule offline bundle-health and source-fingerprint checks without an agent. Routines recheck the bundle grant every time, record interrupted work instead of assuming success, and cannot fetch, prompt, stage, or apply changes.",
-          },
-        ],
-      },
-    ],
-    docs: [
-      { label: "Agent workspace", href: doc("features/agent-panel.md"), external: true },
-      { label: "Capability packs", href: doc("features/capability-packs.md"), external: true },
-      { label: "Retrieval intelligence", href: doc("features/retrieval-intelligence.md"), external: true },
-      { label: "Source adapters", href: doc("features/source-adapters.md"), external: true },
-      { label: "Evidence and provenance", href: doc("features/evidence-and-provenance.md"), external: true },
-      { label: "Workspace memory", href: doc("features/workspace-memory.md"), external: true },
-    ],
-    workflows: ["ask", "improve"],
+    workflows: ["understand", "trace"],
   },
   {
     id: "review",
-    title: "Review and improve",
+    title: "Check a bundle",
     href: routes.review,
-    step: "Improve",
+    step: "Check",
     outcome:
-      "Create knowledge from zero or improve what exists. Writing is checked, changes land in a staged tree, and you review every diff before it touches a file.",
+      "See which pages cite a claim. Open the source details and jump from a broken link warning to the affected page.",
     summary:
-      "Knowledge changes go through the same gate no matter who wrote them. Studio checks writing deterministically, stages every proposed change, and lets you review, validate, and apply in one restorable transaction.",
+      "Studio reports missing types, unresolved links and unfamiliar metadata while keeping the rest of the bundle readable.",
     groups: [
       {
-        title: "Create and write",
-        lede: "From an empty folder to a checked concept.",
+        title: "Find the source of a problem",
+        lede: "The status icon beside the bundle name opens the report.",
         items: [
           {
-            title: "Start from zero",
-            body: "No bundle yet? A short form creates one: name it, name its first concept, pick a folder. Studio writes a conformant OKF starter, checks it against the spec, and opens it. No agent involved.",
+            title: "Validation",
+            body: "Errors and warnings name the affected files. Select a finding to read the page in context.",
           },
           {
-            title: "Writing that keeps the knowledge",
-            body: "Name the reader's question, then write a concept or improve an existing one with the same versioned method across agents. A style-only rewrite that drops a number, a qualifier, a citation, a link, a formula, or a code block is rejected before you ever see it.",
+            title: "Compatibility",
+            body: "Portability advice appears separately from format errors. Inspect the suggested link target or save a JSON report.",
           },
           {
-            title: "Move a concept without breaking the graph",
-            body: "Choose a new Markdown path from the reader. Studio previews every link and index repair, keeps a portable redirect at the old path, validates the isolated result, and applies the reviewed files in one restorable transaction.",
-          },
-          {
-            title: "Retire knowledge without losing the reason",
-            body: "Choose deprecate, redirect, tombstone, or delete. Studio shows what happens to links, indexes, and retrieval, records the reason in the bundle log, and keeps deletion behind review, validation, and a restore checkpoint.",
+            title: "Live reload",
+            body: "Save a correction in a Markdown editor. The reader and graph refresh from the files on disk.",
           },
         ],
       },
       {
-        title: "Check",
-        lede: "Deterministic checks first, advisory judgment second.",
+        title: "Follow the evidence",
+        lede: "Optional metadata adds detail to the Markdown.",
         items: [
           {
-            title: "Conformance and portability",
-            body: "The Compatibility Clinic and profile checks keep OKF errors separate from optional portability and team advice. Safe link replacements and profile migrations require hunk review and validation before Apply, while the tolerant reader still opens the bundle.",
+            title: "Sources and dates",
+            body: "Read the recorded source behind a claim. A review date, replacement or contradiction can explain why a page needs another look.",
           },
           {
-            title: "Health findings with evidence",
-            body: "Audit conformance, graph connectivity, navigation, provenance, freshness, duplication, coverage, and writing patterns with deterministic local checks, no agent involved. A missing claim source names the exact line, and a page that changed or went offline is reported as that, never as a verdict on whether the claim is true.",
-          },
-          {
-            title: "Handling labels without false authority",
-            body: "Optional audience, sensitivity, and handling notes stay visible while you read, choose agent context, and review staged files. Studio never treats a metadata label as filesystem permission or silently drops evidence because of it.",
-          },
-          {
-            title: "Create a shareable bundle",
-            body: "Name who the copy is for, choose the knowledge to share, then review what will travel and what will stay behind. Optional safeguards can filter handling labels or remove exact text. Studio checks the separate bundle for declared leaks and never edits the source.",
-          },
-          {
-            title: "A second pass without write authority",
-            body: "Studio checks each structured result deterministically first. Studio Agent can then review the work for evidence gaps or clarity in a separate no-tool session. A critic can never approve or apply a change.",
-          },
-        ],
-      },
-      {
-        title: "Review every change",
-        lede: "Nothing reaches your files unreviewed.",
-        items: [
-          {
-            title: "Writes you review, always",
-            body: "Proposed changes land in a staged tree first. Review each diff hunk, validate against the OKF spec, then apply in one transaction you can restore. Even a verified offline agent that stages unattended still cannot apply changes.",
-          },
-          {
-            title: "Claim-by-claim review",
-            body: "A writing revision shows each claim before and after, so a meaning change cannot hide inside a style change.",
+            title: "Sharing",
+            body: "Choose which concepts to include, inspect the omitted links and export a separate copy. The original bundle stays in place.",
           },
         ],
       },
     ],
     docs: [
-      { label: "Compatibility Clinic", href: doc("features/compatibility-clinic.md"), external: true },
       { label: "Validation", href: doc("features/validation.md"), external: true },
-      { label: "OKF writing", href: doc("features/okf-writing.md"), external: true },
-      { label: "Retirement workflow", href: doc("features/retirement-workflow.md"), external: true },
-      { label: "Knowledge health", href: doc("features/knowledge-health.md"), external: true },
-      { label: "Access hints", href: doc("features/access-hints.md"), external: true },
-      { label: "Recipient projections", href: doc("features/recipient-projections.md"), external: true },
-      { label: "Erasure audit", href: doc("features/erasure-audit.md"), external: true },
-      { label: "Structured agent work", href: doc("features/structured-agent-work.md"), external: true },
-      { label: "Create a bundle", href: doc("features/create-bundle.md"), external: true },
+      { label: "Compatibility", href: doc("features/compatibility-clinic.md"), external: true },
+      { label: "Sharing", href: doc("features/recipient-projections.md"), external: true },
     ],
-    workflows: ["improve", "ship"],
+    workflows: ["trace", "ship"],
   },
   {
     id: "git",
     title: "Version with Git",
     href: routes.git,
-    step: "Keep",
+    step: "Compare",
     outcome:
-      "Keep the result: commit reviewed changes into Git history without leaving the workspace, and run remote operations only when you ask.",
+      "Read a diff beside the bundle, check the last commit and choose which files belong in the next one.",
     summary:
-      "Finish knowledge work without losing its context. Studio puts the repository beside the bundle: review changes, choose what enters the index, commit, inspect history, and reach for remotes explicitly. It is not a general-purpose Git client, by design.",
+      "Open the Git panel to review local changes, stage files, commit and inspect repository history. Fetch, pull and push each have a separate action.",
     groups: [
       {
         title: "The repository beside the bundle",

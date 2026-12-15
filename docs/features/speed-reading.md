@@ -3,7 +3,7 @@ type: Feature
 title: Speed Reading
 description: Pace a concept word by word from the reader's Aa control, with rereading, non-prose stops, and an honest rate limit.
 tags: [feature, reader, reading, accessibility, pace]
-generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # User job
@@ -54,7 +54,7 @@ Auto-advancing text is auto-updating content under [WCAG 2.2.2 Pause, Stop, Hide
 
 # Where it lives
 
-A **Speed read** action sits in the reader header beside Retire, Move, and Work with agent, and starts the focus player. That visibility is the point. A mode reachable only by a key and a control folded inside a popover is a mode nobody discovers. The **Aa** popover keeps the rest with the other reading preferences: guided mode, the pace stepper, the frame size, and the word-start cue.
+**Speed read** beside the reading preferences opens the focus player. The keyboard shortcut is `S`.
 
 `S` starts focus reading on the active concept ([keyboard shortcuts](../ux/keyboard-shortcuts.md)). Inside the player, space plays and pauses, the arrows move, `+`/`-` change pace, and `Esc` leaves. Closing the focus player scrolls the prose to the block reading reached. The mode hands back a position rather than a scroll to the top.
 

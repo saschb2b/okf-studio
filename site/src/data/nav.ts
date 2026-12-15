@@ -2,7 +2,7 @@
 // footer components render these records; no page defines its own nav.
 
 import { routes } from "./routes";
-import { repo, releases, issues, license, docsUrl, roadmapUrl, okfSpec, odsfSpec } from "./site";
+import { repo, releases, issues, license, docsUrl, okfSpec, odsfSpec } from "./site";
 
 export interface NavLink {
   label: string;
@@ -14,8 +14,7 @@ export interface NavLink {
 export const productMenu: NavLink[] = [
   { label: "Overview", href: routes.product },
   { label: "Explore knowledge", href: routes.explore },
-  { label: "Work with agents", href: routes.agents },
-  { label: "Review and improve", href: routes.review },
+  { label: "Check a bundle", href: routes.review },
   { label: "Version with Git", href: routes.git },
 ];
 
@@ -39,8 +38,7 @@ export const footerGroups: FooterGroup[] = [
     links: [
       { label: "Overview", href: routes.product },
       { label: "Explore knowledge", href: routes.explore },
-      { label: "Work with agents", href: routes.agents },
-      { label: "Review and improve", href: routes.review },
+      { label: "Check a bundle", href: routes.review },
       { label: "Version with Git", href: routes.git },
       { label: "Download", href: routes.download },
     ],
@@ -59,7 +57,6 @@ export const footerGroups: FooterGroup[] = [
     links: [
       { label: "GitHub", href: repo, external: true },
       { label: "Releases", href: releases, external: true },
-      { label: "Roadmap", href: roadmapUrl, external: true },
       { label: "Issues", href: issues, external: true },
     ],
   },

@@ -2,8 +2,8 @@
 type: Feature
 title: Advisory Profiles
 description: Resolve optional team conventions from local version-pinned descriptors without changing OKF conformance.
-tags: [feature, profiles, metadata, diagnostics, authoring]
-generated: { by: claude/unrecorded, at: 2026-07-23T20:15:52+02:00 }
+tags: [feature, profiles, metadata, diagnostics]
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # User job
@@ -21,7 +21,7 @@ Profile expectations use two labels:
 - **Recommended** describes useful team guidance.
 - **Profile-required** means the selected profile expects the field. It does not mean OKF requires it.
 
-Core OKF requirements keep the separate **OKF-required** label in validation and authoring review.
+Core OKF requirements keep the separate **OKF-required** label in validation.
 
 # Failure states
 
@@ -47,8 +47,4 @@ Resolution runs no network request, registry search, code, hook, or expression. 
 
 An active descriptor can name a relationship vocabulary. Concepts opt in with bounded namespaced annotations over ordinary Markdown links. Studio then resolves labels and inverses for [Typed Relationships](typed-relationships.md). Unknown namespaces and types remain visible, while missing targets and missing prose links produce profile advice rather than OKF errors.
 
-# Authoring
-
-The active descriptor is the input to [Profile-Aware Authoring](profile-aware-authoring.md). Create, Revise, Audit, and migration tasks receive its fields, examples, relationships, and checks as bounded, fingerprinted context. Requirement labels distinguish what OKF requires from what the profile requires or recommends. Staged review displays OKF validation and profile checks independently, and a profile finding can start a reviewed migration without granting Apply.
-
-Related behavior: [Validation](validation.md), [Compatibility Clinic](compatibility-clinic.md), [Native OKF Tasks](native-okf-tasks.md), and [IPC and Security](../architecture/ipc-and-security.md).
+The [compatibility report](compatibility-clinic.md) and [validation](validation.md) remain available even if a descriptor cannot be loaded.

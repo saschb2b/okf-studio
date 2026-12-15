@@ -3,7 +3,7 @@ type: Proposal
 title: Multi-View: Tabs and Windows
 description: Break the one-concept-at-a-time limit: reader tabs with per-tab history, browser-standard modifier clicks, and undocking a tab into its own OS window.
 tags: [proposal, ux, navigation, tabs, windows]
-generated: { by: claude/unrecorded, at: 2026-07-06T12:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Problem
@@ -14,7 +14,7 @@ The viewer holds exactly one concept at a time. Selection is a single shared sta
 - **No reference-keeping.** Following a link chain loses your anchor. Alt+← retraces it linearly, but you can't keep a concept *open* while you wander.
 - **No multi-monitor.** A desktop app on a big or second display can show exactly one document.
 
-Every [persona](../product/personas.md) hits this. The data engineer diffs two table docs. The agent builder audits a hub concept while walking its citations. The newcomer keeps the root overview at hand while descending.
+Every [persona](../product/personas.md) hits this. The data engineer diffs two table docs. A reviewer audits a hub concept while walking its citations. The newcomer keeps the root overview at hand while descending.
 
 # Research: the patterns worth borrowing
 

@@ -3,12 +3,12 @@ type: Feature
 title: Live Reload
 description: Watch the opened folder and refresh the graph and reader in place as bundle files are added, changed, or removed.
 tags: [feature, live, filesystem]
-generated: { by: claude/unrecorded, at: 2026-07-23T20:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
 
-While a folder is open, the app watches it for filesystem changes and updates the view automatically. Editing a concept in another editor, or an agent rewriting it, reaches Studio within moments, with no manual reload.
+Studio watches the open folder and refreshes the view when a Markdown editor saves a change.
 
 # Behavior
 

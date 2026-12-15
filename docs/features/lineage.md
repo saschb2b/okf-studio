@@ -3,7 +3,7 @@ type: Feature
 title: Lineage
 description: Trace filtered dependencies and downstream impact across bounded hops, then explain how any two concepts connect.
 tags: [feature, graph, traversal, lineage, relationships, reliability]
-generated: { by: claude/unrecorded, at: 2026-07-23T16:45:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # User job
@@ -45,7 +45,7 @@ The final section retains the existing bounded discovery signal: another concept
 
 # Security and failure states
 
-Lineage is a pure frontend derivation over the already parsed, folder-grant-bound `Bundle` and bounded profile report. It does not read the filesystem, call the network, act through an agent, or write. Profile loading and failure are explicit. Portable traversal continues. Missing active concepts render an instruction state. Empty filtered sections name the filter result rather than showing an ambiguous blank panel.
+Lineage is a pure frontend derivation over the already parsed, folder-grant-bound `Bundle` and bounded profile report. It does not read the filesystem, call the network or write. Profile loading and failure are explicit. Portable traversal continues. Missing active concepts render an instruction state. Empty filtered sections name the filter result rather than showing an ambiguous blank panel.
 
 # Verification
 

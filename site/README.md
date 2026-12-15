@@ -1,10 +1,10 @@
 # OKF Studio product site
 
-The product/download site at [saschb2b.github.io/okf-studio](https://saschb2b.github.io/okf-studio/), built with Astro. A small multi-page site shaped by [docs/product/site-evolution/](../docs/product/site-evolution/): the homepage tells one knowledge-work loop; capability depth lives on Product routes.
+The product/download site at [saschb2b.github.io/okf-studio](https://saschb2b.github.io/okf-studio/), built with Astro. A small multi-page site shaped by [docs/product/site-evolution/](../docs/product/site-evolution/): the homepage introduces the reader and graph; capability depth lives on Product routes.
 
 ## Structure
 
-- `src/pages/` - one file per route: home, `product/` (overview + explore/agents/review/git), `workflows/`, `okf/`, `download`, `404`.
+- `src/pages/` - one file per route: home, `product/` (overview + explore/review/git), `workflows/`, `okf/`, `download`, `404`.
 - `src/data/` - the content model. `routes.ts` owns the route table, `site.ts` owns release metadata and external URLs, `nav.ts` owns primary and footer navigation, `families.ts` owns product capability copy, `workflows.ts` and `trust.ts` own the task and boundary records. Pages compose these records; a product claim has one canonical record and is never forked into page copy.
 - `src/components/` - `Shell` (Base + skip link + header + footer + spotlight), `Header` (pill nav with the Product disclosure and mobile menu), `Footer` (directory), `FamilyPage` (shared capability-page shape), `CtaBand`, `Spotlight`.
 - `src/layouts/Base.astro` - document head and the font imports; takes a `path` prop for per-route canonical URLs.

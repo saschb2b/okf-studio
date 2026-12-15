@@ -13,33 +13,21 @@ export interface TrustClaim {
 
 export const trustClaims: TrustClaim[] = [
   {
-    title: "Your files stay yours",
-    body: "A bundle is a folder of plain Markdown on your disk. Studio is local-first: no account, no sync service, no telemetry.",
-    href: routes.okf,
-    linkLabel: "What a bundle is",
+    title: "Read offline",
+    body: "Search, graph layout and validation run locally. No account is required, and Studio sends no telemetry.",
+    href: routes.explore,
+    linkLabel: "Explore the reader",
   },
   {
-    title: "External activity is explicit",
-    body: "The network is used only when you act: downloading a bundle URL, installing an agent, or an explicit fetch, pull, or push. Studio never runs a remote operation on its own.",
-    href: routes.git,
-    linkLabel: "How Git stays explicit",
-  },
-  {
-    title: "You choose the agent",
-    body: "Install a pinned, checksum-verified agent from the registry, or run a fully local model. Login and billing stay with the provider; Studio never owns the account.",
-    href: routes.agents,
-    linkLabel: "How agents connect",
-  },
-  {
-    title: "Writes are reviewed, always",
-    body: "Proposed changes land in a staged tree. You review each diff hunk, validate against the spec, and apply in one transaction you can restore. No agent can apply its own change.",
+    title: "Keep the originals",
+    body: "Opening a folder leaves its Markdown unchanged. A shareable bundle is saved as a separate copy.",
     href: routes.review,
-    linkLabel: "How review works",
+    linkLabel: "How sharing works",
   },
   {
-    title: "Credentials stay in your OS",
-    body: "API keys live in the operating system's credential store, never in the app. Agent sign-in belongs to the agent you installed.",
-    href: routes.agents,
-    linkLabel: "Local and provider agents",
+    title: "Control network access",
+    body: "Remote downloads and Git transfers start from an explicit action. The optional update check can be turned off in Settings.",
+    href: routes.git,
+    linkLabel: "Git operations",
   },
 ];

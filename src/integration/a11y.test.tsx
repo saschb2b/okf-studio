@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import * as ipc from "@/shared/ipc.ts";
 import { openBundle, renderApp } from "@/test/appHarness.tsx";
 
 // Automated accessibility gate (Microsoft "run axe checks in CI" best practice).
@@ -15,14 +14,13 @@ import { openBundle, renderApp } from "@/test/appHarness.tsx";
 // popover here goes through a Base UI portal onto document.body, a sibling of
 // the container rather than a child of it.
 
-// The three pane splitters are `role="separator"` widgets that sit between
+// The pane splitters are `role="separator"` widgets that sit between
 // landmarks by construction: each is a flex sibling of the panes it resizes,
 // so it cannot live inside either one without breaking the layout. They carry
 // no content, so the region rule's concern (content a landmark navigator can
 // never reach) does not apply to them. Excluded by selector rather than by
 // switching the rule off, so region still runs over every other element.
 const SPLITTERS = [
-  ".agent-panel-divider",
   '[aria-label="Resize sidebar"]',
   '[aria-label="Resize reader"]',
 ];
@@ -56,7 +54,7 @@ async function expectNoViolations(node: Element, overlayOpen = false) {
 describe("accessibility (axe-core)", () => {
   it("the first-run empty state has no violations", async () => {
     const { baseElement } = renderApp();
-    await screen.findByText(/Explore connected knowledge with the agents you already use/i);
+    await screen.findByText(/Read OKF bundles and follow the links between concepts/i);
     await expectNoViolations(baseElement);
   });
 
@@ -66,61 +64,6 @@ describe("accessibility (axe-core)", () => {
     await openBundle(user);
     await expectNoViolations(baseElement);
   });
-
-  it("the disconnected agent panel has no violations", async () => {
-    const user = userEvent.setup();
-    const { baseElement } = renderApp();
-    await user.click(screen.getByRole("button", { name: /toggle agent panel/i }));
-    await screen.findByRole("complementary", { name: /agent panel/i });
-    await expectNoViolations(baseElement);
-  });
-
-  it("the agent connection catalog has no violations", async () => {
-    const user = userEvent.setup();
-    const { baseElement } = renderApp();
-    await user.click(screen.getByRole("button", { name: /toggle agent panel/i }));
-    await user.click(screen.getByRole("button", { name: "Connect an agent" }));
-    await screen.findByRole("heading", { name: /choose how agents run/i });
-    await user.click(screen.getByRole("button", { name: "Configure" }));
-    await user.selectOptions(screen.getByLabelText("Provider"), "open-ai-compatible");
-    await screen.findByLabelText(/API key/);
-    await expectNoViolations(baseElement, true);
-  });
-
-  it("agent security scope and parallel-thread close confirmation have no violations", async () => {
-    const profile = await ipc.saveCustomAgent({
-      name: "A11y Harness",
-      executable: "C:\\tools\\a11y.exe",
-      arguments: [],
-      environment: [],
-    });
-    const connection = await ipc.connectCustomAgent(profile.id, "/mock/workspace/docs");
-
-    try {
-      const user = userEvent.setup();
-      const { baseElement } = renderApp();
-      await openBundle(user);
-      await user.click(screen.getByRole("button", { name: /toggle agent panel/i }));
-      await user.click(screen.getByRole("button", { name: "Thread security scope" }));
-      await screen.findByRole("dialog", { name: "Thread security scope" });
-      await expectNoViolations(baseElement, true);
-      await user.keyboard("{Escape}");
-      await user.click(screen.getByRole("button", { name: "More thread actions" }));
-      await screen.findByRole("menu", { name: "Thread actions" });
-      await expectNoViolations(baseElement, true);
-      await user.keyboard("{Escape}");
-      await user.click(screen.getByRole("button", {
-        name: "Start another thread with A11y Harness",
-      }));
-      await user.click(screen.getByRole("button", { name: "Close thread surface" }));
-      await screen.findByRole("button", { name: "Close thread" });
-      await expectNoViolations(baseElement, true);
-    } finally {
-      cleanup();
-      await ipc.disconnectAgent(connection.connectionId);
-      await ipc.removeCustomAgent(profile.id);
-    }
-  }, 10_000);
 
   it("the settings dialog has no violations", async () => {
     const user = userEvent.setup();

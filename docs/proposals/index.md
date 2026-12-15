@@ -7,7 +7,7 @@ Design directions not yet built. Each concept gives an implementation a concrete
 * [Deep Knowledge Diving](deep-knowledge-diving.md) - Gaps in deep exploration and the catalog and graph patterns worth borrowing.
 * [Faceted Query Bar](faceted-search.md) - Structured field queries and facet rails that filter the workspace live.
 * [Lineage and Traversal](lineage-and-traversal.md) - Expand-on-click, upstream and downstream lineage, path-between, and unlinked mentions.
-* [Multi-View: Tabs and Windows](multi-view.md) - Reader tabs with per-tab history, browser-standard modifier clicks, and undocking.
+* [Multi-View: Tabs and Windows](multi-view.md) - Break the one-concept-at-a-time limit: reader tabs with per-tab history, browser-standard modifier clicks, and undocking a tab into its own OS window.
 
 # Superseded
 

@@ -32,7 +32,7 @@
       "scope": "concept",
       "key": "handling_notes",
       "label": "Handling notes",
-      "description": "Short human guidance shown during reading, context review, staged review, and projection planning.",
+      "description": "Short human guidance shown during reading and projection planning.",
       "valueType": "string",
       "expectation": "recommended",
       "conceptTypes": [],

@@ -98,5 +98,5 @@ export const Error: Story = {
 };
 
 export const Narrow: Story = {
-  parameters: { viewport: { defaultViewport: "mobile1" } },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
 };

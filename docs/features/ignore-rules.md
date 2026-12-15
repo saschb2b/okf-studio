@@ -1,16 +1,16 @@
 ---
 type: Feature
 title: Ignore Rules
-description: Keep generated, private, or irrelevant paths out of Studio's bundle views and agent context through one visible root rule file.
-tags: [feature, privacy, ignore, filesystem, agents]
-generated: { by: claude/unrecorded, at: 2026-07-23T20:15:52+02:00 }
+description: Exclude paths from bundle views, file watching and recipient copies.
+tags: [feature, privacy, ignore, filesystem]
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
 
-A bundle may place a `.okfignore` file at its root. Studio applies that file to concept parsing, validation inventory, synthesized navigation, and live reload. It also applies the file to selected-folder source intake, retrieval inputs derived from the parsed bundle, and recipient projections. The **Ignore rules** view in **Bundle details** names the rule source, applied-rule count, and platform case behavior. It also names the excluded-path count, bounded diagnostics, and up to 128 excluded paths. The Info action beside Share opens it from every concept and layout.
+A root `.okfignore` file applies to parsing, validation, navigation, live reload and [recipient projections](recipient-projections.md). **Bundle details** shows the rule source, applied-rule count, platform case behavior, diagnostics and up to 128 excluded paths.
 
-The same matcher keeps each surface from quietly inventing a different privacy boundary. A path excluded from the parsed bundle cannot enter search, retrieval, or an agent's bundle context because those systems consume the same parsed concept set.
+Search and the graph consume the same parsed concept set. Excluded files cannot appear in either view.
 
 # Rule contract
 
@@ -29,14 +29,14 @@ Studio always excludes hidden directories and the common `.git`, `node_modules`,
 
 # Security boundary
 
-Ignore rules reduce what Studio displays, retrieves, watches, passes to an agent, and copies into a projection. They do not encrypt a file, change its operating-system permissions, revoke an existing folder grant, or prevent another process with filesystem access from reading it.
+Ignore rules limit the files Studio displays, watches and copies. Operating-system file permissions and existing grants are unchanged.
 
-The ignore report itself is available only after Rust confirms the existing bundle grant. Studio always watches a change to `.okfignore`, even when the new rules would otherwise hide that path, so it can refresh the complete boundary. Opening a source folder remains an explicit user action. Its root rules can only reduce that selected intake.
+Rust checks the folder grant before returning an ignore report. The watcher follows changes to `.okfignore` itself so Studio can refresh the view when a rule changes.
 
 # Failure and scale behavior
 
 An unreadable, oversized, or partly invalid rule file never stops the bundle from opening. Studio applies the valid bounded prefix, reports what it could not apply, and keeps its built-in noise exclusions. Reports count every excluded entry but return only the first 128 sorted paths.
 
-Pure matcher tests cover nested globs, last-match negation, platform case behavior, default exclusions, and symbolic links. Parser, source-intake, and watcher tests prove that the same decision reaches their boundaries.
+Tests cover nested globs, last-match negation, platform case behavior, default exclusions and symbolic links.
 
-Related behavior: [OKF Parsing](../architecture/okf-parsing.md), [Live Reload](live-reload.md), [Retrieval Intelligence](retrieval-intelligence.md), [Agent System](../architecture/agent-system.md), and the [OKF Ecosystem Response](../product/okf-ecosystem-response-roadmap.md).
+[Parsing](../architecture/okf-parsing.md) and [live reload](live-reload.md) use the same matcher.

@@ -239,7 +239,7 @@ fn root_index_versions_are_read() {
 }
 
 #[test]
-fn root_extensions_survive_parse_ipc_and_inventory_without_affecting_conformance() {
+fn root_extensions_survive_parse_and_ipc_without_affecting_conformance() {
     let dir = temp_bundle("root-extensions");
     write(
         &dir,
@@ -285,8 +285,6 @@ fn root_extensions_survive_parse_ipc_and_inventory_without_affecting_conformance
         serde_json::from_str(&serialized).expect("deserialize IPC bundle");
     assert_eq!(round_trip.extra, bundle.extra);
 
-    let inventory = okf_core::query::inventory(&bundle, None, None, None, 0, 50);
-    assert_eq!(inventory.extra, bundle.extra);
     fs::remove_dir_all(&dir).ok();
 }
 

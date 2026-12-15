@@ -3,7 +3,7 @@ type: Glossary
 title: Glossary
 description: Terms used across the OKF Studio bundle.
 tags: [reference, glossary]
-generated: { by: claude/unrecorded, at: 2026-07-13T19:21:18Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Terms
@@ -27,6 +27,6 @@ generated: { by: claude/unrecorded, at: 2026-07-13T19:21:18Z }
 - **Progressive disclosure**: Navigating via `index.md` files, revealing detail on demand rather than reading everything. See [Navigation](../features/navigation.md).
 - **Reference concept**: A concept that mirrors external material (a webpage, tool, or spec), authored with `type: Reference` and the source URL in `resource`. Used throughout this section.
 - **Reserved file**: `index.md` (directory listing / progressive disclosure) or `log.md` (dated change history). Never a concept.
-- **Scope**: The canonical active bundle root used by Studio's mediated reads and reviewed writes. Source, export, and destination pickers authorize separate operations. The bundle scope does not confine external ACP processes. See [IPC and Security](../architecture/ipc-and-security.md).
+- **Scope** is the canonical folder or detected bundle root a native command may read. [Folder grants](../architecture/ipc-and-security.md) define this boundary.
 - **Tolerant consumer**: A reader that never rejects a bundle for soft issues (missing fields, unknown types, broken links). A core [principle](../product/principles.md) and a spec requirement.
 - **Type**: The kind of a concept (`Feature`, `Reference`, `Metric`, …). Open-ended. It drives node [color](../ux/theming.md) and [filters](../features/search-and-filter.md). The only field OKF requires.

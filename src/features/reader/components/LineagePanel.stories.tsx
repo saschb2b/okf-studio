@@ -56,7 +56,7 @@ export const CautionOnly: Story = {
 };
 
 export const Narrow: Story = {
-  parameters: { viewport: { defaultViewport: "mobile1" } },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body);
     await expect(await page.findByRole("dialog", { name: "Lineage" })).toBeVisible();

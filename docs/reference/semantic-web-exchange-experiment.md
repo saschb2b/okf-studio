@@ -3,7 +3,7 @@ type: Research
 title: Semantic-Web Exchange Experiment
 description: Source subset, round-trip evidence, loss accounting, and adoption gate for JSON-LD relationship exchange.
 tags: [research, interoperability, json-ld, rdf, relationships, experiment]
-generated: { by: claude/unrecorded, at: 2026-07-23T23:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Source record
@@ -24,5 +24,4 @@ The Rust round-trip fixture preserves the declared subset exactly. Import writes
 
 # Adoption gate
 
-Keep the adapter experimental until real producers supply representative graphs and the subset round-trips them with an acceptable, reviewed loss report. Adding a relationship to Markdown requires a future staged authoring transaction.
-
+Keep the adapter experimental until real producers supply representative graphs and the subset round-trips them with an acceptable, reviewed loss report.

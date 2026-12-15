@@ -3,7 +3,7 @@ type: UX Flow
 title: Git Workflow
 description: The repository review and commit loop inside the OKF workspace.
 tags: [ux, git, staging, commit]
-generated: { by: claude/unrecorded, at: 2026-07-19T17:15:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Why the workflow stays compact
@@ -12,7 +12,7 @@ The panel exists to finish knowledge work, not to expose Git plumbing. It should
 
 # Open and close
 
-Open Git from the branch item in the status bar, **Toggle Git panel** in the command palette, or `Ctrl/Cmd + Shift + G`. Focus moves to the active tab. Repeating the shortcut closes the panel and returns focus to the status-bar opener. Opening Agent closes Git, and opening Git closes Agent.
+Open Git from the branch item in the status bar, **Toggle Git panel** in the command palette, or `Ctrl/Cmd + Shift + G`. Focus moves to the active tab. Repeating the shortcut closes the panel and returns focus to the status-bar opener.
 
 At narrow widths the Git panel takes the workspace instead of squeezing the graph and reader. Its header, tabs, and footer stay fixed. Only the change or history list scrolls.
 

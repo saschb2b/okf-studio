@@ -3,7 +3,7 @@ type: Feature
 title: Command Palette
 description: A global launcher (Ctrl/Cmd + K or /) that jumps to any concept, searches body text, and runs quick actions: keyboard-only, grouped results.
 tags: [feature, palette, launcher, navigation, keyboard, search]
-generated: { by: claude/unrecorded, at: 2026-07-23T21:24:41+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -15,9 +15,8 @@ A global launcher that opens with `Ctrl/Cmd + K`, with `/`, or by a click on the
 - Fuzzy matching over each concept's `title`, id, `type`, description, and tags, and over each quick action's label, ranked so the closest match leads. With no query it offers a starting set rather than a blank box.
 - The palette shows the match. It marks the characters a query matched in the result's title. An abbreviation that finds its concept (`grph` matching Graph View) then reads as a hit rather than as a guess. Ranking lives in `features/shell/paletteSearch.ts`, and unit tests cover it. Prefix beats word-start, word-start beats mid-word substring, and mid-word substring beats subsequence. Runs of adjacent characters and matches on word boundaries score higher. A multi-word query requires every term but not their order.
 - No search dependency. Fuse.js would replace the ranker with about twelve kilobytes. The one thing it adds over this ranker is tolerance for transposed characters (`agnet` for `agent`). Subsequence matching, field weighting, and match indices for highlighting are all here. The transposition gap is deliberate and tested for, not an oversight.
-- The palette groups results so a long list stays scannable, and labels each group with its own count. With no query, **Recent** concepts and a short suggested set of actions lead. The whole command list does not. With a query, the palette orders **Concepts** and **Actions** by their own best match rather than by a fixed sequence. A search for "agent" then leads with the Agent Panel concept instead of whichever command the code declares first. Origin-bound OKF tasks follow the concept they act on and never lead, so Enter opens the best navigation match instead of unexpectedly starting agent work. **In text** body matches with snippets come last.
+- Groups show counts. With an empty query, recent concepts and suggested actions come first. A query ranks matching concepts and actions.
 - Quick actions appear alongside concept results, so the same box launches a command or navigates to a node.
-- OKF tasks use the same stable IDs and [context-preview launcher](native-okf-tasks.md) as the reader, graph, validation panel, and source tray. Arrow to one to start cited research, change-impact work, enrichment, or a matching repair without copying a concept path.
 
 # The states it has to hold
 

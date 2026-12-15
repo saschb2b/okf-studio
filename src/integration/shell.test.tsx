@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as ipc from "@/shared/ipc.ts";
 import { fillText, openFolder, renderApp } from "@/test/appHarness.tsx";
@@ -10,7 +10,7 @@ describe("OKF Studio shell", () => {
     renderApp();
     await waitFor(() => expect(recentBundles).toHaveBeenCalledOnce());
     expect(
-      screen.getByText(/Explore connected knowledge with the agents you already use\./i),
+      screen.getByText(/Read OKF bundles and follow the links between concepts\./i),
     ).toBeInTheDocument();
   });
 
@@ -104,49 +104,6 @@ describe("OKF Studio shell", () => {
     expect(screen.queryByText("Private repository?")).not.toBeInTheDocument();
   });
 
-  it("opens the disconnected agent panel from the status bar", async () => {
-    const user = userEvent.setup();
-    renderApp();
-
-    await user.click(screen.getByRole("button", { name: /toggle agent panel/i }));
-
-    expect(screen.getByRole("complementary", { name: /agent panel/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Connect an agent" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Connect an agent" }));
-    expect(screen.getByRole("heading", { name: /choose how agents run/i })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "ACP Registry" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Claude Agent" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Codex" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Gemini CLI" })).toBeInTheDocument();
-    await waitFor(() => {
-      const installButtons = screen.getAllByRole("button", { name: "Install" });
-      expect(installButtons).toHaveLength(9);
-      expect(installButtons[0]).toBeEnabled();
-    });
-    expect(screen.getAllByText(/managed Node v24\.18\.0/i)).toHaveLength(8);
-    expect(screen.getAllByText(/platform archive pinned by Studio-measured checksum/i))
-      .toHaveLength(1);
-    const hostSummary = await screen.findByText(/Restricted agent host:/);
-    await user.click(hostSummary);
-    expect(screen.getByText(/no verified confinement backend for this platform/i))
-      .toBeInTheDocument();
-  });
-
-  it("keeps the Git and Agent docks mutually exclusive", async () => {
-    const user = userEvent.setup();
-    renderApp();
-    await openFolder(user);
-
-    await user.click(screen.getByRole("button", { name: /^Toggle Git panel/ }));
-    expect(await screen.findByRole("complementary", { name: "Git" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Changes 3" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Toggle agent panel" }));
-    expect(screen.queryByRole("complementary", { name: "Git" })).not.toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: /agent panel/i })).toBeInTheDocument();
-  });
-
   it("filters multi-hop lineage and explains a relationship path", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -198,105 +155,6 @@ describe("OKF Studio shell", () => {
     await user.keyboard("{Control>}{Shift>}g{/Shift}{/Control}");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Toggle Git panel/ })).toHaveFocus(),
-    );
-  });
-
-  it("moves focus into and out of the agent panel with its shortcut", async () => {
-    const user = userEvent.setup();
-    renderApp();
-
-    // Focus moves inside a requestAnimationFrame after the panel renders, so
-    // every assertion waits for that frame instead of racing it.
-    await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Connect an agent" })).toHaveFocus(),
-    );
-
-    await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /toggle agent panel/i })).toHaveFocus(),
-    );
-  });
-
-  it("keeps panel focus visible through switchers and popovers", async () => {
-    const profile = await ipc.saveCustomAgent({
-      name: "Keyboard Harness",
-      executable: "C:\\tools\\keyboard.exe",
-      arguments: [],
-      environment: [],
-    });
-    const connection = await ipc.connectCustomAgent(profile.id, "/mock/workspace/docs");
-    const reveal = vi.spyOn(Element.prototype, "scrollIntoView");
-
-    try {
-      const user = userEvent.setup();
-      renderApp();
-      await openFolder(user);
-
-      await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
-      const threadActions = screen.getByRole("button", { name: "More thread actions" });
-      await waitFor(() => expect(threadActions).toHaveFocus());
-
-      await user.keyboard("{Enter}");
-      expect(await screen.findByRole("menuitem", { name: "History" })).toHaveFocus();
-      await user.keyboard("{Escape}");
-      await waitFor(() => expect(threadActions).toHaveFocus());
-
-      const addContext = screen.getByRole("button", { name: "Add context or sources" });
-      addContext.focus();
-      await user.keyboard("{Enter}");
-      await waitFor(() => {
-        expect(screen.getByRole("button", { name: "Attach context" })).toHaveFocus();
-      });
-      await user.keyboard("{Escape}");
-      await waitFor(() => expect(addContext).toHaveFocus());
-
-      reveal.mockClear();
-      await user.click(screen.getByRole("button", {
-        name: "Start another thread with Keyboard Harness",
-      }));
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: /^Switch to Thread 2: New thread, / }))
-          .toHaveFocus(),
-      );
-      expect(reveal).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
-
-      await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: /toggle agent panel/i })).toHaveFocus(),
-      );
-    } finally {
-      cleanup();
-      await ipc.disconnectAgent(connection.connectionId);
-      await ipc.removeCustomAgent(profile.id);
-    }
-  });
-
-  it("persists the agent panel width and visibility", async () => {
-    const recentBundles = vi.spyOn(ipc, "recentBundles");
-    const user = userEvent.setup();
-    const first = renderApp();
-    await waitFor(() => expect(recentBundles).toHaveBeenCalledOnce());
-    await user.click(screen.getByRole("button", { name: /toggle agent panel/i }));
-
-    const splitter = screen.getByRole("separator", { name: /resize agent panel/i });
-    fireEvent.keyDown(splitter, { key: "ArrowLeft" });
-    // The stored width is the window-relative clamp midpoint plus one step;
-    // the exact value follows the environment width, so assert the shape and
-    // that the same width returns on the next launch.
-    const stored = JSON.parse(
-      localStorage.getItem("okf-studio:agent-panel")!,
-    ) as { open: boolean; width: number };
-    expect(stored.open).toBe(true);
-    expect(stored.width).toBeGreaterThanOrEqual(336);
-
-    first.unmount();
-    renderApp();
-    await waitFor(() => expect(recentBundles).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("complementary", { name: /agent panel/i })).toBeInTheDocument();
-    expect(screen.getByRole("separator", { name: /resize agent panel/i })).toHaveAttribute(
-      "aria-valuenow",
-      String(stored.width),
     );
   });
 

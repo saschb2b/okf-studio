@@ -3,7 +3,7 @@ type: Feature
 title: Metadata Inspector
 description: Inspect producer-defined bundle and concept fields safely without requiring a custom renderer.
 tags: [feature, metadata, extensions, reader, portability]
-generated: { by: claude/unrecorded, at: 2026-07-23T21:24:41+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -16,7 +16,7 @@ Keys, scalar values, objects, and arrays render as React text. Metadata never be
 
 The inspector renders at most 64 children per object or array, five nested levels, 256 substantive nodes, and 2,048 characters per scalar. Copy output is capped at 65,536 characters. Every reached limit produces an explicit omission or truncation label. Collapsible branches keep ordinary metadata compact, and the limits prevent a large or hostile extension tree from blocking the reader.
 
-These are presentation limits only. The complete parsed value remains in the [data model](../architecture/data-model.md), crosses typed IPC, and remains available to bounded agent inventory. An omitted display branch is not deleted from the bundle.
+These limits apply only to the display. The complete parsed value remains in the [data model](../architecture/data-model.md).
 
 # Profile-specific rendering
 

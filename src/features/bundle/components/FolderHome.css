@@ -2,9 +2,6 @@
    child-entry cards. A centered reading column, tokens only. */
 
 .folder-home {
-  height: 100%;
-  min-height: 0; /* scroll own content, not the workspace */
-  overflow-y: auto;
   padding: var(--space-24) var(--space-32);
 }
 
@@ -13,30 +10,8 @@
   margin: 0 auto var(--space-20);
 }
 
-.fh-crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
+.fh-header .folder-path {
   margin-bottom: var(--space-8);
-  font-size: var(--fs-sm);
-}
-.fh-crumb {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-.fh-crumb:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-.fh-crumb + .fh-crumb::before {
-  content: "/";
-  margin: 0 var(--space-6) 0 var(--space-2);
-  color: var(--text-dim);
-  opacity: 0.6;
 }
 
 .fh-title {
@@ -45,6 +20,8 @@
   gap: var(--space-8);
   margin: 0;
   font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
 }
 
 .fh-synth {
@@ -87,7 +64,7 @@
 }
 
 /* Entries are the app's borderless "concept door" rows (cf. .ov-row /
-   .palette-item): a leading type dot, a title, and a one-line description —
+   .palette-item): a leading type dot, a title, and a description —
    no per-item border, so a long list scans cleanly instead of reading as a
    grid of boxes. */
 .fh-list {
@@ -104,7 +81,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-8);
-  padding: var(--space-6) var(--space-10);
+  padding: var(--space-8);
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -146,22 +123,25 @@
 }
 .fh-row-title {
   font-size: var(--fs-sm);
-  line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: var(--lh-normal);
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 .fh-row-desc {
   font-size: var(--fs-xs);
   line-height: var(--lh-snug);
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .fh-empty {
   max-width: 60rem;
   margin: 0 auto;
   padding: 0 var(--space-10);
+}
+
+@container (max-width: 400px) {
+  .folder-home {
+    padding: var(--space-16);
+  }
 }

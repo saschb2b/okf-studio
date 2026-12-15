@@ -114,7 +114,7 @@
   user-select: none;
   outline: none;
 }
-/* The menu cursor, matching the agent launch and thread menus: a soft fill and
+/* The menu cursor uses a soft fill and
    an inset accent ring. It used to be a solid accent block, which made every
    arrow-key step through a list flash a saturated bar and collided with
    [data-selected] — the accent's real job here is marking the chosen value. */

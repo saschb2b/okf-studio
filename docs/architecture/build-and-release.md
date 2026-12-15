@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: claude/unrecorded, at: 2026-08-21T00:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Decision
@@ -23,8 +23,6 @@ The one automatic network call the shipped binary makes is a single quiet releas
 Each is a [self-contained, portable](../product/principles.md) artifact that uses the system webview. There is no bundled runtime the user must manage.
 
 # CI and release workflows
-
-Pull-request CI includes a dedicated Ubuntu 24.04 agent-sandbox job. It installs the distribution Bubblewrap package and the native Tauri build dependencies. It allows unprivileged user namespaces where the image's AppArmor gate would deny them. It then requires the restricted-host fixture to execute through the trusted backend.
 
 The 24.04 image is a floor, not a preference. The compiled policy passes `--disable-userns`, which Bubblewrap gained in 0.8, while 22.04 ships 0.6.1. The fixture checks the empty-root mount policy against real kernel namespaces. It does not treat the cross-platform argument-builder tests as Linux enforcement proof.
 
@@ -89,7 +87,7 @@ Silent and automatic installs remain out of scope: bytes only ever download and 
 
 Installers target a per-user install where the platform allows. The user then needs no admin rights and no reboot. An existing OKF Viewer installation upgrades in place because Studio retains the application identifier, app-data location, updater repository, and store name. The [migration notes](../product/migration-notes.md) list every compatibility name and retained data surface.
 
-Uninstalling removes the app binaries. App data and cache data can remain for a later reinstall, including preferences, recent bundles, agent profiles, managed runtimes, thread pointers, and restore checkpoints. API-key-backed Studio Agent profiles keep their keys in the operating-system credential store. The keys stay until the profile removes them, or until the user removes them through the operating system. Studio writes no telemetry or license state.
+Uninstalling removes the app binaries. Preferences, recent folders and cached remote bundles can remain for a later installation. [Migration notes](../product/migration-notes.md) describe local data on upgrade.
 
 # Offline build, no phone-home
 

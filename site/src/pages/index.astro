@@ -1,7 +1,4 @@
 ---
-// Home: one product story, not a feature catalogue. Hero, the knowledge-work
-// loop, three product stories, the boundaries, the format itself, and the
-// download close. Capability depth lives on the Product routes.
 import Shell from "../components/Shell.astro";
 import LoopGrid from "../components/LoopGrid.astro";
 import { routes } from "../data/routes";
@@ -11,16 +8,6 @@ import { version, repo, releases, migrationNotes, downloads } from "../data/site
 const base = import.meta.env.BASE_URL;
 const shotGraph = `${base}screenshot-graph.webp`;
 const shotReader = `${base}screenshot-reader.webp`;
-
-// The reviewed-write pipeline, drawn honestly as a diagram. It stands in for
-// a screenshot until the review/Git surfaces have their own captures; it must
-// never pretend to be one.
-const reviewFlow = [
-  { title: "The agent proposes", body: "Changes land in a staged tree, never directly on your files." },
-  { title: "You review", body: "Every diff hunk, and every claim before and after." },
-  { title: "Studio validates", body: "Deterministic checks against the OKF spec." },
-  { title: "You apply", body: "One restorable transaction, committed to Git when you say so." },
-];
 ---
 
 <Shell path="">
@@ -32,12 +19,11 @@ const reviewFlow = [
       <div class="container">
         <span class="eyebrow hero__eyebrow">OKF Studio · {version}</span>
         <h1 class="hero__title">
-          Explore connected knowledge<br />with your agents.
+          Read the page.<br />See the connections.
         </h1>
         <p class="hero__sub">
-          Open a bundle of Markdown as a graph and a reader, question it with
-          the agent you already use, and review every proposed change before it
-          touches a file.
+          Open an OKF folder as a searchable book and a map of linked concepts.
+          Follow the graph or give the text the whole window.
         </p>
         <div class="actions actions--center">
           <a class="btn btn--primary btn--lg" href={routes.download}>↓ Download for free</a>
@@ -55,9 +41,9 @@ const reviewFlow = [
             role="button"
             tabindex="0"
             src={shotGraph}
-            alt="OKF Studio with an agent thread answering a question about the open bundle, beside the concept graph and reader"
+            alt="The Graph View page open beside its links in OKF Studio"
             width="1760"
-            height="1051"
+            height="1117"
             fetchpriority="high"
           />
         </figure>
@@ -70,11 +56,7 @@ const reviewFlow = [
       <div class="container">
         <div class="section__head">
           <span class="eyebrow">How it works</span>
-          <h2 class="section__title">Understand. Ask. Improve. Keep.</h2>
-          <p class="section__sub">
-            One workspace covers reading a bundle, questioning it, changing it,
-            and versioning the result. Open any area for the details.
-          </p>
+          <h2 class="section__title">From a single page to the whole bundle.</h2>
         </div>
         <LoopGrid />
       </div>
@@ -84,15 +66,14 @@ const reviewFlow = [
       <div class="container">
         <div class="stories">
           <section class="story">
-            <span class="eyebrow story__eyebrow">Understand</span>
+            <span class="eyebrow story__eyebrow">The reader</span>
             <div class="story__head">
-              <h2 class="story__title">Every concept, its links, and where it is cited.</h2>
+              <h2 class="story__title">Keep the outline and references in sight.</h2>
               <div>
                 <p class="story__body">
-                  A reader with a live index, highlighted code, and a
-                  relationship panel showing what a concept links to and what
-                  cites it. Hover a link to preview its target, and branch side
-                  quests into tabs that keep their own history.
+                  The index stays on the left. The outline on the right links
+                  to headings in the open page. Below it, incoming and outgoing
+                  links show how the page fits into the bundle.
                 </p>
                 <a class="story__link" href={routes.explore}>Explore knowledge →</a>
               </div>
@@ -113,62 +94,6 @@ const reviewFlow = [
             </figure>
           </section>
 
-          <section class="story">
-            <span class="eyebrow story__eyebrow">Ask</span>
-            <div class="story__head">
-              <h2 class="story__title">Ask the bundle, beside the bundle.</h2>
-              <div>
-                <p class="story__body">
-                  An agent thread runs next to the graph and reader and answers
-                  from the open bundle. You see exactly what context goes in,
-                  and every answer keeps a receipt of the excerpts it used and
-                  the conflicts it found.
-                </p>
-                <a class="story__link" href={routes.agents}>Work with agents →</a>
-              </div>
-            </div>
-            <figure class="story__media">
-              <img
-                class="zoomable"
-                data-spotlight
-                role="button"
-                tabindex="0"
-                src={shotGraph}
-                alt="An agent thread in OKF Studio answering a question about the open bundle, beside the concept graph and reader"
-                width="1760"
-                height="1051"
-                loading="lazy"
-                decoding="async"
-              />
-            </figure>
-          </section>
-
-          <section class="story">
-            <span class="eyebrow story__eyebrow">Improve and keep</span>
-            <div class="story__head">
-              <h2 class="story__title">No agent writes to your files.</h2>
-              <div>
-                <p class="story__body">
-                  Proposed changes wait in a staged tree. You read each diff,
-                  deterministic validation runs against the spec, and the change
-                  lands in one transaction you can restore, with Git history
-                  beside it.
-                </p>
-                <a class="story__link" href={routes.review}>Review and improve →</a>
-              </div>
-            </div>
-            {/* A diagram, not a screenshot: the staged-review surface has no
-                capture yet, and a mock-up would be a claim we cannot back. */}
-            <div class="flow" role="img" aria-label="The reviewed-write pipeline: the agent proposes into a staged tree, you review each diff, Studio validates against the spec, and the change is applied in one restorable transaction and kept in Git">
-              {reviewFlow.map((s, i) => (
-                <div class="flow__step">
-                  <span class="flow__marker" aria-hidden="true">{i + 1}</span>
-                  <p class="flow__title">{s.title}</p>
-                  <p class="flow__body">{s.body}</p>
-                </div>
-              ))}
-            </div>
-          </section>
         </div>
       </div>
     </section>
@@ -177,11 +102,7 @@ const reviewFlow = [
       <div class="container">
         <div class="section__head">
           <span class="eyebrow">Boundaries</span>
-          <h2 class="section__title">Limits you don't have to configure.</h2>
-          <p class="section__sub">
-            Each of these is how the app is built, not a setting you can leave
-            in the wrong position.
-          </p>
+          <h2 class="section__title">How Studio handles files and connections.</h2>
         </div>
         <dl class="deflist">
           {
@@ -208,16 +129,13 @@ const reviewFlow = [
         <div class="format">
           <div>
             <p class="cap-group__lede">
-              A bundle is a folder. Each concept is a Markdown file whose
-              frontmatter gives it a type, an owner, and its links to other
-              concepts. That is the whole Open Knowledge Format: no database,
-              no SDK, nothing to export it from later.
+              Each concept is a Markdown file with a type in its YAML
+              frontmatter. Ordinary links between files form the graph.
             </p>
             <p class="cap-group__lede">
-              It is Google's open, vendor-neutral spec, so a bundle written for
-              Studio still reads in any other tool that speaks it. Design
-              systems get the same treatment through ODSF, which adds tokens
-              and runnable examples; this site is built from one.
+              Open Knowledge Format bundles stay readable in any text editor.
+              The design system for this site uses ODSF, which adds tokens
+              and HTML examples to an OKF bundle.
             </p>
             <div class="actions">
               <a class="btn btn--secondary" href={routes.okf}>What is OKF?</a>

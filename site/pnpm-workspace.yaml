@@ -4,3 +4,7 @@ packages: []
 
 allowBuilds:
   esbuild: true
+
+# SVGO and css-select both consume the selector parser.
+overrides:
+  "css-what@7": "^8.1.0"

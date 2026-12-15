@@ -3,40 +3,20 @@ type: Feature
 title: Concept Reader
 description: A reading-first pane: a centered, comfortable prose column with a quiet right context rail of outline, relationships, and metadata.
 tags: [feature, reader, markdown, core, reading]
-generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
 
 Select a node in the [graph](graph-view.md) or [sidebar](navigation.md), and Studio opens its concept in the reading pane. Reading is one of the app's core values, so the pane is a *reading surface* rather than a data inspector. It centers a prose column with comfortable typography. A quiet right rail beside it carries the document's outline, its relationships, and its metadata, so navigation context stays visible without crowding the text.
 
-A reader can add selected text to the [Agent Panel](agent-panel.md) from its compact context menu. Studio snapshots plain text only when that menu opens and only when the complete selection belongs to the currently displayed concept. The new source stays bounded and removable, and it carries a bundle-relative concept origin as its label. Studio does not watch later selection changes or grant the agent file access.
+The header links to the bundle index and the authored or synthesized folder homes on the path to the concept. A click opens the folder in the active tab. Ctrl or Cmd with a click opens a background tab. Adding Shift activates it. Folder pages list only their ancestors above the title. The root index begins with its title.
 
-The header's **Work with agent** action opens [Native OKF Tasks](native-okf-tasks.md) for this concept. A `resource` citation in the Details module has the same action scoped to that URL and concept. Both routes show the bounded context plan before Studio prepares a prompt. Cancelling returns focus to the action that opened it.
+Selecting another page starts at the top. **Speed read** starts the [pacing view](speed-reading.md). **Aa** opens reading preferences.
 
-The **Speed read** action starts [Speed Reading](speed-reading.md)'s focus player on this concept: one word at a time, its recognition point pinned in place. Guided pacing and the pace itself live in the `Aa` popover with the other reading preferences.
+[Reliability and Lifecycle](reliability-and-lifecycle.md) warnings stay near the title. The context rail holds routine current-status details, including authored confidence and review dates. Concepts without reliability metadata show no notice.
 
-The **More concept actions** menu at the right of the row holds **Move** and **Retire**. **Move** opens [Safe Concept Move](safe-concept-move.md). It computes the affected graph, keeps a portable redirect at the old path, and requires per-hunk review, isolated validation, and explicit Apply.
-
-**Retire** opens the [Retirement Workflow](retirement-workflow.md). There a maintainer chooses deprecate, redirect, tombstone, or delete, then names a reason and date. The workflow shows the link, index, file, and retrieval consequences. The maintainer reviews the derived `log.md` entry with the rest of the graph transaction. Delete requires a separate acknowledgement and a replacement while inbound links remain.
-
-Neither action ever renames or rewrites a file directly from the reader, and cancelling either returns focus to the menu that opened it.
-
-## Why the header groups its actions, and why two moved into a menu
-
-The row had grown to five peer buttons (Retire, Move, Work with agent, Speed read, Aa), and readers stopped scanning it. The guidance here is old and consistent. Decision time rises with the number of visible choices, and the remedies are **chunking** and **progressive disclosure** rather than shrinking everything. Design systems put the number bluntly and expose roughly two buttons, sending the rest to an overflow. The counter-guidance is equally clear that an overflow costs discoverability, so *what* goes into it matters more than how many.
-
-The split is therefore by job and frequency, not by taste:
-
-- Reading controls stay visible and sit together: Speed read and `Aa`, with a hairline between them and the rest. This is a reading pane, and these are the controls a person reaches for repeatedly. Speed reading in particular was undiscoverable while it lived only behind a keyboard shortcut and a section of a popover.
-- Work with agent stays visible. It is the product's headline capability and belongs in view.
-- Move and Retire moved into the overflow. Both are infrequent maintenance, and both open a reviewed transaction rather than acting on click. Neither is what a reader needs at a glance. Burying an action that must be obvious is the misuse of this pattern. These two are the opposite case.
-
-The menu owns both dialogs, so the focus contract survives the move. The item that opened a dialog unmounts with the menu, so each dialog names the overflow trigger as its final focus instead.
-
-When a concept carries [Reliability and Lifecycle](reliability-and-lifecycle.md) metadata, the header shows one advisory status with the authored confidence, review, effective-time, contradiction, or replacement details. It explicitly says Studio has not verified the claim. Concepts without that optional metadata keep the ordinary reading surface.
-
-When a concept carries [Evidence and Provenance](evidence-and-provenance.md), the context rail shows each source's locator, observation, adapter, digest, and last authored check state. A structured `[^source-id]` claim marker renders through the same sanitized footnote path as ordinary Markdown and navigates to the mapped source. Studio checks a public credential-free HTTPS source only from its named button. Opening or reading the concept starts no request.
+The context rail shows [sources and evidence](evidence-and-provenance.md), including authored locators and observations. Opening a page makes no request to a source.
 
 When a concept participates in optional [Bundle Connections](interoperability-lab.md), the reader keeps those actions with the concept. A detected language set adds one selector to the header's meta line. Declared companion resources appear in the context rail with integrity state and an explicit Save copy action. Ordinary concepts do not start the full bundle connection report.
 
@@ -54,7 +34,7 @@ The collapse threshold **tracks the chosen text width** ([settings](../ux/settin
 
 # Header
 
-- A **breadcrumb** of the concept's index path (e.g. `Architecture / Data Model`), orienting the reader in the bundle ([Navigation](navigation.md)).
+- A clickable path leads to the [bundle and folder indexes](navigation.md).
 - A single quiet **meta line** above the title: `● Type · status · applies-to` as plain dim text with dot separators. The type carries its [palette color](../ux/theming.md) as a small dot, the same encoding the Filter lens and graph use. The meta line colors status **only when exceptional** (experimental / deprecated). Stable is the baseline and reads as plain text. An earlier revision rendered each of these as its own bordered pill. Three competing chip treatments read as noise, so the flat line replaced the pills. Tags render the same way beneath the description, as quiet `#tag` text. They are labels rather than buttons, so no pill chrome suggests a dead click. See [Design-System Rendering](design-system-rendering.md) for status/applies_to.
 - Technical metadata (Concept ID, timestamp, `resource`) lives in the rail's **Details** module rather than as a wall of labels above the prose.
 - A concept that carries design tokens renders them between the header and the body. The visualization is swatches, type specimens, scales, or a token table. See [Design-System Rendering](design-system-rendering.md).

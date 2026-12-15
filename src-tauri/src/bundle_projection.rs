@@ -70,7 +70,7 @@ pub fn export(
         return Err("Choose an existing destination parent.".to_string());
     }
     let source_bundle = okf_core::read_bundle(&source_root);
-    let source_before = okf_core::health::bundle_fingerprint(&source_bundle);
+    let source_before = okf_core::bundle_fingerprint(&source_bundle);
     let plan = projection::plan(&source_root, &source_bundle, &input.projection)?;
     if plan.revision != input.plan_revision {
         return Err(
@@ -121,7 +121,7 @@ pub fn export(
     let audit_display = audit_path.to_string_lossy().to_string();
     let destination_display = destination.to_string_lossy().to_string();
     let source_unchanged =
-        okf_core::health::bundle_fingerprint(&okf_core::read_bundle(&source_root)) == source_before;
+        okf_core::bundle_fingerprint(&okf_core::read_bundle(&source_root)) == source_before;
     if !source_unchanged {
         let _ = fs::remove_dir_all(&temporary);
         return Err(

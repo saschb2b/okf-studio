@@ -40,12 +40,10 @@ const ACTIVE_REPORT: ProfileReport = {
 describe("AdvisoryProfilesView", () => {
   it("keeps profile advice visibly separate from OKF validation", () => {
     const onOpenConcept = vi.fn();
-    const onReviewMigration = vi.fn();
     render(
       <AdvisoryProfilesView
         report={ACTIVE_REPORT}
         onOpenConcept={onOpenConcept}
-        onReviewMigration={onReviewMigration}
       />,
     );
 
@@ -54,11 +52,6 @@ describe("AdvisoryProfilesView", () => {
     expect(screen.getByText("Profile advice · 1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open concept" }));
     expect(onOpenConcept).toHaveBeenCalledWith("guides/start");
-    fireEvent.click(screen.getByRole("button", { name: "Review migration" }));
-    expect(onReviewMigration).toHaveBeenCalledWith(
-      ACTIVE_REPORT.diagnostics[0],
-      "profile-migration:com.example.knowledge:owner-present:guides/start.md",
-    );
   });
 
   it("explains an unavailable descriptor without hiding the declaration", () => {

@@ -3,7 +3,7 @@ type: Feature
 title: Navigation
 description: Move through a bundle by progressive disclosure: the index tree, link following, and back/forward history.
 tags: [feature, navigation]
-generated: { by: claude/unrecorded, at: 2026-07-29T14:42:58+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -13,7 +13,7 @@ Provides the ways to move through a bundle that complement the [graph](graph-vie
 # Index tree (progressive disclosure)
 
 - The sidebar's **Navigate lens** renders the bundle's `index.md` hierarchy: the root index's sections and links, descending into sub-directory `index.md` files on expand. A [lens switcher](../ux/browsing-layout.md) keeps this separate from the type/tag [filters](search-and-filter.md) so neither crowds the other at scale.
-- A root section that points into one indexed folder uses that folder's own authored sections for its visible children. The section remains a link to the folder home. Headings such as **Open and explore**, **Curate connected knowledge**, and **Work with agents** group the concept rows below it. Parent-only entries remain visible at the end. This keeps the sidebar, [treemap, sunburst, and circle packing](viz-views.md) aligned without changing concept ids or paths.
+- A root section that points into one indexed folder uses that folder’s authored sections for its visible children. Selecting the section opens its folder home. The reader path links back to each ancestor. The [hierarchy views](viz-views.md) use the same grouping.
 - This mirrors OKF's intended navigation, where an agent or human "decides where to descend without reading every file". When an `index.md` is missing, Studio synthesizes one from the directory's concepts, which the spec permits. Studio marks it with a quiet *auto* word (tooltip explains) rather than a badge.
 - A directory that holds **no concepts at all** (companion assets like `styles/*.css`, or genuinely empty) still expands. It opens into a one-line note, "No concepts in this folder", per the [report-never-refuse stance](../ux/empty-and-error-states.md). Silently adding zero rows read as a dead click.
 - **The tree reveals the active concept.** Select from anywhere, a graph node, the [launcher](command-palette.md), or a [reader](concept-reader.md) link. The tree expands the directory chain that leads to that concept, then scrolls its row into view. It always answers "where does this live in the bundle?". It only ever expands. It never re-folds what the user collapsed.

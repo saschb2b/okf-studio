@@ -128,7 +128,7 @@ describe("renderMarkdown headings", () => {
 });
 
 describe("renderMarkdown long responses", () => {
-  it("keeps the beginning and end of a long structured agent response", () => {
+  it("keeps the beginning and end of a long Markdown document", () => {
     const rows = Array.from(
       { length: 2_000 },
       (_, index) => `${index + 1}. **Finding ${index + 1}:** \`concepts/item-${index + 1}.md\``,
@@ -287,7 +287,7 @@ describe("renderMarkdown task lists", () => {
 describe("renderMarkdown tables", () => {
   it("contains GFM tables in a keyboard-scrollable region", () => {
     const html = renderMarkdown(
-      "| Package | Result | Evidence and boundary |\n| --- | --- | --- |\n| RI0 | Complete | Frozen retrieval corpus. |",
+      "| Package | Result | Evidence and boundary |\n| --- | --- | --- |\n| Reader | Complete | All links resolve. |",
     );
     const template = document.createElement("template");
     template.innerHTML = html;

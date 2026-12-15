@@ -429,8 +429,6 @@ export interface Settings {
   reduceMotion: boolean;
   /** Scales the font range of chart labels; smaller text fits more names. */
   vizLabelSize: VizLabelSize;
-  agentNotifications: boolean;
-  agentNotificationSound: boolean;
   scanMaxDepth: number;
   /**
    * Reader text-size multiplier (1 = default). Applied as a reader-scoped CSS
@@ -464,8 +462,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   reduceMotion: false,
   vizLabelSize: "default",
-  agentNotifications: false,
-  agentNotificationSound: false,
   scanMaxDepth: 8,
   readerScale: 1,
   readerMeasure: 72,

@@ -35,40 +35,19 @@ export const General: Story = {
   },
 };
 
-export const AgentNotificationsOptIn: Story = {
-  render: () => (
-    <WithStore>
-      <OpenSettings initialSection="agents" />
-    </WithStore>
-  ),
-  play: async ({ canvasElement }) => {
-    const screen = within(canvasElement.ownerDocument.body);
-    const notifications = await screen.findByRole("checkbox", {
-      name: "Background agent notifications",
-    });
-    const sound = screen.getByRole("checkbox", { name: "Notification sound" });
-    await expect(notifications).not.toBeChecked();
-    await expect(sound).toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(notifications);
-    await waitFor(() => expect(notifications).toBeChecked());
-    await expect(sound).not.toHaveAttribute("aria-disabled", "true");
-  },
-};
-
 export const SearchToSetting: Story = {
   render: () => (
     <WithStore>
-      <OpenSettings initialQuery="memory" />
+      <OpenSettings initialQuery="reader text size" />
     </WithStore>
   ),
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
     const heading = await screen.findByRole("heading", { name: "Search results" });
     await waitFor(() => expect(heading).toBeVisible());
-    const memoryResult = screen.getByRole("button", { name: /workspace memory/i });
-    await userEvent.click(memoryResult);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Knowledge" })).toBeVisible());
-    await waitFor(() => expect(screen.getByText("Open a bundle to manage its knowledge settings")).toBeVisible());
+    const readerResult = screen.getByRole("button", { name: /reader text size/i });
+    await userEvent.click(readerResult);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Reading" })).toBeVisible());
     await expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveValue("");
   },
 };
@@ -76,15 +55,14 @@ export const SearchToSetting: Story = {
 export const SearchResults: Story = {
   render: () => (
     <WithStore>
-      <OpenSettings initialQuery="agent" />
+      <OpenSettings initialQuery="update" />
     </WithStore>
   ),
   play: async ({ canvasElement }) => {
     const screen = within(canvasElement.ownerDocument.body);
     const heading = await screen.findByRole("heading", { name: "Search results" });
     await waitFor(() => expect(heading).toBeVisible());
-    await expect(screen.getByRole("button", { name: /background agent notifications/i })).toBeVisible();
-    await expect(screen.getByRole("button", { name: /okf capability pack/i })).toBeVisible();
+    await expect(screen.getByRole("button", { name: /application updates/i })).toBeVisible();
   },
 };
 
@@ -102,38 +80,8 @@ export const NoSearchResults: Story = {
   },
 };
 
-export const KnowledgeWithoutBundle: Story = {
-  render: () => (
-    <WithStore>
-      <OpenSettings initialSection="knowledge" />
-    </WithStore>
-  ),
-  play: async ({ canvasElement }) => {
-    const screen = within(canvasElement.ownerDocument.body);
-    const empty = await screen.findByText("Open a bundle to manage its knowledge settings");
-    await waitFor(() => expect(empty).toBeVisible());
-  },
-};
-
-export const KnowledgeWithBundle: Story = {
-  render: () => (
-    <WithStore withBundle>
-      <OpenSettings initialSection="knowledge" />
-    </WithStore>
-  ),
-  play: async ({ canvasElement }) => {
-    const screen = within(canvasElement.ownerDocument.body);
-    const activeBundle = await screen.findByText("Active bundle");
-    await waitFor(() => expect(activeBundle).toBeVisible());
-    await expect(screen.getAllByText("OKF Studio (sample)").length).toBeGreaterThan(0);
-    await expect(await screen.findByRole("region", { name: "Workspace memory" })).toBeVisible();
-  },
-};
-
 export const Narrow: Story = {
-  parameters: {
-    viewport: { defaultViewport: "mobile1" },
-  },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
   render: () => (
     <WithStore>
       <OpenSettings initialSection="appearance" />

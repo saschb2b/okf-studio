@@ -59,3 +59,14 @@ button.status-item:focus-visible {
   gap: var(--space-2);
   font-variant-numeric: tabular-nums;
 }
+
+.status-region,
+.status-item:first-child {
+  min-width: 0;
+}
+
+.status-branch {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

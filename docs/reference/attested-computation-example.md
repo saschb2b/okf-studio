@@ -13,14 +13,14 @@ executor:
   receipt: [job_id, executed_sql, result]
 attester:
   resource: /reference/computations/recognized-revenue-attester.py
-generated: { by: claude/unrecorded, at: 2026-07-27T00:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What this is
 
 A worked `type: Attested Computation`, kept in the reference section for two reasons. It shows a producer what the type looks like with every family declared. It is also the concept Studio's own attestation gate runs against.
 
-The figures are illustrative. The *shape* is not. This is the arrangement [OKF parsing](../architecture/okf-parsing.md) describes, and the one the reader panel and the agent gate both read.
+This example illustrates the [computation checks](../architecture/okf-parsing.md) available in the reader.
 
 # Why the type exists
 
@@ -48,4 +48,4 @@ The reader's computation panel has a **Check a run…** button that takes a rece
 }
 ```
 
-An agent that reports a figure from this computation ends its turn with an `okf-receipt` fence naming this concept. Studio labels the answer before a reader takes the number at face value. See [OKF parsing](../architecture/okf-parsing.md) for both doors.
+The reader accepts a pasted run receipt for this concept. Studio compares its contents with the computation declared in this bundle. [OKF parsing](../architecture/okf-parsing.md) documents the limits of this check.

@@ -140,36 +140,8 @@ impl BundleGrantState {
         }
     }
 
-    /// Report whether one exact persisted scope still exists in the registry
-    /// without touching the filesystem. The bundle library uses this to
-    /// distinguish a revoked grant from a remembered folder that went missing.
-    pub fn remembers_folder(&self, requested: &Path) -> bool {
-        let requested = dunce::simplified(requested);
-        let registry = self
-            .registry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        registry
-            .grants
-            .iter()
-            .any(|grant| Path::new(&grant.root) == requested)
-    }
-
-    pub fn grant_kind(&self, requested: &Path) -> Option<BundleGrantKind> {
-        let requested = dunce::simplified(requested);
-        let registry = self
-            .registry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        registry
-            .grants
-            .iter()
-            .find(|grant| Path::new(&grant.root) == requested)
-            .map(|grant| grant.kind)
-    }
-
     /// Replace the detected bundle roots below one granted scan folder. Only
-    /// these exact runtime roots can be parsed, watched, or given to an agent.
+    /// these exact runtime roots can be parsed or watched.
     pub fn register_bundle_roots(
         &self,
         folder: &Path,

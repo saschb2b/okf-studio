@@ -3,7 +3,7 @@ type: Reference
 title: Keyboard Shortcuts
 description: The default keybindings. Every primary action is reachable without a mouse.
 tags: [ux, keyboard, accessibility]
-generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Defaults
@@ -16,11 +16,7 @@ generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
 | `Ctrl/Cmd + Shift + O` | Open from URL: fetch a [remote bundle](../features/bundle-switcher.md) |
 | `Ctrl/Cmd + P` | Open the [Bundle Switcher](../features/bundle-switcher.md): switch bundle, reopen a recent, or open a folder |
 | `Ctrl/Cmd + K` or `/` | Open the global search [launcher](../features/command-palette.md): jump to a concept, full-text search, or run a command |
-| `Ctrl/Cmd + Shift + A` | Toggle the [Agent Panel](../features/agent-panel.md) |
 | `Ctrl/Cmd + Shift + G` | Toggle [Integrated Git](git-workflow.md) and move focus between its active tab and status-bar opener |
-| `Ctrl/Cmd + PageUp` / `Ctrl/Cmd + PageDown` | Previous / next live Agent thread while a thread switcher item is focused |
-| `Shift + PageUp` / `Shift + PageDown` | Previous / next prompt, while the Agent transcript has focus. Differs from the thread pair above only by modifier, so the overlay groups them together |
-| `Shift + Home` / `Home` / `End` | Latest prompt / transcript top / transcript bottom, while the Agent transcript has focus |
 | `Esc` | Close the launcher / dialog / deselect |
 | `↑` `↓` | Move through results / the sidebar |
 | `Enter` | Open the highlighted concept |
@@ -55,7 +51,6 @@ generated: { by: claude/unrecorded, at: 2026-07-28T02:10:00+02:00 }
 
 - Full keyboard operability is an [accessibility](accessibility.md) commitment rather than a convenience.
 - Press `?` for an in-app overlay listing every shortcut, grouped by area (also reachable from the [command palette](../features/command-palette.md)). The overlay has a **filter**, because forty bindings is more than a reader scans. Typing an action or a key narrows the sheet to what matches. Groups that match nothing drop out rather than leaving empty headings.
-- **The overlay mirrors this table, and the mirror needs upkeep.** It had drifted. `Ctrl/Cmd + Shift + G`, the agent-thread bindings, and `Ctrl/Cmd + Enter` were live in the app and missing from the sheet. The modified-click row showed only half its pair. A shortcut changes in three places: the handler (`keys.ts` or the owning component), this table, and `ShortcutsHelp.tsx`.
 - **Modifier labels follow the platform.** `⌘ ⇧ ⌥` on macOS, `Ctrl Shift Alt` elsewhere, because that is what the key prints. A cap shows the character on the physical key, so the zoom-out binding reads `-`, not the typographer's `−`.
 - The overlay shows pointer actions such as `click` as words, not as key caps.
 - A later release may make these user-configurable. v1 ships the defaults above (see [Scope and Non-Goals](../product/scope-and-non-goals.md)).

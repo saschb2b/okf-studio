@@ -47,13 +47,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const AuthoredAndChecked: Story = {
+export const AuthoredStatus: Story = {
   args: { evidence, onOpenExternal: fn() },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, args }) => {
     await expect(canvas.getByText("Available")).toBeVisible();
     await expect(canvas.getByText(/Body line 3/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Check source" }));
-    await expect(await canvas.findByText("Changed")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Open" }));
+    await expect(args.onOpenExternal).toHaveBeenCalledWith("https://example.com/report");
   },
 };
 
@@ -79,6 +79,6 @@ export const UnavailableObservation: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Unavailable")).toBeVisible();
-    await expect(canvas.getByText(/not a truth verdict/i)).toBeVisible();
+    await expect(canvas.getByText(/status comes from the bundle/i)).toBeVisible();
   },
 };

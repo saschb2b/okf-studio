@@ -9,25 +9,21 @@ pub mod asset;
 pub mod attest;
 pub mod compatibility;
 pub mod detect;
-mod evidence;
+mod fingerprint;
 pub mod frontmatter;
 pub mod graph;
-pub mod health;
 pub mod ignore;
 pub mod index_tree;
 pub mod interop;
 pub mod links;
 pub mod logfile;
-pub mod maintenance;
 pub mod model;
 pub mod parse;
 pub mod profile;
 pub mod projection;
-pub mod query;
-pub mod retrieval;
-pub mod slice;
 pub mod validate;
 
+pub use fingerprint::bundle_fingerprint;
 pub use model::*;
 
 use std::path::Path;

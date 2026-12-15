@@ -1,9 +1,9 @@
 ---
 type: Feature
 title: Create Bundle
-description: A form-driven, agent-free way to start a new conformant OKF bundle and open it immediately.
+description: Create a starter bundle in a new folder and open it immediately.
 tags: [feature, create, bundle, first-run]
-generated: { by: claude/unrecorded, at: 2026-07-16T23:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 sources:
   - resource: ../reference/okf-spec-summary.md
     title: OKF spec summary
@@ -11,9 +11,7 @@ sources:
 
 # What it does
 
-Turns a small form into a new OKF v0.1 bundle on disk, then opens it like any
-picked folder, ready to work on. **No agent is involved: this is static
-generation only.**
+The form creates a new OKF v0.1 bundle from a fixed set of templates and opens the result in the [reader](concept-reader.md).
 
 The form collects a bundle title (which derives the folder name until the
 user edits it), an optional one-sentence description, the first concept's
@@ -57,9 +55,3 @@ complete or not at all, and an existing folder stays untouched.
 Before handing the bundle back, the generator **self-checks it with
 `okf-core`**: zero conformance errors or the creation fails and cleans up.
 Studio grants the created folder read scope exactly like a picked folder.
-
-# What it is not
-
-Not a template gallery, and not agent authoring. The [Agent Panel](agent-panel.md)'s
-Create flow covers proposal-driven bundle drafts with review. This feature is
-the fast, deterministic floor: a correct empty-ish bundle in seconds.

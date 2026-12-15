@@ -66,7 +66,7 @@ export function PackView(props: HierarchyVizProps) {
               x={n.x * ratio + dx}
               y={n.y * ratio + dy}
               fit={fit}
-              fill={inkOn(n.color, props.colors, props.dark)}
+              fill={inkOn(n.color, props.colors)}
             />
           );
         })}

@@ -115,20 +115,6 @@ const GROUPS: Group[] = [
       { keys: [mod, "Enter"], label: "Commit staged scope", note: "in the Git message field" },
     ],
   },
-  // Its own group rather than three more rows under "Panels and tools": the
-  // thread and prompt chords differ only by modifier, and reading them next to
-  // each other is what tells them apart.
-  {
-    title: "Agent",
-    items: [
-      { keys: [mod, shiftKey, "A"], label: "Agent panel" },
-      { keys: [mod, "PgUp"], label: "Previous thread", note: "in the thread switcher" },
-      { keys: [mod, "PgDn"], label: "Next thread" },
-      { keys: [shiftKey, "PgUp"], label: "Previous prompt", note: "in the transcript" },
-      { keys: [shiftKey, "PgDn"], label: "Next prompt" },
-      { keys: [shiftKey, "Home"], label: "Latest prompt" },
-    ],
-  },
 ];
 
 /** Everything a query can match, lowercased once per shortcut. */

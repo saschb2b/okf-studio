@@ -1,4 +1,4 @@
-//! Static "new bundle" generation — no agent involved. A form's inputs become
+//! Static bundle generation. A form's inputs become
 //! a small, conformant OKF v0.1 bundle on disk: a root `index.md` declaring
 //! `okf_version`, a dated `log.md`, the user's first concept, and (optionally)
 //! a starter guide concept cross-linked with it so the graph starts connected.
@@ -10,7 +10,42 @@ use serde::Deserialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::agent_stage::validate_bundle_directory_name;
+fn validate_bundle_directory_name(requested: &str) -> Result<String, String> {
+    if requested.is_empty()
+        || requested.trim() != requested
+        || requested.chars().count() > 128
+        || requested == "."
+        || requested == ".."
+        || requested.ends_with('.')
+        || requested.chars().any(|character| {
+            character.is_control()
+                || matches!(
+                    character,
+                    '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'
+                )
+        })
+    {
+        return Err(
+            "Use a folder name of 1 to 128 characters without path separators, control characters, surrounding spaces, or reserved punctuation."
+                .to_string(),
+        );
+    }
+    let device_stem = requested
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    let numbered_device = device_stem
+        .strip_prefix("COM")
+        .or_else(|| device_stem.strip_prefix("LPT"))
+        .is_some_and(|suffix| matches!(suffix.as_bytes(), [b'1'..=b'9']));
+    if matches!(device_stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered_device {
+        return Err(
+            "Choose a folder name that is portable across Windows, macOS, and Linux.".to_string(),
+        );
+    }
+    Ok(requested.to_string())
+}
 
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_DESCRIPTION_CHARS: usize = 400;
@@ -175,7 +210,7 @@ fn generate_files(input: &CreateBundleInput) -> Result<Vec<GeneratedFile>, Strin
         files.push(GeneratedFile {
             path: "guide/working-in-this-bundle.md".to_string(),
             content: format!(
-                "---\ntype: Guide\ntitle: \"Working in this bundle\"\ndescription: \"How to add concepts, link them, and keep this bundle conformant.\"\ntimestamp: {now}\n---\n\nThis bundle follows the Open Knowledge Format (OKF v0.1): a folder of markdown\nfiles where every concept carries YAML frontmatter with a non-empty `type`.\nThat is the one hard rule - everything else is convention that keeps the\nbundle pleasant to read and traverse.\n\n# Growing the bundle\n\n- **Add a concept**: create a `.md` file (its path is its identity), start it\n  with frontmatter (`type` required; `title`, `description`, and a `timestamp`\n  recommended), and write structural markdown below.\n- **Link concepts**: a markdown link to another concept file, like\n  [{concept_title}](/{concept_rel}), is a graph edge. Name the relationship in\n  the surrounding prose.\n- **Keep the index current**: list new concepts in `index.md` so a reader (or\n  an agent) can navigate by descending from the root.\n- **Log meaningful changes**: append a dated entry to `log.md`, newest first.\n- **One fact, one place**: link to a concept instead of restating it.\n\n# Reserved files\n\n`index.md` and `log.md` are navigation and history, never concepts - only the\nroot `index.md` carries frontmatter (its `okf_version`).\n",
+                "---\ntype: Guide\ntitle: \"Working in this bundle\"\ndescription: \"How to add concepts, link them, and keep this bundle conformant.\"\ntimestamp: {now}\n---\n\nThis bundle follows the Open Knowledge Format (OKF v0.1): a folder of markdown\nfiles where every concept carries YAML frontmatter with a non-empty `type`.\nThat is the one hard rule - everything else is convention that keeps the\nbundle pleasant to read and traverse.\n\n# Growing the bundle\n\n- **Add a concept**: create a `.md` file (its path is its identity), start it\n  with frontmatter (`type` required; `title`, `description`, and a `timestamp`\n  recommended), and write structural markdown below.\n- **Link concepts**: a markdown link to another concept file, like\n  [{concept_title}](/{concept_rel}), is a graph edge. Name the relationship in\n  the surrounding prose.\n- **Keep the index current**: list new concepts in `index.md` so a reader can navigate by descending from the root.\n- **Log meaningful changes**: append a dated entry to `log.md`, newest first.\n- **One fact, one place**: link to a concept instead of restating it.\n\n# Reserved files\n\n`index.md` and `log.md` are navigation and history, never concepts - only the\nroot `index.md` carries frontmatter (its `okf_version`).\n",
             ),
         });
     }
@@ -275,6 +310,25 @@ mod tests {
         let parent = std::env::temp_dir().join(format!("okf-create-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&parent).expect("create temp parent");
         parent
+    }
+
+    #[test]
+    fn folder_names_must_be_portable_single_components() {
+        for name in [
+            "..",
+            "nested/folder",
+            "CON.txt",
+            "aux",
+            "LPT9",
+            "name.",
+            " name",
+        ] {
+            assert!(validate_bundle_directory_name(name).is_err(), "{name}");
+        }
+        assert_eq!(
+            validate_bundle_directory_name("team-knowledge").unwrap(),
+            "team-knowledge"
+        );
     }
 
     #[test]

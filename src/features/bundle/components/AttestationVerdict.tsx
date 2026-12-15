@@ -1,9 +1,4 @@
 // The verdict on one run of an Attested Computation.
-//
-// Shared by both doors — the reader's manual paste and (next) the agent panel's
-// submitted receipt — because a gate that answers differently depending on who
-// knocked is not a gate.
-//
 // The one thing this must never do is let `unavailable` read as a pass. Studio
 // cannot check fidelity: that means re-reading the authoritative result by job
 // id, and only the executor's runtime can. So the headline states what Studio

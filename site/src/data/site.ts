@@ -10,7 +10,6 @@ export const releases = `${repo}/releases`;
 export const issues = `${repo}/issues`;
 export const license = `${repo}/blob/main/LICENSE`;
 export const docsUrl = `${repo}/tree/main/docs`;
-export const roadmapUrl = `${repo}/blob/main/docs/product/studio-roadmap.md`;
 export const migrationNotes = `${repo}/blob/main/docs/product/migration-notes.md`;
 
 /** Link a repository doc by path, e.g. doc("features/concept-reader.md"). */

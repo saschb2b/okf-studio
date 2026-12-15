@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -40,7 +40,7 @@ jobs:
       # the browser lanes spend minutes.
       - run: pnpm check:theme
 
-      # The release version lives in nine places across four toolchains. Three
+      # The release version spans four toolchains. Three
       # releases in a row were bumped by hand with nothing checking they agreed,
       # and a disagreement is silent until an installer and the updater manifest
       # claim different numbers.
@@ -53,7 +53,6 @@ jobs:
       - run: node .claude/skills/odsf/odsf-validate.mjs design-system
 
       - run: pnpm test
-      - run: pnpm test:agent-benchmarks
       - run: pnpm build
 
   frontend-integration:
@@ -69,7 +68,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -88,7 +87,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -134,42 +133,26 @@ jobs:
       - name: Cache cargo build
         uses: Swatinem/rust-cache@v2
 
-      # Windows exercises the native Tauri host without the Linux WebKitGTK
-      # setup used by packaging. This covers ACP process ownership, model
-      # endpoints, source intake, staged transactions, and credential mocks.
       - run: cargo clippy -p okf-viewer --all-targets -- -D warnings
       - run: cargo test -p okf-viewer --no-fail-fast
 
-  linux-agent-sandbox:
-    name: Linux native host — cfg(unix) tests · sandbox policy
-    # The compiled policy denies nested user namespaces via --disable-userns,
-    # which needs bubblewrap >= 0.8. Ubuntu 22.04 ships 0.6.1, so this job
-    # requires the 24.04 image (bubblewrap 0.9).
+  linux-host:
+    name: Linux native host
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install native host and sandbox dependencies
+      - name: Install native host dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            bubblewrap \
             libwebkit2gtk-4.1-dev \
             libayatana-appindicator3-dev \
             librsvg2-dev \
             build-essential \
             libxdo-dev \
             libssl-dev
-
-      - name: Allow unprivileged user namespaces for the probe
-        # Ubuntu 24.04 can gate unprivileged user namespaces behind AppArmor;
-        # the probe needs them like any unprivileged Bubblewrap launch does.
-        # Report the versions the job actually ran against for diagnosis.
-        run: |
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          bwrap --version
-          uname -r
 
       - name: Set up Rust
         # Installs the toolchain pinned in rust-toolchain.toml.
@@ -178,15 +161,5 @@ jobs:
       - name: Cache Cargo build
         uses: Swatinem/rust-cache@v2
 
-      # The native host's other run is on Windows, where every cfg(unix) and
-      # cfg(target_os = "linux") test is compiled out rather than skipped. Six
-      # of those are security boundaries, including symlink escape from a
-      # granted folder and the sandbox binary's setuid and ownership trust.
       - name: Test the native host on Linux
         run: cargo test -p okf-viewer --no-fail-fast
-
-      - name: Prove the restricted Bubblewrap mount policy
-        run: >-
-          cargo test -p okf-viewer
-          agent_sandbox::tests::restricted_linux_host_enforces_the_compiled_mount_policy
-          -- --exact --ignored

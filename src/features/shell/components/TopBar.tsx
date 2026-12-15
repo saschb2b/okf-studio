@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { Toolbar } from "@base-ui/react/toolbar";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { useApp } from "@/shared/store.tsx";
+import { useApp, visibleLayout } from "@/shared/store.tsx";
 import type { LayoutMode } from "@/shared/store.tsx";
 import { isMac, modKey } from "@/shared/platform/platform.ts";
 import { startWindowDrag, toggleMaximizeWindow } from "@/shared/platform/window.ts";
@@ -86,8 +86,10 @@ const LAYOUTS: {
   { mode: "reader", label: "Reader only", hint: `${mod}+3`, icon: <LayoutIcon left={false} right /> },
 ];
 
-export function TopBar() {
+export function TopBar({ compact = false }: { compact?: boolean }) {
   const { state, actions } = useApp();
+  const layouts = compact ? LAYOUTS.filter((item) => item.mode !== "split") : LAYOUTS;
+  const layout = visibleLayout(state, compact);
 
   // Custom title-bar dragging, driven manually rather than via
   // data-tauri-drag-region: the built-in double-click "restore" leaves a
@@ -284,21 +286,21 @@ export function TopBar() {
                 {
                   "--seg": Math.max(
                     0,
-                    LAYOUTS.findIndex((l) => l.mode === state.layout),
+                    layouts.findIndex((l) => l.mode === layout),
                   ),
                 } as CSSProperties
               }
             >
-              {LAYOUTS.map(({ mode, label, hint, icon }) => (
+              {layouts.map(({ mode, label, hint, icon }) => (
                 <Tooltip.Root key={mode}>
                   <Tooltip.Trigger
                     render={
                       <Toolbar.Button
                         className={`btn ghost icon layout-btn ${
-                          state.layout === mode ? "active" : ""
+                          layout === mode ? "active" : ""
                         }`}
                         role="radio"
-                        aria-checked={state.layout === mode}
+                        aria-checked={layout === mode}
                         aria-label={label}
                         onClick={() => actions.setLayout(mode)}
                       >

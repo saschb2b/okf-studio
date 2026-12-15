@@ -8,8 +8,6 @@ export type SettingsSectionId =
   | "general"
   | "appearance"
   | "reading"
-  | "agents"
-  | "knowledge"
   | "updates";
 
 export interface SettingsNavigationItem {

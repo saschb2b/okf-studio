@@ -159,8 +159,7 @@ export function CosmosGraph() {
     const div = wrapRef.current;
     if (!div) return;
     const graph = new Graph(div, {
-      backgroundColor: "rgba(0,0,0,0)",
-      spaceSize: 4096,
+      backgroundColor: "transparent",
       renderLinks: true,
       // Points keep their screen size: the view zooms in to frame a settled
       // layout, and points that grew with it would swallow their neighbors.
@@ -174,7 +173,6 @@ export function CosmosGraph() {
       simulationGravity: 0.25,
       simulationCenter: 0,
       simulationRepulsion: 1.0,
-      simulationRepulsionTheta: 1.15,
       simulationLinkSpring: 1.2,
       simulationLinkDistance: 10,
       simulationFriction: 0.85,

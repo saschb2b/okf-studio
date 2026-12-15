@@ -34,7 +34,7 @@ export function TypedRelationships({
   return (
     <section className="rail-module" aria-label="Typed relationships">
       <h3 className="rail-title">
-        Typed relationships
+        Typed relationships{" "}
         <span className="rail-count">{relationships.length}</span>
       </h3>
       {status === "loading" ? (
@@ -85,10 +85,10 @@ function TypedRelationshipRows({
               {relationship.direction === "outgoing"
                 ? `${relationship.label} →`
                 : `← ${relationship.label}`}
-            </span>
+            </span>{" "}
             <span className="typed-rel-title">
               {titleOf(bundle, relationship.otherId)}
-            </span>
+            </span>{" "}
             <span className="typed-rel-flags">
               {!edge.recognized ? <small>Unknown type</small> : null}
               {!edge.portableLink ? <small>No prose link</small> : null}

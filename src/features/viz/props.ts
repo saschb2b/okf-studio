@@ -23,8 +23,6 @@ export interface HierarchyVizProps {
   colorForType(type: string): string;
   /** Resolved role colors (theme-reactive; also keys nivo's theme). */
   colors: VizColors;
-  /** True when the app theme resolves dark. */
-  dark: boolean;
   /** Multiplier on the label font range (see LABEL_SCALE). */
   labelScale: number;
   /** Skip/shorten animated transitions. */

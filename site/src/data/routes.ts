@@ -7,7 +7,6 @@ export const routes = {
   home: base,
   product: `${base}product/`,
   explore: `${base}product/explore/`,
-  agents: `${base}product/agents/`,
   review: `${base}product/review/`,
   git: `${base}product/git/`,
   workflows: `${base}workflows/`,

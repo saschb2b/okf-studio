@@ -10,6 +10,31 @@ afterEach(() => {
 });
 
 describe("OKF Studio workspace features", () => {
+  it("keeps the reader and folder path usable in a narrow window", async () => {
+    vi.stubGlobal("innerWidth", 360);
+    const user = userEvent.setup();
+    const { container } = renderApp();
+    await openBundle(user);
+    expect(container.querySelector(".pane.graph")).toBeNull();
+    expect(container.querySelector(".pane.sidebar")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Navigate" }));
+    await user.click(screen.getByRole("treeitem", { name: "Overview" }));
+    const reader = screen.getByRole("region", { name: "Concept reader" });
+    const path = within(reader).getByRole("navigation", { name: "Breadcrumb" });
+    reader.scrollTop = 320;
+    await user.click(within(path).getByRole("button", { name: "Product" }));
+    expect(within(reader).getByRole("article", { name: "Product folder home" })).toBeVisible();
+    expect(reader.scrollTop).toBe(0);
+    await user.click(within(reader).getByRole("button", { name: "Bundle index" }));
+    expect(within(reader).getByRole("article", { name: /sample.*folder home/ })).toBeVisible();
+
+    vi.stubGlobal("innerWidth", 1200);
+    window.dispatchEvent(new Event("resize"));
+    await waitFor(() => expect(container.querySelector(".pane.graph")).toBeVisible());
+    expect(container.querySelector(".pane.sidebar")).toBeVisible();
+  });
+
   it("uses Bundle Home to resume work, review activity, and handle attention", async () => {
     const user = userEvent.setup();
     renderApp();

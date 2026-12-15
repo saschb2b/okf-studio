@@ -1,3 +1,7 @@
+## 2026-12-15
+
+* **Update**. The hero, showcase, navigation and feature examples describe the reader, graph and validation tools. The [docking guideline](guidelines/function-first.md) uses the desktop status bar as its example.
+
 ## 2026-07-27
 * **Update**: Declares `odsf_version: "0.2"` and `okf_version: "0.2"`. ODSF v0.2's only added hard rule is still the version line, so this bundle already satisfied the rest — the declaration is what tells a consumer which vocabulary its keys belong to.
 * **Note**: `status` is now an OKF field, not a producer extension. OKF v0.2 claimed the key with `draft | stable | deprecated`, ODSF v0.1 had defined it as `stable | experimental | deprecated`, and ODSF v0.2 resolves the overlap by making OKF's set normative while keeping `experimental` as a profile extension — a design system genuinely ships components that are neither drafts nor stable. Every component here uses `stable`, so nothing changed on the page; what changed is that Studio reads the value as a spec field and its metadata inspector no longer lists it among the producer keys.

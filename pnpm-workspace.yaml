@@ -1,9 +1,12 @@
 allowBuilds:
   esbuild: true
 
-patchedDependencies:
-  '@storybook/addon-vitest@10.6.3': patches/@storybook__addon-vitest@10.6.3.patch
-
 peerDependencyRules:
   allowedVersions:
     "eslint-plugin-jsx-a11y>eslint": "10"
+
+# Storybook's React docgen plugin requests glob 13.
+overrides:
+  "@joshwooding/vite-plugin-react-docgen-typescript>glob": "^14.0.6"
+  # Mermaid's range resolves to the deprecated KaTeX 0.18.11 build.
+  "mermaid>katex": "^0.19.1"

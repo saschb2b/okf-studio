@@ -1,19 +1,3 @@
-// The manual door to the attestation engine: paste a receipt, get a verdict.
-//
-// This is a tool, not a gate. The gate is in the agent panel, where a number is
-// actually asserted and where an interruption is the thing that works —
-// security research is consistent that a passive indicator is ignored while an
-// active one is heeded. Someone who opens this dialog is already motivated, so
-// that finding does not apply to it.
-//
-// It exists because a receipt has to come from somewhere. Studio does not run
-// computations, so today the only receipts in the world were produced outside
-// it — by a person at a query console. Without this door the engine has no
-// reachable caller at all.
-//
-// A dialog rather than a rail panel: pasting JSON into a 320px column is a
-// worse job than the task deserves.
-
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { Check, X } from "lucide-react";

@@ -80,7 +80,7 @@ describe("buildVizTree", () => {
       [
         concept("features/reader", { title: "Reader" }),
         concept("features/search", { title: "Search" }),
-        concept("features/agent", { title: "Agent" }),
+        concept("features/validation", { title: "Validation" }),
         concept("features/nested/detail", { title: "Nested detail" }),
       ],
       {
@@ -105,9 +105,9 @@ describe("buildVizTree", () => {
                 ],
               },
               {
-                heading: "Agent work",
+                heading: "Inspect",
                 entries: [
-                  { title: "Agent", target: "features/agent", description: "", kind: "concept" },
+                  { title: "Validation", target: "features/validation", description: "", kind: "concept" },
                 ],
               },
             ],
@@ -125,7 +125,7 @@ describe("buildVizTree", () => {
       "features/search",
     ]);
     expect(features?.children?.some((child) => child.id === "features/nested")).toBe(true);
-    expect(features?.children?.some((child) => child.id === "features/agent")).toBe(true);
+    expect(features?.children?.some((child) => child.id === "features/validation")).toBe(true);
   });
 
   it("does not repeat an index title as a child generation", () => {

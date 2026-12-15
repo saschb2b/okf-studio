@@ -7,7 +7,7 @@
   overflow: hidden;
   /* The pane is the query container for its own overlay chrome: the toolbar
      has to change shape by how much room the pane has, not by how wide the
-     window is (a split pane or an open agent panel narrows it independently).
+     window is (a split pane or the Git panel narrows it independently).
      Shared with the hierarchy views, which render `.graph-view .viz-view`. */
   container-type: inline-size;
 }
@@ -96,9 +96,9 @@
    shifts the others and the center stays pane-centered in every variant. */
 .graph-toolbar {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
+  top: var(--space-12);
+  left: var(--space-12);
+  right: var(--space-12);
   z-index: 3;
   /* The row spans the pane; let clicks and drags in its empty stretches fall
      through to the canvas below. */
@@ -109,35 +109,27 @@
   pointer-events: auto;
 }
 
-/* Independent positioning buys a pane-centered middle region, and it costs
-   collision: all three regions share one coordinate space, so once the pane is
-   narrow enough that they would meet, they simply overlap instead. At 447px
-   (the graph pane with the agent panel open) the Controls button sat clipped
-   under the mode bar and the switcher covered the word "Focus".
-   Below the threshold the toolbar becomes a real three-track row, so the
-   regions push on each other rather than through each other. The center is
-   then centered between its neighbors instead of in the pane, which is the
-   right trade at a width where nothing else fits anyway. */
-@container (max-width: 620px) {
+/* In smaller panes, lay out the controls in tracks so they cannot overlap. */
+@container (max-width: 660px) {
   .graph-toolbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: var(--space-6);
     align-items: start;
   }
-  .graph-toolbar-left {
+  .graph-toolbar > .graph-toolbar-left {
     position: static;
     grid-column: 1;
   }
-  .graph-mode,
-  .viz-crumbs {
+  .graph-toolbar > .graph-mode,
+  .graph-toolbar > .viz-crumbs {
     position: static;
     transform: none;
     grid-column: 2;
     justify-self: center;
     min-width: 0;
   }
-  .graph-toolbar-right {
+  .graph-toolbar > .graph-toolbar-right {
     position: static;
     grid-column: 3;
   }
@@ -147,21 +139,21 @@
    bar plus the switcher need roughly 470px), the center region drops to its own
    row rather than being squeezed to nothing: the pinned pair keeps the top row
    and the mode bar sits centered beneath them. */
-@container (max-width: 500px) {
+@container (max-width: 540px) {
   .graph-toolbar {
     grid-template-areas:
       "left . right"
       "center center center";
     row-gap: var(--space-6);
   }
-  .graph-toolbar-left {
+  .graph-toolbar > .graph-toolbar-left {
     grid-area: left;
   }
-  .graph-toolbar-right {
+  .graph-toolbar > .graph-toolbar-right {
     grid-area: right;
   }
-  .graph-mode,
-  .viz-crumbs {
+  .graph-toolbar > .graph-mode,
+  .graph-toolbar > .viz-crumbs {
     grid-area: center;
   }
 }
@@ -178,12 +170,6 @@
   display: flex;
   gap: var(--space-8);
   align-items: flex-start;
-}
-
-.graph-okf-task {
-  display: inline-flex;
-  gap: var(--space-6);
-  align-items: center;
 }
 
 /* Controls panel (top-left), Obsidian-style. */

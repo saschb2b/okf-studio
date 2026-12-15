@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-12-15
+
+* **Update**. [Settings](ux/settings.md#updates) shows download progress and offers a restart after a successful Linux update. The [release manifest](architecture/build-and-release.md#updates) includes a signed Debian package. Older Debian builds that only offer a download need a one-time manual installation of a release containing this updater.
+
 ## 2026-11-12
 
 * **Release**: 0.12.0. Open from URL opens private GitHub repositories, and a bundle kept in a repository's `.okf/` directory is detected. A minor rather than a patch: it adds a capability, and Studio can now read GitHub credentials already on the machine when GitHub refuses an anonymous request.

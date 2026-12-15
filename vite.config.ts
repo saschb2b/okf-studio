@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from "node:url";
+import packageInfo from "./package.json" with { type: "json" };
 import { defineConfig } from "vitest/config";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
@@ -16,6 +17,7 @@ export default defineConfig(({ mode }) => ({
     // React Compiler — auto-memoization, so components carry no manual useMemo/useCallback/memo.
     babel({ presets: [reactCompilerPreset()] }),
   ],
+  define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(packageInfo.version) },
   clearScreen: false,
   resolve: {
     alias: { "@": srcRoot },

@@ -470,7 +470,7 @@ type Msg =
   | { t: "settingsOpen"; v: boolean }
   | { t: "help"; v: boolean }
   | { t: "settings"; v: Settings }
-  | { t: "updateStatus"; v: UpdateStatus }
+  | { t: "updateStatus"; v: UpdateStatus; quiet?: boolean }
   | { t: "updateSeen"; v: string };
 
 /**
@@ -786,6 +786,7 @@ function reducer(s: State, m: Msg): State {
     case "settings":
       return { ...s, settings: m.v };
     case "updateStatus":
+      if (m.quiet && s.updateStatus.kind !== "idle") return s;
       return { ...s, updateStatus: m.v };
     case "updateSeen":
       return { ...s, updateSeenVersion: m.v };
@@ -1257,7 +1258,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // definite answer lands in the store; see updater.ts.
       if (s.updateNotify) {
         const status = await checkForUpdateQuietly();
-        if (status) dispatch({ t: "updateStatus", v: status });
+        if (status) dispatch({ t: "updateStatus", v: status, quiet: true });
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps

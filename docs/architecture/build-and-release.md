@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: claude/unrecorded, at: 2026-08-21T00:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T02:02:00Z }
 ---
 
 # Decision
@@ -61,7 +61,7 @@ Two version numbers stay deliberately distinct:
 
 The application version cannot live in a single file. Cargo, npm, the marketing site, and the design system each need it in their own format, and they share no manifest. It lives in nine places. A maintainer bumped three releases in a row by hand across all of them, with nothing checking they agreed.
 
-A disagreement is quiet. The installer filename, the updater manifest, and the download page can each claim a different number. The first symptom is a user offered an update that the updater then refuses to apply.
+A disagreement is quiet. The installer filename, the updater manifest and the [download page](../product/site-evolution/site-experience-contract.md#download) can each claim a different number. The first symptom is a user offered an update that the updater then refuses to apply.
 
 - `package.json` is the source of truth. The Tauri config no longer repeats it. Its `version` field is the path `../package.json`, which Tauri resolves at build time. That is one fewer literal, and `check:version` rejects a plain number reappearing in that field.
 - One writer: `pnpm version:set <version>` bumps every place, including the two `Cargo.lock` entries. Nobody edits a file by hand at release time.
@@ -72,7 +72,7 @@ Not covered: the undeclared-literal scan skips `src/` and `crates/`. The app rea
 
 # Updates
 
-The user starts every update install, through Tauri's updater plugin. Checking has two paths. Both hit the same stable endpoint, GitHub's `releases/latest/download/latest.json`, which always serves the newest release's updater manifest. `tauri-action` generates and uploads that manifest through `includeUpdaterJson`.
+Studio checks GitHub’s `releases/latest/download/latest.json` in two ways.
 
 - a quiet launch check, once per launch and in the main window only. It runs only while the on-by-default "New release badge" setting is on. Its one output is the badge on the Settings icon. Failures and offline launches show nothing, and pop-out windows and web or dev builds never check.
 - the explicit **"Check for updates"** action in [Settings](../ux/settings.md).
@@ -81,9 +81,16 @@ The quiet check is the deliberate, narrow exception to the offline-by-default st
 
 - Signing is mandatory. The updater verifies a minisign signature on each artifact, and nobody can turn that off. The public key lives in `tauri.conf.json`. The private key and password are CI secrets (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). This is separate from OS code-signing, which Studio still does not do.
 - Signed artifacts are a release-only output. `bundle.createUpdaterArtifacts` is the flag the bundler's signing step keys off; it is `false` in `tauri.conf.json`, and a release turns it on through `src-tauri/tauri.release.conf.json`, an overlay `release.yml` merges with `--config`. A build from source therefore writes its platform installers and exits 0 rather than stopping on a key only CI holds. The public key stays in the base config regardless, because the updater plugin fails to initialize without it and a from-source build should still be able to see that a newer release exists.
-- Update vehicles: the AppImage (Linux) and NSIS (Windows) self-install in place. A `.deb` install cannot self-replace, because the OS package manager owns it. A small `can_self_update` command detects that case by checking for the AppImage runtime. Studio then shows the same in-app "version X available" hint plus a Download link to the releases page, instead of a failing in-app install. So `.deb` users still find out about updates. They install by downloading the new package. macOS has no vehicle because it has no release: a build from source updates by rebuilding.
 
-Silent and automatic installs remain out of scope: bytes only ever download and apply on an explicit user action. The automatic part stops at "a newer version exists", rendered as a quiet badge.
+The release workflow uploads each package and signature in parallel. After all builds succeed, a single job assembles `latest.json` with `scripts/update-manifest.mjs`. It checks the release tag, asset names and signature metadata before publishing. The manifest has separate targets for Debian, AppImage, MSI and NSIS. The generic Linux and Windows keys stay mapped to AppImage and MSI for older clients.
+
+## Installing a release
+
+The [native updater](ipc-and-security.md) retains the offer for the running package. Selecting Update downloads that exact version. Tauri verifies both the signature and the signed version against the advertised release. A failed check leaves the installed version in place.
+
+On Ubuntu, the official `.deb` installs `/usr/bin/okf-viewer`. Studio checks the package name, version and architecture with `dpkg-deb` and asks PolicyKit to run `dpkg --install` on the verified package in a private temporary directory. Cancellation ends that attempt. Studio never collects a password. A missing package tool, an unknown installation or a different package format leads to a release link. This also covers a Debian client receiving a generic AppImage entry.
+
+Tauri handles AppImage replacement and the two Windows installers. On Linux, [Settings](../ux/settings.md#updates) offers Restart Studio only after installation succeeds. Closing and reopening Studio also launches the installed version. Windows installers control their own restart.
 
 # Install and uninstall
 

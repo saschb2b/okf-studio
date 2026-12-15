@@ -21,7 +21,7 @@ describe("update badge", () => {
     vi.spyOn(updater, "checkForUpdateQuietly").mockResolvedValue({
       kind: "available",
       version: "9.9.9",
-      canInstall: true,
+      method: "deb",
     });
     const user = userEvent.setup();
     renderApp();
@@ -34,9 +34,9 @@ describe("update badge", () => {
 
     // The trail continues on the Updates nav item inside Settings.
     await user.click(screen.getByRole("button", { name: /Updates.*update available/ }));
-    expect(await screen.findByText("Version 9.9.9 is ready to install.")).toBeInTheDocument();
+    expect(await screen.findByText("Version 9.9.9 is available. Ubuntu will ask for permission to install it.")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Install v9.9.9 and restart" }),
+      screen.getByRole("button", { name: "Update to v9.9.9" }),
     ).toBeInTheDocument();
 
     // Viewing the section acknowledges the release: the badge is gone and the
@@ -47,6 +47,36 @@ describe("update badge", () => {
       screen.queryByRole("button", { name: "Open settings, update available" }),
     ).not.toBeInTheDocument();
     expect(localStorage.getItem(SEEN_KEY)).toBe("9.9.9");
+  });
+
+  it("keeps the download running across Settings visits and restarts only on request", async () => {
+    const version = "1.2.3";
+    vi.spyOn(updater, "checkForUpdateQuietly").mockResolvedValue({ kind: "available", method: "deb", version });
+    let finish!: () => void;
+    const download = new Promise<void>((resolve) => { finish = resolve; });
+    const install = vi.spyOn(updater, "installUpdate").mockImplementation(async (report, selected) => {
+      report({ kind: "downloading", version: selected, percent: 42 });
+      await download;
+      report({ kind: "ready", version: selected });
+    });
+    const restart = vi.spyOn(updater, "restartUpdate").mockResolvedValue();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole("button", { name: "Open settings, update available" }));
+    await user.click(screen.getByRole("button", { name: /Updates.*update available/ }));
+    await user.click(screen.getByRole("button", { name: "Update to v1.2.3" }));
+    expect(install).toHaveBeenCalledExactlyOnceWith(expect.any(Function), version);
+    expect(screen.getByRole("progressbar", { name: "Update download" })).toHaveValue(42);
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(await screen.findByRole("button", { name: "Open settings" }));
+    await user.click(screen.getByRole("button", { name: "Updates" }));
+    expect(screen.getByRole("progressbar", { name: "Update download" })).toHaveValue(42);
+    finish();
+    const button = await screen.findByRole("button", { name: "Restart Studio" });
+    expect(restart).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(restart).toHaveBeenCalledExactlyOnceWith(expect.any(Function), version);
   });
 
   it("stays quiet when the launch check finds nothing", async () => {

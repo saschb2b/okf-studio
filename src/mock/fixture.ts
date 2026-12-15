@@ -4,6 +4,7 @@
 import type { Bundle, BundleRoot, Concept, RecentBundle } from "@/shared/types.ts";
 
 export const MOCK_FOLDER = "/mock/workspace";
+export const MOCK_UBUNTU_UPDATE = { kind: "available", version: "1.2.3", method: "deb" } as const;
 
 // The overview models a current concept, so its review date stays a year
 // ahead of the day the fixture loads instead of expiring on a fixed date.

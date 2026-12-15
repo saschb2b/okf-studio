@@ -46,3 +46,29 @@
 .settings-bundle-scope .workspace-memory-settings {
   margin-top: var(--space-24);
 }
+
+.settings-download,
+.settings-update-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.settings-download {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-download progress {
+  width: 120px;
+  max-width: 100%;
+  accent-color: var(--accent);
+}
+
+#setting-application-updates p {
+  overflow-wrap: anywhere;
+}

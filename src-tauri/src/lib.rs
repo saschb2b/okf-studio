@@ -12,6 +12,8 @@ mod git_repository;
 #[path = "git/watch.rs"]
 mod git_watch;
 mod remote;
+#[cfg(desktop)]
+mod updater;
 mod watch;
 
 use okf_core::{Bundle, BundleRoot};
@@ -672,22 +674,6 @@ fn frontend_log(message: String) {
     eprintln!("[frontend] {}", bounded_frontend_diagnostic(&message));
 }
 
-/// Whether the running install can update itself in place. The Tauri updater
-/// only replaces an AppImage on Linux, so a `.deb` (or any non-AppImage) install
-/// must update by downloading the new package; Windows/macOS self-update fine.
-/// The Settings "Check for updates" flow uses this to offer Install vs Download.
-#[tauri::command]
-fn can_self_update() -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        std::env::var_os("APPIMAGE").is_some()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        true
-    }
-}
-
 // Native-feel reinforcement: browser page-zoom hotkeys are disabled per window.
 // The `main` window is declared in tauri.conf.json, so we set
 // `"zoomHotkeysEnabled": false` there (the config maps to the same webview
@@ -723,11 +709,6 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init());
 
-    // Opt-in updater — the user triggers a check from Settings; the app never
-    // checks on its own (see docs/ux/settings.md). `process` is needed to
-    // relaunch after an update installs. Desktop only. window-state restores
-    // the main window's size, position, and maximized/fullscreen state across
-    // launches; reader pop-outs keep their per-open geometry instead.
     #[cfg(desktop)]
     let builder = builder
         .plugin(
@@ -743,6 +724,7 @@ pub fn run() {
                 )
                 .build(),
         )
+        .manage(updater::Updates::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init());
 
@@ -876,7 +858,8 @@ pub fn run() {
             attest_computation_run,
             start_watch,
             stop_watch,
-            can_self_update,
+            updater::check_for_update,
+            updater::install_update,
             frontend_log
         ])
         .run(tauri::generate_context!())

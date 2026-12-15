@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, type VizLabelSize } from "@/shared/types.ts";
 import type { Settings as SettingsModel, ThemeMode } from "@/shared/types.ts";
 import { ZOOM_EVENT } from "@/shared/platform/native.ts";
 import type { ZoomIntent } from "@/shared/platform/native.ts";
-import { checkForUpdate, installUpdate, RELEASES_URL } from "@/shared/platform/updater.ts";
+import { checkForUpdate, installUpdate, restartUpdate, RELEASES_URL } from "@/shared/platform/updater.ts";
 import type { UpdateStatus } from "@/shared/platform/updater.ts";
 import {
   SettingRow,
@@ -141,24 +141,33 @@ function scaleLabel(value: number): string {
   return SCALE_LABELS[String(value)] ?? `${Math.round(value * 100)}%`;
 }
 
-function updateHint(status: UpdateStatus, updateNotify: boolean): string {
+function updateHint(status: UpdateStatus): string {
   switch (status.kind) {
     case "checking":
-      return "Checking the latest release...";
+      return "Checking the latest release…";
     case "available":
-      return status.canInstall
-        ? `Version ${status.version} is ready to install.`
-        : `Version ${status.version} is available. Download the new package to upgrade.`;
+      if (status.method === "manual") {
+        return `Version ${status.version} is available. This installation needs a manual download.`;
+      }
+      return status.method === "deb"
+        ? `Version ${status.version} is available. Ubuntu will ask for permission to install it.`
+        : `Version ${status.version} is available. The installer may restart Studio.`;
+    case "downloading":
+      return `Downloading and verifying version ${status.version}…`;
     case "installing":
-      return "Downloading and installing. The app will restart.";
+      return `Installing version ${status.version}…`;
+    case "ready":
+      return status.restartError
+        ? `Restart failed. ${status.restartError} Close and reopen Studio to finish.`
+        : `Version ${status.version} is installed. Restart now or keep reading until the next launch.`;
+    case "restarting":
+      return "Restarting Studio…";
     case "uptodate":
-      return "You are on the latest version.";
+      return "Studio is up to date.";
     case "error":
       return status.message;
     case "idle":
-      return updateNotify
-        ? "Studio looks for a new release shortly after launch. You can also check now."
-        : "The launch check is off. Studio checks only when you select this action.";
+      return "Check for a newer version of OKF Studio.";
   }
 }
 
@@ -418,56 +427,65 @@ function ReadingSettings({
   );
 }
 
-function UpdateSettings({
-  status,
-  settings,
-  onUpdate,
-  onCheck,
-  onInstall,
-  onDownload,
-}: {
-  status: UpdateStatus;
-  settings: SettingsModel;
-  onUpdate: (patch: Partial<SettingsModel>) => void;
-  onCheck: () => void;
-  onInstall: (version: string) => void;
-  onDownload: (version: string) => void;
-}) {
-  const isBusy = status.kind === "checking" || status.kind === "installing";
-  let control;
-  if (status.kind === "available") {
-    control = status.canInstall ? (
-      <button type="button" className="btn primary" onClick={() => onInstall(status.version)}>
-        Install v{status.version} and restart
-      </button>
-    ) : (
-      <button type="button" className="btn primary" onClick={() => onDownload(status.version)}>
-        Download v{status.version}
-      </button>
-    );
-  } else {
-    control = (
-      <button type="button" className="btn" disabled={isBusy} onClick={onCheck}>
-        {status.kind === "checking"
-          ? "Checking..."
-          : status.kind === "installing"
-            ? `Installing v${status.version}...`
-            : "Check for updates"}
-      </button>
-    );
+function UpdateControl({ status }: { status: UpdateStatus }) {
+  const { actions } = useApp();
+  const report = (next: UpdateStatus) => actions.setUpdateStatus(next);
+  const releases = (
+    <button type="button" className="btn" onClick={() => actions.openExternal(RELEASES_URL)}>
+      View releases
+    </button>
+  );
+  switch (status.kind) {
+    case "available":
+      return status.method === "manual" ? releases : (
+        <button type="button" className="btn primary" onClick={() => void installUpdate(report, status.version)}>
+          Update to v{status.version}
+        </button>
+      );
+    case "downloading":
+      return (
+        <div className="settings-download">
+          <progress aria-label="Update download" max={100} value={status.percent ?? undefined} />
+          {status.percent !== null && <span>{status.percent}%</span>}
+        </div>
+      );
+    case "ready":
+      return (
+        <button type="button" className="btn primary" onClick={() => void restartUpdate(report, status.version)}>
+          Restart Studio
+        </button>
+      );
+    case "checking":
+    case "installing":
+    case "restarting":
+      return null;
+    case "error":
+      return (
+        <div className="settings-update-actions">
+          {releases}
+          <button type="button" className="btn" onClick={() => void checkForUpdate(report)}>Try again</button>
+        </div>
+      );
+    default:
+      return <button type="button" className="btn" onClick={() => void checkForUpdate(report)}>Check for updates</button>;
   }
+}
 
+function UpdateSettings() {
+  const { state: { settings, updateStatus }, actions } = useApp();
   return (
     <SettingsGroup
       title="Application updates"
-      description="Installing or downloading a release is always your explicit action. The one quiet network call is the launch check below, and it can be turned off."
+      description="Studio verifies the signature of each update before installation."
     >
-      <SettingRow
-        id="setting-application-updates"
-        title="Current release"
-        description={updateHint(status, settings.updateNotify)}
-        control={control}
-      />
+      <div role="status">
+        <SettingRow
+          id="setting-application-updates"
+          title={`OKF Studio v${import.meta.env.VITE_APP_VERSION as string}`}
+          description={updateHint(updateStatus)}
+          control={<UpdateControl status={updateStatus} />}
+        />
+      </div>
       <SettingRow
         id="setting-update-notify"
         title="New release badge"
@@ -476,7 +494,7 @@ function UpdateSettings({
           <SettingsToggle
             label="New release badge"
             checked={settings.updateNotify}
-            onCheckedChange={(updateNotify) => onUpdate({ updateNotify })}
+            onCheckedChange={(updateNotify) => actions.updateSettings({ updateNotify })}
           />
         )}
       />
@@ -613,16 +631,7 @@ export function Settings({
         content = <ReadingSettings settings={settings} onUpdate={(patch) => actions.updateSettings(patch)} />;
         break;
       case "updates":
-        content = (
-          <UpdateSettings
-            status={update}
-            settings={settings}
-            onUpdate={(patch) => actions.updateSettings(patch)}
-            onCheck={() => void checkForUpdate((s) => actions.setUpdateStatus(s))}
-            onInstall={(version) => void installUpdate((s) => actions.setUpdateStatus(s), version)}
-            onDownload={() => actions.openExternal(RELEASES_URL)}
-          />
-        );
+        content = <UpdateSettings />;
         break;
     }
   }

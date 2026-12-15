@@ -42,6 +42,7 @@
   },
   "plugins": {
     "updater": {
+      "requireSignedVersion": true,
       "endpoints": [
         "https://github.com/saschb2b/okf-studio/releases/latest/download/latest.json"
       ],

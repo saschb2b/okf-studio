@@ -3,7 +3,7 @@ type: Reference
 title: IPC and Security
 description: Typed desktop commands, native folder grants, local rendering and explicit file operations.
 tags: [architecture, tauri, security, ipc]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T02:02:00Z }
 ---
 
 # Command and event surface
@@ -37,7 +37,8 @@ The frontend never touches the filesystem directly. It calls a small set of [Rus
 | Store plugin recent-bundle helpers | Read/update the recent-**bundles** list for the [Bundle Switcher](../features/bundle-switcher.md). Each entry stores the bundle root and selected folder. Store contents locate a remembered grant but cannot create one. |
 | Store plugin settings helpers | Read and persist [appearance, reader, discovery and update settings](../ux/settings.md). |
 | `start_watch(folder)` / `stop_watch()` | Begin/end [file watching](../features/live-reload.md). |
-| `can_self_update()` | Report whether the updater can replace the current package. The command runs no update check. |
+| `check_for_update()` | Read the configured [release manifest](build-and-release.md#updates). Keep the selected package and signature in Rust and return the version and installation method. |
+| `install_update(version, progress)` | Require the selected version, serialize installs across windows and report progress. Verify the signed package before invoking its installer. The webview supplies no URL, filesystem path, credentials or command. |
 | `frontend_log(message)` | Mirror one frontend diagnostic to the host terminal during development as a control-free line capped at 16,384 characters. It does not persist a transcript. |
 
 Commands that open native dialogs run asynchronously so the window continues to process events.
@@ -60,7 +61,7 @@ Studio implements [read-only folder opening and explicit external activity](../p
 - **Git stays inside an explicit folder grant.** The [Integrated Git](git-integration.md) panel begins from an exact detected bundle. It accepts the enclosing work tree only when one persisted grant contains both. A narrower bundle-only grant returns `scopeDenied`. A separate native confirmation can grant only the exact enclosing repository root. Rust invokes Git directly with fixed operations, validated repository-relative paths, and bounded output. Hooks, pagers, external diff programs, optional locks, and interactive prompts stay disabled. Read operations and repository watching are local. Fetch, fast-forward Pull, and Push require their named user action. Git metadata and unconfirmed absolute repository paths never enter the webview.
 - **External requests.** A desktop link can propose a local bundle and concept. A path in a request cannot grant access.
 - **Network access.** Opening local content makes no network request. Fetching a bundle, using a Git remote and following an external link are separate actions. The optional release check runs once after launch in the main window. Studio sends no telemetry.
-- **Window capabilities.** The webview has store, opener, updater, restart and window permissions. It receives no general filesystem or HTTP capability.
+- **Window capabilities.** The webview has store, opener, restart and window permissions. It receives no general filesystem or HTTP capability.
 - **Asset reads are doubly contained.** Two commands read assets: `read_asset` for text and `read_asset_data_url` for images. Both resolve the requested path against the bundle root and canonicalize it, which collapses `..` and symlinks. Both refuse anything that lands outside the root. Both also refuse an extension that is not on a small allowlist (text: `.html`/`.css`/`.svg`; images: `.png`/`.jpg`/`.gif`/`.webp`/`.avif`/`.svg`/…). Neither reads `.md`, which `read_bundle` handles, or any other arbitrary file. So even a hand-crafted bundle linking `../../etc/passwd` from an example reads as a clean miss, not a leak.
 - **Images, and all embedded media, render offline.** The reader renders a body image by **inlining a local bundle file** as a `data:` URL. It calls `read_asset_data_url` and never fetches a URL. A **remote** image does *not* auto-load, because that would be an automatic network call. It degrades to an "open in browser" affordance, like a `resource` link. The render step strips every fetching attribute up front. That covers `<img src>` (to `data-mdsrc`) and `srcset`, plus `src`/`srcset`/`poster` on embedded `<video>`/`<audio>`/`<source>`/`<track>`. Those embedded elements have no offline resolver and render inert. So the webview never even attempts a fetch, whether the media came from markdown syntax or [embedded raw HTML](../features/concept-reader.md). The render step also contains embedded HTML's inline styles. It drops out-of-flow positioning, so bundle content cannot overlay the app's UI.
 - **Heavy work in Rust.** The core parses untrusted markdown. The webview only renders sanitized output. That reduces the attack surface of opening an unknown bundle.

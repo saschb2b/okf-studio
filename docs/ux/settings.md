@@ -3,7 +3,7 @@ type: Reference
 title: Settings and preferences
 description: Search and adjust discovery, appearance, reading and update preferences.
 tags: [ux, settings, preferences]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T02:02:00Z }
 ---
 
 # Opening Settings
@@ -59,7 +59,11 @@ Installing or downloading a release is always an explicit user action. Once shor
 
 The dot animates once on arrival and then rests still. Reduce motion removes the animation. A failed or offline check reports nothing, so an offline launch looks identical to an up-to-date one. The New release badge setting turns the launch check off entirely, restoring strictly on-demand checking.
 
-Opening the Updates category acknowledges the release: the dots disappear and stay away for that version across launches, returning only for a newer release. Check for updates remains available as an explicit action. A newer AppImage or Windows build can install and restart in place. A `.deb` installation offers the same version notice and a Download action because the operating-system package manager owns replacement. Development and web builds report that updates are unavailable and never run the launch check. See [Build and release](../architecture/build-and-release.md).
+Opening Updates acknowledges the version and clears its badge. Check for updates remains available when the launch check is off. A late launch response cannot overwrite a manual check or installation.
+
+Update downloads the displayed release. Progress shows a percentage when the size is known. Closing Settings leaves the download running. Ubuntu requests system authorization for a Debian package. On Linux, Restart Studio becomes available after installation. Reading can continue until the next launch. Windows installers can restart the app automatically.
+
+A failed download, verification or authorization leaves the error visible with a retry action and a release link. An unsupported installation offers View releases. Web and development builds skip the launch check. See [Build and release](../architecture/build-and-release.md#updates).
 
 # States and accessibility
 

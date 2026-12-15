@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Reader windows share preferences, external links, update and window controls. Rust mediates file access and downloads.",
+  "description": "Reader windows share preferences, external links, restart and window controls. Rust mediates file access and updates.",
   "windows": ["main", "pop-*"],
   "permissions": [
     "core:default",
@@ -16,7 +16,6 @@
     "core:window:allow-set-focus",
     "store:default",
     "opener:default",
-    "updater:default",
     "process:allow-restart"
   ]
 }

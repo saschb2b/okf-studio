@@ -226,3 +226,20 @@
     display: none;
   }
 }
+
+.opening-index {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+
+.opening-index .folder-home {
+  max-width: 80ch;
+  margin-inline: auto;
+}
+
+.opening-index .fh-intro a {
+  color: inherit;
+  text-decoration: none;
+}

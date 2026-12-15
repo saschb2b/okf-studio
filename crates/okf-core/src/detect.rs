@@ -20,53 +20,76 @@
 use crate::frontmatter;
 use crate::model::{BundleRoot, Confidence};
 use crate::parse;
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 /// Scan `folder` for OKF bundle roots, descending at most `max_depth` levels
 /// (clamped to a sane range).
 pub fn scan(folder: &Path, max_depth: usize) -> Vec<BundleRoot> {
-    let ignore = crate::ignore::IgnoreMatcher::load(folder);
-    // Per-directory facts: whether its index.md declares okf_version.
-    let mut confident_dirs: Vec<PathBuf> = Vec::new();
-    // Concepts grouped by their nearest scanned ancestor are computed lazily;
-    // here we just record which directories directly contain a typed concept.
-    let mut typed_concept_dirs: Vec<PathBuf> = Vec::new();
-
-    for entry in WalkDir::new(folder)
-        .max_depth(max_depth.clamp(1, 64))
-        .follow_links(false) // cycle-safe: never follow symlinks
+    discover(folder, max_depth)
         .into_iter()
-        .filter_entry(|e| !parse::is_ignored_dir(e.path(), folder))
-        .filter_map(Result::ok)
-        .filter(|entry| {
-            entry.path() == folder || !ignore.is_ignored(entry.path(), entry.file_type().is_dir())
-        })
-    {
-        if entry.file_type().is_dir() {
-            if dir_index_has_okf_version(entry.path()) {
-                confident_dirs.push(entry.path().to_path_buf());
+        .map(|(path, conf)| build_root(folder, &path, conf))
+        .collect()
+}
+
+/// A single result opens immediately. Its counts and types come from the
+/// reader, while a choice between roots needs summaries before selection.
+pub fn scan_for_opening(folder: &Path, max_depth: usize) -> Vec<BundleRoot> {
+    let roots = discover(folder, max_depth);
+    if let [(path, confidence)] = roots.as_slice() {
+        return vec![descriptor(folder, path, *confidence)];
+    }
+    roots
+        .into_iter()
+        .map(|(path, conf)| build_root(folder, &path, conf))
+        .collect()
+}
+
+fn discover(folder: &Path, max_depth: usize) -> Vec<(PathBuf, Confidence)> {
+    let ignore = crate::ignore::IgnoreMatcher::load(folder);
+    let mut confident_dirs: Vec<PathBuf> = Vec::new();
+    let mut typed_concept_dirs = BTreeSet::new();
+
+    let mut walk = WalkDir::new(folder)
+        .max_depth(max_depth.clamp(1, 64))
+        .follow_links(false)
+        .into_iter();
+    while let Some(entry) = walk.next() {
+        let Ok(entry) = entry else { continue };
+        let path = entry.path();
+        if parse::is_ignored_dir(path, folder) {
+            if entry.file_type().is_dir() {
+                walk.skip_current_dir();
             }
-        } else if entry.file_type().is_file() && is_typed_concept(folder, entry.path()) {
-            if let Some(parent) = entry.path().parent() {
-                typed_concept_dirs.push(parent.to_path_buf());
+            continue;
+        }
+        let is_dir = entry.file_type().is_dir();
+        if path != folder && ignore.is_ignored(path, is_dir) {
+            continue;
+        }
+        if is_dir {
+            if dir_index_has_okf_version(path) {
+                // Outermost roots absorb all descendants. Reading them here
+                // would parse the same files again before opening the bundle.
+                confident_dirs.push(path.to_path_buf());
+                walk.skip_current_dir();
+            }
+        } else if entry.file_type().is_file() {
+            let Some(parent) = path.parent() else {
+                continue;
+            };
+            if !typed_concept_dirs.contains(parent) && is_typed_concept(path) {
+                typed_concept_dirs.insert(parent.to_path_buf());
             }
         }
     }
 
-    // Keep only the OUTERMOST confident roots (a confident root absorbs any
-    // confident or candidate dir nested beneath it).
-    let mut kept: Vec<(PathBuf, Confidence)> = Vec::new();
-    for dir in &confident_dirs {
-        if confident_dirs
-            .iter()
-            .any(|c| c != dir && is_ancestor_or_self(c, dir))
-        {
-            continue; // nested inside another confident root
-        }
-        kept.push((dir.clone(), Confidence::Confident));
-    }
+    let mut kept: Vec<_> = confident_dirs
+        .iter()
+        .cloned()
+        .map(|path| (path, Confidence::Confident))
+        .collect();
 
     // Candidate roots survive only where they neither sit inside a confident
     // root nor contain one: a candidate that wraps a confident root is just a
@@ -98,16 +121,13 @@ pub fn scan(folder: &Path, max_depth: usize) -> Vec<BundleRoot> {
     }
 
     roots
-        .into_iter()
-        .map(|(path, conf)| build_root(folder, &path, conf))
-        .collect()
 }
 
 /// The candidate bundle roots implied by the typed-concept directories: each
 /// concept maps to its enclosing bundle root (see `bundle_root_for`), and the
 /// distinct roots are returned. This splits a container of several
 /// `index.md`-bearing bundles into one candidate each, instead of merging them.
-fn candidate_roots(folder: &Path, typed_concept_dirs: &[PathBuf]) -> Vec<PathBuf> {
+fn candidate_roots(folder: &Path, typed_concept_dirs: &BTreeSet<PathBuf>) -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = typed_concept_dirs
         .iter()
         .map(|dir| bundle_root_for(dir, folder))
@@ -166,7 +186,7 @@ fn dir_index_has_okf_version(dir: &Path) -> bool {
 }
 
 /// True if `path` is a non-reserved `.md` concept with a non-empty `type`.
-fn is_typed_concept(_folder: &Path, path: &Path) -> bool {
+fn is_typed_concept(path: &Path) -> bool {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().to_ascii_lowercase());
@@ -194,17 +214,27 @@ fn is_typed_concept(_folder: &Path, path: &Path) -> bool {
 
 /// Assemble a [`BundleRoot`] descriptor for a detected root directory.
 fn build_root(folder: &Path, root: &Path, confidence: Confidence) -> BundleRoot {
-    // Count concepts and collect distinct types via the parse enumerator.
-    let concepts = parse::read_concepts(root);
-    let concept_count = concepts.len() as u32;
-    let mut types: BTreeMap<String, ()> = BTreeMap::new();
-    for c in &concepts {
-        if !c.concept_type.is_empty() {
-            types.insert(c.concept_type.clone(), ());
+    let mut summary = descriptor(folder, root, confidence);
+    let mut types = BTreeSet::new();
+    for path in parse::concept_paths(root) {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        summary.concept_count += 1;
+        if let (Some(src), _) = frontmatter::split(&text) {
+            if let Some(kind) = frontmatter::parse(src)
+                .scalar("type")
+                .filter(|s| !s.is_empty())
+            {
+                types.insert(kind.to_owned());
+            }
         }
     }
-    let types: Vec<String> = types.into_keys().collect();
+    summary.types = types.into_iter().collect();
+    summary
+}
 
+fn descriptor(folder: &Path, root: &Path, confidence: Confidence) -> BundleRoot {
     let okf_version = read_okf_version(root);
     let name = parse::read_bundle_name(root);
     let rel_path = rel_path(folder, root);
@@ -215,8 +245,8 @@ fn build_root(folder: &Path, root: &Path, confidence: Confidence) -> BundleRoot 
         rel_path,
         okf_version,
         confidence,
-        concept_count,
-        types,
+        concept_count: 0,
+        types: Vec::new(),
     }
 }
 

@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Bundle Detection
 description: The algorithm that walks a chosen folder and decides which directories are OKF bundle roots.
 tags: [architecture, decision, discovery, algorithm]
-generated: { by: claude/unrecorded, at: 2026-11-12T00:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
 ---
 
 # Problem
@@ -23,7 +23,7 @@ scan(folder):
   skip ignored dirs: .git, node_modules, target, dist, build, .venv,
     and any other dot-directory except .okf
   for each directory D (cycle-safe on symlinks):
-    if D/index.md has okf_version  -> mark D as bundle root (confident)
+    if D/index.md has okf_version  -> record D as confident and skip its descendants
   for each typed concept .md file:
     candidate root = nearest ancestor dir with its own index.md whose parent has
                      none (the top of a contiguous index.md chain); else the
@@ -42,6 +42,6 @@ scan(folder):
 - **The chosen folder may itself be a bundle root**: detection includes the root as well as descendants.
 - **Bound the walk** (depth + ignore list) so pointing at a big monorepo stays [fast](../product/principles.md).
 - **Detection records confidence** and shows it in the [Bundle Switcher](../features/bundle-switcher.md). It still offers low-confidence candidates, since the app is a [tolerant consumer](../product/principles.md).
-- Detection re-runs when [Live Reload](../features/live-reload.md) sees structural changes.
+- A single result opens directly. The reader supplies its concept count and types. Multiple roots get summaries for the picker before [opening](performance.md).
 
 Output feeds [OKF Parsing](okf-parsing.md), which turns each root into the [data model](data-model.md).

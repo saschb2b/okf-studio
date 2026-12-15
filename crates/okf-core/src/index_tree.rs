@@ -16,14 +16,29 @@ use crate::frontmatter;
 use crate::links;
 use crate::model::{Concept, EntryKind, IndexEntry, IndexNode, IndexSection};
 use regex::Regex;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::OnceLock;
 use walkdir::WalkDir;
 
 /// Build the index-tree for a bundle, one node per directory, sorted by `dir`.
 pub fn build(root: &Path, concepts: &[Concept]) -> Vec<IndexNode> {
-    let ids: HashSet<String> = concepts.iter().map(|c| c.id.clone()).collect();
+    build_with_root(root, concepts, None)
+}
+
+pub(crate) fn root_index(root: &Path) -> Option<IndexNode> {
+    let path = root.join("index.md");
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    Some(parse_index("", &std::fs::read_to_string(path).ok()?))
+}
+
+pub(crate) fn build_with_root(
+    root: &Path,
+    concepts: &[Concept],
+    mut index: Option<IndexNode>,
+) -> Vec<IndexNode> {
     let ignore = crate::ignore::IgnoreMatcher::load(root);
 
     // Every directory under the root (including the root itself, dir = "").
@@ -49,12 +64,19 @@ pub fn build(root: &Path, concepts: &[Concept]) -> Vec<IndexNode> {
     }
 
     dirs.into_iter()
-        .map(|dir| node_for_dir(root, &dir, concepts, &ids))
+        .map(|dir| {
+            if dir.is_empty() {
+                if let Some(node) = index.take() {
+                    return node;
+                }
+            }
+            node_for_dir(root, &dir, concepts)
+        })
         .collect()
 }
 
 /// Build the [`IndexNode`] for one directory: parse its `index.md` or synthesize.
-fn node_for_dir(root: &Path, dir: &str, concepts: &[Concept], ids: &HashSet<String>) -> IndexNode {
+fn node_for_dir(root: &Path, dir: &str, concepts: &[Concept]) -> IndexNode {
     let index_path = if dir.is_empty() {
         root.join("index.md")
     } else {
@@ -62,14 +84,14 @@ fn node_for_dir(root: &Path, dir: &str, concepts: &[Concept], ids: &HashSet<Stri
     };
 
     if let Ok(text) = std::fs::read_to_string(&index_path) {
-        parse_index(dir, &text, ids)
+        parse_index(dir, &text)
     } else {
         synthesize(dir, concepts)
     }
 }
 
 /// Parse an `index.md` body into a node. Frontmatter (root only) is split off.
-fn parse_index(dir: &str, text: &str, ids: &HashSet<String>) -> IndexNode {
+fn parse_index(dir: &str, text: &str) -> IndexNode {
     let (_, body) = frontmatter::split(text);
 
     let title = first_h1(body).unwrap_or_else(|| dir_title(dir));
@@ -97,7 +119,7 @@ fn parse_index(dir: &str, text: &str, ids: &HashSet<String>) -> IndexNode {
             continue;
         }
 
-        if let Some(entry) = parse_bullet(trimmed, dir, ids) {
+        if let Some(entry) = parse_bullet(trimmed, dir) {
             // Bullets before any heading form an unnamed lead section.
             if current.is_none() && !had_heading {
                 current = Some(IndexSection {
@@ -120,7 +142,7 @@ fn parse_index(dir: &str, text: &str, ids: &HashSet<String>) -> IndexNode {
     IndexNode {
         dir: dir.to_string(),
         title,
-        intro: extract_intro(body, dir, ids),
+        intro: extract_intro(body, dir),
         synthesized: false,
         sections,
     }
@@ -132,7 +154,7 @@ fn parse_index(dir: &str, text: &str, ids: &HashSet<String>) -> IndexNode {
 /// noise), and any heading orphaned by that removal (no prose of its own left).
 /// Blank runs collapse; leading/trailing blanks trim. Empty when nothing but
 /// lists remains.
-fn extract_intro(body: &str, dir: &str, ids: &HashSet<String>) -> String {
+fn extract_intro(body: &str, dir: &str) -> String {
     // Pass 1: keep non-bullet lines, dropping only the first `# H1` (the title).
     let mut kept: Vec<&str> = Vec::new();
     let mut dropped_title = false;
@@ -143,7 +165,7 @@ fn extract_intro(body: &str, dir: &str, ids: &HashSet<String>) -> String {
             dropped_title = true;
             continue;
         }
-        if parse_bullet(trimmed, dir, ids).is_some() {
+        if parse_bullet(trimmed, dir).is_some() {
             continue;
         }
         kept.push(line);
@@ -203,7 +225,7 @@ fn bullet_re() -> &'static Regex {
 
 /// Parse one bullet line into an [`IndexEntry`], or `None` if it is not a
 /// link bullet. `dir` anchors relative hrefs for concept resolution.
-fn parse_bullet(line: &str, dir: &str, ids: &HashSet<String>) -> Option<IndexEntry> {
+fn parse_bullet(line: &str, dir: &str) -> Option<IndexEntry> {
     let caps = bullet_re().captures(line)?;
     let title = caps
         .get(1)
@@ -256,7 +278,6 @@ fn parse_bullet(line: &str, dir: &str, ids: &HashSet<String>) -> Option<IndexEnt
             // Concept entry. Keep it even if the target does not resolve to a
             // known concept; navigation renders it and validation reports broken
             // links separately.
-            let _ = ids; // resolution does not require existence for index display
             Some(IndexEntry {
                 title,
                 target,
@@ -360,14 +381,10 @@ fn first_h1(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn ids(items: &[&str]) -> HashSet<String> {
-        items.iter().map(|s| s.to_string()).collect()
-    }
-
     #[test]
     fn parses_sections_and_entries() {
         let text = "# Architecture\n\nIntro prose.\n\n* [Tech Stack](tech-stack.md) - Tauri and why.\n* [Data Model](data-model.md)\n";
-        let node = parse_index("architecture", text, &ids(&[]));
+        let node = parse_index("architecture", text);
         assert_eq!(node.title, "Architecture");
         assert!(!node.synthesized);
         // One lead section with two entries.
@@ -386,7 +403,7 @@ mod tests {
         // A root-index shape: title, lead prose, then heading-only sections whose
         // bullets are the tree. The intro keeps only the narrative.
         let text = "# Bundle\n\nWhat this is.\nSecond line.\n\n# Product\n\n* [Overview](product/overview.md) - the pitch.\n\n# Subdirectories\n\n* [Product](product/) - vision.\n";
-        let node = parse_index("", text, &ids(&[]));
+        let node = parse_index("", text);
         assert_eq!(node.intro, "What this is.\nSecond line.");
     }
 
@@ -394,14 +411,14 @@ mod tests {
     fn intro_keeps_prose_under_a_heading() {
         // A heading that still has prose after its bullets are stripped survives.
         let text = "# Top\n\nLead.\n\n# Notes\n\nWhy these live together.\n\n* [A](a.md)\n";
-        let node = parse_index("d", text, &ids(&[]));
+        let node = parse_index("d", text);
         assert_eq!(node.intro, "Lead.\n\n# Notes\n\nWhy these live together.");
     }
 
     #[test]
     fn intro_empty_for_bare_list() {
         let text = "# Top\n\n* [A](a.md)\n* [B](b.md)\n";
-        let node = parse_index("d", text, &ids(&[]));
+        let node = parse_index("d", text);
         assert_eq!(node.intro, "");
     }
 
@@ -415,7 +432,7 @@ mod tests {
     #[test]
     fn directory_entry_detected() {
         let text = "# Top\n* [Features](features/) - the features.\n";
-        let node = parse_index("", text, &ids(&[]));
+        let node = parse_index("", text);
         let e = &node.sections[0].entries[0];
         assert_eq!(e.kind, EntryKind::Directory);
         assert_eq!(e.target, "features");
@@ -426,7 +443,7 @@ mod tests {
         // `[Reference](reference/index.md)` from the root descends into
         // `reference/`, exactly like the trailing-slash `reference/` form.
         let text = "# Top\n* [Reference](reference/index.md) - the API.\n";
-        let node = parse_index("", text, &ids(&[]));
+        let node = parse_index("", text);
         let e = &node.sections[0].entries[0];
         assert_eq!(e.kind, EntryKind::Directory);
         assert_eq!(e.target, "reference");
@@ -437,7 +454,7 @@ mod tests {
     fn nested_index_md_link_resolves_relative() {
         // From the `reference` index, `[react](react/index.md)` -> `reference/react`.
         let text = "* [react](react/index.md) - core package.\n";
-        let node = parse_index("reference", text, &ids(&[]));
+        let node = parse_index("reference", text);
         let e = &node.sections[0].entries[0];
         assert_eq!(e.kind, EntryKind::Directory);
         assert_eq!(e.target, "reference/react");
@@ -447,7 +464,7 @@ mod tests {
     fn concept_named_with_index_suffix_stays_a_concept() {
         // Only the `/index` boundary marks a directory; `something-index` does not.
         let text = "* [Notes](something-index.md)\n";
-        let node = parse_index("", text, &ids(&[]));
+        let node = parse_index("", text);
         let e = &node.sections[0].entries[0];
         assert_eq!(e.kind, EntryKind::Concept);
         assert_eq!(e.target, "something-index");
@@ -456,7 +473,7 @@ mod tests {
     #[test]
     fn dash_bullets_and_anchor() {
         let text = "- [X](/a/b.md#sec) - note\n";
-        let node = parse_index("z", text, &ids(&[]));
+        let node = parse_index("z", text);
         let e = &node.sections[0].entries[0];
         assert_eq!(e.target, "a/b");
         assert_eq!(e.description, "note");

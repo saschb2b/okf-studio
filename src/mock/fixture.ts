@@ -1,7 +1,7 @@
 // A tiny in-memory OKF bundle so the UI renders (and tests run) without the
 // Rust backend. Mirrors the shape the core produces; backlinks/degree derived.
 
-import type { Bundle, BundleRoot, Concept, RecentBundle } from "@/shared/types.ts";
+import type { Bundle, BundleLoadEvent, BundleRoot, Concept, RecentBundle } from "@/shared/types.ts";
 
 export const MOCK_FOLDER = "/mock/workspace";
 export const MOCK_UBUNTU_UPDATE = { kind: "available", version: "1.2.3", method: "deb" } as const;
@@ -846,6 +846,13 @@ export const MOCK_ASSETS: Record<string, string> = {
     "</body></html>",
   ].join("\n"),
 };
+
+export const MOCK_OPENING = [
+  { phase: "index", index: MOCK_BUNDLE.indexes[0] },
+  { phase: "reading", done: 16, total: MOCK_BUNDLE.concepts.length },
+  { phase: "linking", done: 8, total: MOCK_BUNDLE.concepts.length },
+  { phase: "finishing" },
+] as const satisfies readonly BundleLoadEvent[];
 
 export const MOCK_ROOTS: BundleRoot[] = [
   {

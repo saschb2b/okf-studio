@@ -5,6 +5,7 @@
 import type {
   AttestationReport,
   Bundle,
+  BundleLoadEvent,
   BundleRoot,
   CompatibilityFinding,
   CompatibilityReport,
@@ -41,6 +42,7 @@ import {
   MOCK_ASSETS,
   MOCK_BUNDLE,
   MOCK_FOLDER,
+  MOCK_OPENING,
   MOCK_RECENTS,
   MOCK_ROOTS,
 } from "@/mock/fixture.ts";
@@ -256,10 +258,17 @@ export async function scanBundles(
   return invoke<BundleRoot[]>("scan_bundles", { folder, maxDepth });
 }
 
-export async function readBundle(root: string): Promise<Bundle> {
-  if (!isTauri()) return MOCK_BUNDLE;
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<Bundle>("read_bundle", { root });
+export async function readBundle(
+  root: string,
+  onProgress?: (event: BundleLoadEvent) => void,
+): Promise<Bundle> {
+  if (!isTauri()) {
+    if (onProgress) MOCK_OPENING.forEach(onProgress);
+    return MOCK_BUNDLE;
+  }
+  const { invoke, Channel } = await import("@tauri-apps/api/core");
+  const progress = onProgress ? new Channel<BundleLoadEvent>(onProgress) : null;
+  return invoke<Bundle>("read_bundle", { root, progress });
 }
 
 function mockCompatibilityReport(): CompatibilityReport {

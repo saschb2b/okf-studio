@@ -3,7 +3,7 @@ type: Reference
 title: IPC and Security
 description: Typed desktop commands, native folder grants, local rendering and explicit file operations.
 tags: [architecture, tauri, security, ipc]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T02:02:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
 ---
 
 # Command and event surface
@@ -13,7 +13,7 @@ The frontend never touches the filesystem directly. It calls a small set of [Rus
 | Surface operation | Purpose |
 |---------|---------|
 | `pick_bundle_folder()` / `revoke_bundle_grant(folder)` | Open the Rust-owned native folder dialog and register its canonical result, or remove one exact remembered scope. The frontend cannot add a grant. |
-| `scan_bundles(folder, max_depth)` / `read_bundle(root)` | Require an exact Rust folder grant, register the roots detected below it for this run, then parse only an exact detected root into a full [`Bundle`](data-model.md). |
+| `scan_bundles(folder, max_depth)` / `read_bundle(root, progress?)` | Require an exact Rust folder grant, register the roots detected below it for this run, then parse only an exact detected root into a full [`Bundle`](data-model.md). The optional channel sends the [index preview and stage counts](performance.md) only to the requesting window. |
 | `okf_compatibility_report(bundle_root)` / `export_compatibility_diagnostic(suggested_name, payload)` | Analyze one exact granted bundle off the UI thread, then optionally save a bounded JSON report through a user-chosen native destination. The report contains relative files and rules, not the absolute root, concept bodies, or frontmatter values. |
 | `okf_profile_report(bundle_root)` | Resolve exact-version [advisory profiles](../features/advisory-profiles.md) and their bounded typed-relationship annotations for one exact granted bundle off the UI thread. Descriptors are bounded JSON files whose canonical paths remain inside that bundle. The command performs no registry lookup, network request, code execution, or write. |
 | `okf_interop_report(bundle_root)` | Analyze optional [Interoperability Lab](../features/interoperability-lab.md) declarations inside one exact granted bundle. It inventories language variants, external references and existing contained caches, profile-backed semantic-web edges, and contained sidecars without fetching, executing, opening, or writing. |

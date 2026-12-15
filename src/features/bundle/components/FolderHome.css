@@ -89,6 +89,10 @@
   cursor: pointer;
   text-align: left;
 }
+.fh-row[aria-pressed="true"] {
+  background: var(--ghost-active);
+  color: var(--accent);
+}
 .fh-row:hover {
   background: var(--ghost-hover);
 }
@@ -132,6 +136,13 @@
   line-height: var(--lh-snug);
   color: var(--text-dim);
   overflow-wrap: anywhere;
+}
+
+.fh-opening {
+  max-width: 60rem;
+  margin: 0 auto var(--space-12);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
 }
 
 .fh-empty {

@@ -3,7 +3,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { WithStore } from "@/mock/withStore.tsx";
-import { StatusBar } from "./StatusBar.tsx";
+import { MOCK_OPENING } from "@/mock/fixture.ts";
+import { OpeningIndex } from "@/features/shell/components/EmptyState.tsx";
+import { LoadingFooter, StatusBar } from "@/features/shell/components/StatusBar.tsx";
 
 const meta = {
   title: "Shell/StatusBar",
@@ -33,5 +35,33 @@ export const BundleOpen: Story = {
     await expect(canvas.getByRole("button", { name: "Toggle lineage panel" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /validation/i })).not.toBeInTheDocument();
     await expect(canvas.queryByText("45 concepts")).not.toBeInTheDocument();
+  },
+};
+
+export const Reading: Story = {
+  render: () => (
+    <WithStore>
+      <div className="app" style={{ height: "calc(100vh - var(--space-32))" }}>
+        <OpeningIndex index={MOCK_OPENING[0].index} />
+        <LoadingFooter progress={MOCK_OPENING[1]} />
+      </div>
+    </WithStore>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = canvas.getByRole("progressbar", { name: "Reading pages" });
+    await expect(bar).toHaveAttribute("value", String(MOCK_OPENING[1].done));
+    await expect(bar).toHaveAttribute("max", String(MOCK_OPENING[1].total));
+    const page = canvas.getByRole("button", { name: /^Overview/ });
+    await userEvent.click(page);
+    await expect(page).toHaveAttribute("aria-pressed", "true");
+  },
+};
+
+export const Scanning: Story = {
+  render: () => <LoadingFooter progress={{ phase: "scanning" }} />,
+  play: async ({ canvasElement }) => {
+    const progress = within(canvasElement).getByRole("progressbar", { name: "Finding pages" });
+    await expect(progress).not.toHaveAttribute("value");
   },
 };

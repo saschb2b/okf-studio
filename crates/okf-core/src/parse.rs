@@ -9,12 +9,13 @@ use crate::frontmatter::{self, ParsedFrontmatter};
 use crate::links;
 use crate::model::{
     Bundle, ComputationAttester, ComputationContract, ComputationExecutor, ComputationParameter,
-    Concept, ConceptStatus, Confidence, Source, UsageWindow, ATTESTED_COMPUTATION_TYPE,
+    Concept, ConceptStatus, Confidence, IndexNode, Issue, Source, UsageWindow,
+    ATTESTED_COMPUTATION_TYPE,
 };
 use crate::{graph, index_tree, logfile, validate};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 /// Reserved filenames that are not concepts (handled by index/log modules).
@@ -38,24 +39,83 @@ pub fn is_ignored_dir(path: &Path, root: &Path) -> bool {
     IGNORED_DIRS.contains(&name.as_ref()) || (name.starts_with('.') && name.len() > 1)
 }
 
+/// Updates for one open request. Link targets become authoritative only in the final bundle.
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "phase", rename_all = "camelCase")]
+pub enum BundleProgress {
+    Index { index: IndexNode },
+    Reading { done: usize, total: usize },
+    Linking { done: usize, total: usize },
+    Finishing,
+}
+
 /// Parse a detected bundle root into a full [`Bundle`].
 pub fn read_bundle(root: &Path) -> Bundle {
-    let mut concepts = read_concepts(root);
+    read_bundle_with_progress(root, |_| {})
+}
 
-    // Resolve links now that the full concept-id set is known.
+pub fn read_bundle_with_progress(root: &Path, mut report: impl FnMut(BundleProgress)) -> Bundle {
+    let index = index_tree::root_index(root);
+    if let Some(node) = &index {
+        // A long generated index can contain a row for every file. Bound the
+        // preview so it never renders thousands of buttons ahead of the reader.
+        let mut preview = IndexNode {
+            dir: String::new(),
+            title: node.title.clone(),
+            intro: node.intro.chars().take(4096).collect(),
+            synthesized: false,
+            sections: Vec::new(),
+        };
+        let mut remaining = 24;
+        for section in &node.sections {
+            let entries: Vec<_> = section.entries.iter().take(remaining).cloned().collect();
+            remaining -= entries.len();
+            preview.sections.push(crate::model::IndexSection {
+                heading: section.heading.clone(),
+                entries,
+            });
+            if remaining == 0 {
+                break;
+            }
+        }
+        report(BundleProgress::Index { index: preview });
+    }
+
+    let files: Vec<_> = concept_paths(root).collect();
+    let total = files.len();
+    let mut issues = Vec::new();
+    let mut concepts = Vec::with_capacity(total);
+    report(BundleProgress::Reading { done: 0, total });
+    for (i, path) in files.into_iter().enumerate() {
+        if let Some(concept) = concept_from_file(root, &path, Some(&mut issues)) {
+            concepts.push(concept);
+        }
+        if checkpoint(i + 1, total) {
+            report(BundleProgress::Reading { done: i + 1, total });
+        }
+    }
+
+    concepts.sort_by(|a, b| a.id.cmp(&b.id));
     let ids: HashSet<String> = concepts.iter().map(|c| c.id.clone()).collect();
-    for concept in &mut concepts {
+    let total = concepts.len();
+    report(BundleProgress::Linking { done: 0, total });
+    for (i, concept) in concepts.iter_mut().enumerate() {
         let classified = links::classify(&concept.body, &concept.id, &ids);
         concept.links = classified.links;
         concept.external_links = classified.external_links;
         concept.broken_links = classified.broken_links;
+        validate::check_links(concept, &mut issues);
+        if checkpoint(i + 1, total) {
+            report(BundleProgress::Linking { done: i + 1, total });
+        }
     }
 
+    report(BundleProgress::Finishing);
     graph::link_graph(&mut concepts);
-
-    let indexes = index_tree::build(root, &concepts);
+    let indexes = index_tree::build_with_root(root, &concepts, index);
     let log = logfile::parse_log(root);
-    let issues = validate::validate(root, &concepts);
+    issues.sort_by(|a, b| a.concept_id.cmp(&b.concept_id));
+    validate::check_reserved(root, &mut issues);
 
     let root_fm = read_root_index_frontmatter(root);
     let okf_version = root_fm
@@ -95,17 +155,29 @@ pub fn read_bundle(root: &Path) -> Bundle {
     }
 }
 
+fn checkpoint(done: usize, total: usize) -> bool {
+    done == total || done.is_multiple_of(total.div_ceil(48).max(32))
+}
+
 /// Enumerate every non-reserved `.md` file under `root` as a (link-unresolved)
 /// [`Concept`]. Results are sorted by id for stable output.
 pub fn read_concepts(root: &Path) -> Vec<Concept> {
+    let mut concepts: Vec<_> = concept_paths(root)
+        .filter_map(|path| concept_from_file(root, &path, None))
+        .collect();
+    concepts.sort_by(|a, b| a.id.cmp(&b.id));
+    concepts
+}
+
+pub(crate) fn concept_paths(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
     let ignore = crate::ignore::IgnoreMatcher::load(root);
-    let mut concepts: Vec<Concept> = WalkDir::new(root)
+    WalkDir::new(root)
         .follow_links(false)
         .into_iter()
-        .filter_entry(|e| !is_ignored_dir(e.path(), root))
+        .filter_entry(move |e| !is_ignored_dir(e.path(), root))
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_file())
-        .filter(|e| !ignore.is_ignored(e.path(), false))
+        .filter(move |e| !ignore.is_ignored(e.path(), false))
         .filter(|e| {
             e.path()
                 .extension()
@@ -116,17 +188,13 @@ pub fn read_concepts(root: &Path) -> Vec<Concept> {
             let name = e.file_name().to_string_lossy().to_ascii_lowercase();
             !RESERVED.contains(&name.as_str())
         })
-        .filter_map(|e| concept_from_file(root, e.path()))
-        .collect();
-
-    concepts.sort_by(|a, b| a.id.cmp(&b.id));
-    concepts
+        .map(walkdir::DirEntry::into_path)
 }
 
 /// Build a single concept from a markdown file. Returns `None` only if the file
 /// is unreadable; malformed or missing frontmatter still yields a concept (with
 /// an empty type), per the tolerant-consumer contract.
-fn concept_from_file(root: &Path, path: &Path) -> Option<Concept> {
+fn concept_from_file(root: &Path, path: &Path, issues: Option<&mut Vec<Issue>>) -> Option<Concept> {
     let text = std::fs::read_to_string(path).ok()?;
     let id = concept_id(root, path);
 
@@ -139,7 +207,7 @@ fn concept_from_file(root: &Path, path: &Path) -> Option<Concept> {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| humanize(&id));
 
-    Some(Concept {
+    let mut concept = Concept {
         id,
         concept_type: fm.scalar("type").unwrap_or_default().to_owned(),
         title,
@@ -163,14 +231,19 @@ fn concept_from_file(root: &Path, path: &Path) -> Option<Concept> {
             .unwrap_or_default(),
         stale_after: fm.scalar("stale_after").map(str::to_owned),
         computation: computation_contract(&fm),
-        extra: fm.extra,
+        extra: Default::default(),
         body: body.to_owned(),
         links: Vec::new(),
         external_links: Vec::new(),
         broken_links: Vec::new(),
         cited_by: Vec::new(),
         degree: 0,
-    })
+    };
+    if let Some(issues) = issues {
+        validate::check_concept(&concept, fm_src.map(|_| &fm), issues);
+    }
+    concept.extra = fm.extra;
+    Some(concept)
 }
 
 /// The concept's provenance, preferring `sources` and falling back to a legacy

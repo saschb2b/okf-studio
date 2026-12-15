@@ -26,56 +26,62 @@ use walkdir::WalkDir;
 /// `concepts` for broken-link reporting and re-reading reserved files directly.
 pub fn validate(root: &Path, concepts: &[Concept]) -> Vec<Issue> {
     let mut issues = Vec::new();
-    let ignore = crate::ignore::IgnoreMatcher::load(root);
-
-    // 1. Per-concept hard rules: every concept file must have frontmatter and a
-    //    non-empty type. We re-read the raw file to distinguish "no frontmatter
-    //    block" from "frontmatter without a type"; the parsed concept alone
-    //    cannot tell those apart (both leave concept_type empty).
     for concept in concepts {
         let path = root.join(format!("{}.md", concept.id));
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let (fm_src, _) = frontmatter::split(&text);
-        match fm_src {
-            None => issues.push(error(
-                &concept.id,
-                format!("{}.md: missing YAML frontmatter block", concept.id),
-            )),
-            Some(src) => {
-                let fm = frontmatter::parse(src);
-                match fm.scalar("type") {
-                    None => issues.push(error(
-                        &concept.id,
-                        format!("{}.md: frontmatter has no 'type' field", concept.id),
-                    )),
-                    Some("") => issues.push(error(
-                        &concept.id,
-                        format!("{}.md: 'type' field is empty", concept.id),
-                    )),
-                    Some(_) => {}
-                }
-                // 1b. OKF v0.2 provenance, trust, lifecycle and computation
-                //     contracts. Every one of these is a warning: v0.2 states
-                //     that `type` is the only always-required key, so a bundle
-                //     that declares none of this is still conformant. The value
-                //     is in reporting a field that is *present and wrong*, which
-                //     is the case a consumer silently mis-reads.
-                issues.extend(v02_issues(concept, &fm));
-            }
-        }
-
-        // 2. Broken cross-links → one warning each (per file).
-        for href in &concept.broken_links {
-            issues.push(warning(
-                Some(&concept.id),
-                format!("{}.md: link target not found -> {}", concept.id, href),
-            ));
+        if let Ok(text) = std::fs::read_to_string(path) {
+            let fm = frontmatter::split(&text).0.map(frontmatter::parse);
+            check_concept(concept, fm.as_ref(), &mut issues);
+            check_links(concept, &mut issues);
         }
     }
+    check_reserved(root, &mut issues);
+    issues
+}
 
-    // 3. Reserved-file rules, walking the tree like the CLI does.
+pub(crate) fn check_concept(
+    concept: &Concept,
+    frontmatter: Option<&frontmatter::ParsedFrontmatter>,
+    issues: &mut Vec<Issue>,
+) {
+    match frontmatter {
+        None => issues.push(error(
+            &concept.id,
+            format!("{}.md: missing YAML frontmatter block", concept.id),
+        )),
+        Some(fm) => {
+            match fm.scalar("type") {
+                None => issues.push(error(
+                    &concept.id,
+                    format!("{}.md: frontmatter has no 'type' field", concept.id),
+                )),
+                Some("") => issues.push(error(
+                    &concept.id,
+                    format!("{}.md: 'type' field is empty", concept.id),
+                )),
+                Some(_) => {}
+            }
+            // 1b. OKF v0.2 provenance, trust, lifecycle and computation
+            //     contracts. Every one of these is a warning: v0.2 states
+            //     that `type` is the only always-required key, so a bundle
+            //     that declares none of this is still conformant. The value
+            //     is in reporting a field that is *present and wrong*, which
+            //     is the case a consumer silently mis-reads.
+            issues.extend(v02_issues(concept, fm));
+        }
+    }
+}
+
+pub(crate) fn check_links(concept: &Concept, issues: &mut Vec<Issue>) {
+    for href in &concept.broken_links {
+        issues.push(warning(
+            Some(&concept.id),
+            format!("{}.md: link target not found -> {}", concept.id, href),
+        ));
+    }
+}
+
+pub(crate) fn check_reserved(root: &Path, issues: &mut Vec<Issue>) {
+    let ignore = crate::ignore::IgnoreMatcher::load(root);
     for entry in WalkDir::new(root)
         .follow_links(false)
         .into_iter()
@@ -128,8 +134,6 @@ pub fn validate(root: &Path, concepts: &[Concept]) -> Vec<Issue> {
             }
         }
     }
-
-    issues
 }
 
 /// Every OKF v0.2 check for one concept.

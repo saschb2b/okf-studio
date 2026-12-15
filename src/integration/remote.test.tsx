@@ -9,6 +9,7 @@ import { fillText, renderApp } from "@/test/appHarness.tsx";
 describe("OKF Studio remote bundle features", () => {
   it("restores a remote recent from the local cache only", async () => {
     vi.spyOn(ipc, "isTauri").mockReturnValue(true);
+    vi.spyOn(windowApi, "showReadyWindow").mockResolvedValue(undefined);
     vi.spyOn(windowApi, "isWindowMaximized").mockResolvedValue(false);
     vi.spyOn(windowApi, "onWindowResized").mockResolvedValue(vi.fn());
     vi.spyOn(updater, "checkForUpdateQuietly").mockResolvedValue(null);

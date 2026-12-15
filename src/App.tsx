@@ -27,7 +27,7 @@ import { ShortcutsHelp } from "@/features/shell/components/ShortcutsHelp.tsx";
 import { GitPanel } from "@/features/git/components/GitPanel.tsx";
 import { GitDiffWorkspace } from "@/features/git/components/GitDiffWorkspace.tsx";
 import { closeGitDiff, useGitDiff } from "@/features/git/gitRepositoryStore.ts";
-import { showWindowWhenPainted } from "@/shared/platform/window.ts";
+import { showReadyWindow } from "@/shared/platform/window.ts";
 
 const COMPACT_WIDTH = 760;
 
@@ -48,16 +48,9 @@ export function App() {
   const compact = windowWidth < COMPACT_WIDTH;
   useGlobalKeys(compact);
 
-  // Reveal the hidden OS window on the first painted frame. Created visible,
-  // the transparent borderless shell sits on screen as an empty rectangle for
-  // the whole webview boot; created hidden, the app pops in fully drawn.
-  // Double rAF so the reveal lands after the first frame has actually
-  // painted; harmless if repeated (StrictMode re-mounts, pop-out windows).
-  useEffect(() => {
-    let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => void showWindowWhenPainted());
-    });
-    return () => cancelAnimationFrame(raf);
+  // WebKitGTK can suspend animation frames while the native window is hidden.
+  useLayoutEffect(() => {
+    void showReadyWindow();
   }, []);
 
   useEffect(() => {
@@ -82,7 +75,7 @@ export function App() {
           : <EmptyState />}
         <GitPanel />
       </div>
-      {state.bundle && <StatusBar />}
+      {(state.loading || state.bundle) && <StatusBar />}
 
       {/* Base UI Dialogs: mounted whenever a bundle is open; their `open` prop
           (from store state) drives visibility, so they manage their own

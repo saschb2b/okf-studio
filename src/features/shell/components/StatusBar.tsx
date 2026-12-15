@@ -1,10 +1,41 @@
 import { GitBranch, History, Waypoints } from "lucide-react";
-import { useApp } from "@/shared/store.tsx";
+import type { BundleProgress } from "@/shared/types.ts";
+import { useApp, useBundleProgress } from "@/shared/store.tsx";
 import { useGitRepository } from "@/features/git/gitRepositoryStore.ts";
 import { GIT_PANEL_OPENER_ID } from "@/features/git/gitPanelFocus.ts";
 import "./StatusBar.css";
 
+const phaseLabel = {
+  scanning: "Finding pages",
+  reading: "Reading pages",
+  linking: "Resolving links",
+  finishing: "Preparing workspace",
+};
+
+export function LoadingFooter({ progress }: { progress: BundleProgress }) {
+  const label = phaseLabel[progress.phase];
+  const count = "total" in progress && progress.total > 0 ? progress : null;
+  return (
+    <footer className="status-bar status-loading">
+      <span role="status">{label}</span>
+      <progress
+        aria-label={label}
+        value={count?.done}
+        max={count?.total}
+        aria-valuetext={count ? `${count.done} of ${count.total}` : undefined}
+      />
+      {count && <span aria-hidden="true">{count.done} / {count.total}</span>}
+    </footer>
+  );
+}
+
 export function StatusBar() {
+  const { state } = useApp();
+  const progress = useBundleProgress();
+  return state.loading ? <LoadingFooter progress={progress} /> : <WorkspaceFooter />;
+}
+
+function WorkspaceFooter() {
   const { state, actions } = useApp();
   const git = useGitRepository(state.activeRoot);
   const gitReady = git.snapshot?.availability === "ready" ? git.snapshot : null;

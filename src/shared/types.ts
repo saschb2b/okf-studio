@@ -206,6 +206,12 @@ export interface IndexNode {
   sections: IndexSection[];
 }
 
+export type BundleProgress =
+  | { phase: "scanning" | "finishing" }
+  | { phase: "reading" | "linking"; done: number; total: number };
+
+export type BundleLoadEvent = BundleProgress | { phase: "index"; index: IndexNode };
+
 export interface LogEntry {
   date: string;
   entries: string[];

@@ -3,15 +3,15 @@ type: Reference
 title: OKF Parsing
 description: How a bundle root is turned into concepts, resolved links, backlinks, and an index tree.
 tags: [architecture, parsing, links]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
 ---
 
 # Pipeline
 
-For each [detected bundle root](bundle-detection.md), the [Rust core](tech-stack.md) produces the [data model](data-model.md):
+The [Rust core](tech-stack.md) reads the selected [bundle root](bundle-detection.md). It can send an [early index preview](performance.md) before building the full [data model](data-model.md).
 
 1. **Enumerate** non-reserved `.md` files, and each one is a concept. The parser handles reserved filenames (`index.md`, `log.md`) separately. The root [`.okfignore`](../features/ignore-rules.md) matcher removes excluded files before parsing while retaining children restored by a later negation.
-2. **Split frontmatter / body.** Parse the leading `---` YAML block (a tolerant subset: scalars, quoted strings, `[a, b]` / block lists, and **indentation-nested maps and lists**). The parser promotes concept keys according to the concept model. The root `index.md` separately promotes only `okf_version` and `odsf_version`. Every other parsed root field enters `Bundle.extra`, even when the concept model recognizes the same name. Scalars, nested objects, and arrays therefore survive IPC and agent inventory without changing conformance. The parser tolerates missing or malformed frontmatter. Only a present-but-typeless concept is an [error](../features/validation.md).
+2. **Split frontmatter / body.** Parse the leading `---` YAML block (a tolerant subset: scalars, quoted strings, `[a, b]` / block lists, and **indentation-nested maps and lists**). The parser promotes concept keys according to the concept model. The root `index.md` separately promotes only `okf_version` and `odsf_version`. Every other parsed root field enters `Bundle.extra`, even when the concept model recognizes the same name. The [validator](../features/validation.md) checks the parsed fields before the parser discards the raw frontmatter. Missing frontmatter and a missing or empty type produce errors. The page remains readable.
 3. **Concept ID = path − `.md`,** relative to the bundle root. `tables/orders.md` becomes `tables/orders`.
 4. **Extract links** with a CommonMark parser, classify, and **resolve**. Inline, full-reference, collapsed-reference, shortcut-reference, autolink, title, angle-destination, balanced-parenthesis, escaped-punctuation, and footnote-definition forms follow the same parser rules. Link-shaped text inside code does not create an edge.
    - Percent-decode the path before scheme, absolute-path, traversal, extension, and target checks. Keep the authored href for display and diagnostics.

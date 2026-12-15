@@ -3,7 +3,7 @@ type: UX Flow
 title: Browsing Layout
 description: The three-pane workspace (sidebar, graph, reader) and how selection keeps them in sync.
 tags: [ux, layout]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
 ---
 
 # The three panes
@@ -52,4 +52,6 @@ The window runs borderless, with native title-bar decorations off (see [Theming]
 
 # Chrome: the status bar
 
-The bottom bar opens [Git](../features/integrated-git.md), [Lineage](../features/lineage.md) and the [change log](../features/log-view.md). Long branch names truncate with the full name available on hover.
+During [startup](first-run.md), the bottom bar shows the current step. Reading and link resolution show completed and total counts. Discovery and final preparation have no fixed total, so the indicator has no percentage.
+
+Once the bundle is ready, the bottom bar opens [Git](../features/integrated-git.md), [Lineage](../features/lineage.md) and the [change log](../features/log-view.md). Long branch names truncate with the full name available on hover.

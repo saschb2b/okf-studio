@@ -561,3 +561,106 @@ fn scan_respects_max_depth() {
 
     fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn opening_reports_a_bounded_index_then_real_file_and_link_counts() {
+    use okf_core::parse::{read_bundle_with_progress, BundleProgress};
+    let root = temp_bundle("opening");
+    let mut index = String::from("---\nokf_version: '0.2'\n---\n# Handbook\n");
+    for i in 0..70 {
+        index.push_str(&format!("* [Page {i}](p{i}.md)\n"));
+        write(
+            &root,
+            &format!("p{i}.md"),
+            "---\ntype: Page\n---\n[First](p0.md)",
+        );
+    }
+    write(&root, "index.md", &index);
+    write(&root, ".okfignore", "excluded.md\n");
+    write(&root, "excluded.md", "ignored");
+    fs::write(root.join("invalid.md"), [0xff]).unwrap();
+
+    let mut updates = Vec::new();
+    let bundle = read_bundle_with_progress(&root, |event| updates.push(event));
+    let BundleProgress::Index { index } = &updates[0] else {
+        panic!("expected the index first")
+    };
+    assert_eq!(index.title, "Handbook");
+    assert_eq!(index.sections[0].entries.len(), 24);
+    assert_eq!(bundle.indexes[0].sections[0].entries.len(), 70);
+    let mut reading = Vec::new();
+    let mut linking = Vec::new();
+    for event in &updates[1..updates.len() - 1] {
+        match event {
+            BundleProgress::Reading { done, total } => {
+                assert!(linking.is_empty());
+                assert_eq!(*total, 71);
+                reading.push(*done);
+            }
+            BundleProgress::Linking { done, total } => {
+                assert_eq!(*total, 70);
+                linking.push(*done);
+            }
+            _ => panic!("unexpected event {event:?}"),
+        }
+    }
+    assert_eq!(reading, [0, 32, 64, 71]);
+    assert_eq!(linking, [0, 32, 64, 70]);
+    assert!(matches!(updates.last(), Some(BundleProgress::Finishing)));
+    assert_eq!(bundle.concepts.len(), 70);
+    assert!(bundle.concepts.iter().all(|c| c.links == ["p0"]));
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn single_pass_validation_matches_the_standalone_report_in_concept_order() {
+    let root = temp_bundle("validation");
+    write(&root, "z.md", "no frontmatter\n[Missing](gone.md)");
+    write(&root, "b.md", "---\ntype: \n---\n");
+    write(
+        &root,
+        "a.md",
+        "---\ntype: Note\ngenerated: { at: 2020 }\n---\n[Missing](none.md)",
+    );
+    write(&root, "log.md", "## bad date");
+    let bundle = read_bundle(&root);
+    let expected = okf_core::validate::validate(&root, &bundle.concepts);
+    assert!(!expected.is_empty());
+    assert_eq!(
+        serde_json::to_value(bundle.issues).unwrap(),
+        serde_json::to_value(expected).unwrap()
+    );
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn opening_one_root_defers_summaries_and_multiple_roots_keep_picker_counts() {
+    let root = temp_bundle("opening-scan");
+    for dir in ["one", "two"] {
+        write(
+            &root,
+            &format!("{dir}/index.md"),
+            "---\nokf_version: '0.2'\n---\n# A bundle",
+        );
+        write(
+            &root,
+            &format!("{dir}/nested/index.md"),
+            "---\nokf_version: '0.2'\n---\n# A section",
+        );
+        write(
+            &root,
+            &format!("{dir}/nested/a.md"),
+            "---\ntype: Page\n---\n",
+        );
+    }
+    let one = okf_core::detect::scan_for_opening(&root.join("one"), 8);
+    assert_eq!(one.len(), 1);
+    assert_eq!(one[0].concept_count, 0);
+    assert_eq!(one[0].name, "A bundle");
+    let multiple = okf_core::detect::scan_for_opening(&root, 8);
+    assert_eq!(multiple.len(), 2);
+    assert!(multiple
+        .iter()
+        .all(|b| b.concept_count == 1 && b.types == ["Page"]));
+    fs::remove_dir_all(&root).unwrap();
+}

@@ -59,7 +59,9 @@ export function BundleSwitcher() {
     r.folder.toLowerCase().includes(q) ||
     r.root.toLowerCase().includes(q);
 
-  const folderBundles = state.bundles.filter(matchRoot);
+  const folderBundles = state.loading && state.bundles.length === 1
+    ? []
+    : state.bundles.filter(matchRoot);
   // Recents from OTHER folders (this folder's bundles are listed above already).
   const otherRecents = state.recents
     .filter((r) => r.folder !== state.folder)

@@ -40,7 +40,7 @@ export const families: Family[] = [
     href: routes.explore,
     step: "Read",
     outcome:
-      "Start at the index, search the full text or follow a link. The graph highlights the page as it opens.",
+      "Choose a page from the index while the bundle loads. Search the full text or follow a link and see the graph highlight the page.",
     summary:
       "The index, graph and reader share one selection. Follow a reference in the text, open its parent folder or switch to a full-width page.",
     groups: [
@@ -100,6 +100,10 @@ export const families: Family[] = [
         title: "Any conformant bundle",
         lede: "Studio opens bundles even when a page has missing metadata.",
         items: [
+          {
+            title: "Open the index first",
+            body: "The window opens while Studio restores the last bundle. The footer tracks pages and links. Choose an entry from the opening index to go straight to that page when the reader is ready.",
+          },
           {
             title: "Local folder or GitHub URL",
             body: "Open a folder on disk, or explicitly download and cache a GitHub URL on your machine. A private GitHub repository opens with the GitHub CLI sign-in or Git credentials already on the machine, or with a token pasted for that one fetch. Studio opens the downloaded copy from a local cache.",

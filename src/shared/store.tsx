@@ -14,8 +14,10 @@ import {
 } from "react";
 import type {
   Bundle,
+  BundleProgress,
   BundleRoot,
   Concept,
+  IndexNode,
   RecentBundle,
   RemoteSource,
   Settings,
@@ -270,6 +272,7 @@ export interface State {
   activeRoot: string | null;
   bundle: Bundle | null;
   loading: boolean;
+  openingIndex: IndexNode | null;
   error: string | null;
   /** Mirror of the active tab's concept — the single shared selection. */
   activeConceptId: string | null;
@@ -328,7 +331,8 @@ function makeInitialState(): State {
     maximized: false,
     activeRoot: null,
     bundle: null,
-    loading: false,
+    loading: ipc.isTauri(),
+    openingIndex: null,
     error: null,
     activeConceptId: null,
     back: [],
@@ -370,6 +374,7 @@ function makeInitialState(): State {
 
 type Msg =
   | { t: "loading"; v: boolean }
+  | { t: "openingIndex"; index: IndexNode }
   | { t: "error"; v: string | null }
   | { t: "openFolder"; folder: string; bundles: BundleRoot[] }
   | { t: "recents"; v: RecentBundle[] }
@@ -382,7 +387,7 @@ type Msg =
   | { t: "bundleDetailsOpen"; v: boolean }
   | { t: "connectionsOpen"; v: boolean }
   | { t: "maximized"; v: boolean }
-  | { t: "setBundle"; root: string; bundle: Bundle }
+  | { t: "setBundle"; root: string; bundle: Bundle; types: string[] }
   | { t: "select"; id: string | null }
   | { t: "back" }
   | { t: "fwd" }
@@ -430,6 +435,10 @@ function withTabs(s: State, tabs: Tab[], activeTabId: number): State {
   };
 }
 
+function bundleTypes(bundle: Bundle) {
+  return [...new Set(bundle.concepts.map((c) => c.type).filter(Boolean))].sort();
+}
+
 function defaultConcept(bundle: Bundle): string | null {
   // Land on the bundle root's folder home (its index.md) — OKF's progressive-
   // disclosure entry point — so the authored orientation shows first. Falls back
@@ -456,9 +465,11 @@ function reducer(s: State, m: Msg): State {
   }
   switch (m.t) {
     case "loading":
-      return { ...s, loading: m.v };
+      return { ...s, loading: m.v, openingIndex: null };
+    case "openingIndex":
+      return s.loading && !s.bundle ? { ...s, openingIndex: m.index } : s;
     case "error":
-      return { ...s, error: m.v, loading: false };
+      return { ...s, error: m.v, loading: false, openingIndex: null };
     case "openFolder":
       return { ...s, folder: m.folder, bundles: m.bundles, error: null };
     case "recents":
@@ -493,6 +504,12 @@ function reducer(s: State, m: Msg): State {
     case "maximized":
       return { ...s, maximized: m.v };
     case "setBundle": {
+      const bundles = s.bundles.map((item) =>
+        item.root === m.root
+          ? { ...item, name: m.bundle.name, conceptCount: m.bundle.concepts.length, types: m.types }
+          : item,
+      );
+      s = { ...s, bundles, openingIndex: null, loading: false, error: null };
       const exists = (id: string | null) =>
         !!id &&
         (m.bundle.concepts.some((c) => c.id === id) ||
@@ -515,8 +532,6 @@ function reducer(s: State, m: Msg): State {
             ...s,
             activeRoot: m.root,
             bundle: m.bundle,
-            loading: false,
-            error: null,
             nextTabId: s.nextTabId + 1,
             query: "",
             hiddenTypes: [],
@@ -537,7 +552,7 @@ function reducer(s: State, m: Msg): State {
         };
       });
       return withTabs(
-        { ...s, activeRoot: m.root, bundle: m.bundle, loading: false, error: null },
+        { ...s, activeRoot: m.root, bundle: m.bundle },
         tabs,
         s.activeTabId,
       );
@@ -802,8 +817,17 @@ export interface Actions {
 const StateCtx = createContext<State | null>(null);
 const ActionsCtx = createContext<Actions | null>(null);
 
+// Only the footer subscribes to file counts. The open workspace stays interactive.
+const ProgressCtx = createContext<BundleProgress>({ phase: "scanning" });
+
+export function useBundleProgress() {
+  return useContext(ProgressCtx);
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, makeInitialState);
+  const [progress, setProgress] = useState<BundleProgress>({ phase: "scanning" });
+  const opening = useRef(0);
   // Latest state for async actions to read. Updated in an effect (not during
   // render) so it never mutates a ref while rendering; actions run from event
   // handlers/effects after commit, so they always see the current value.
@@ -817,27 +841,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // object stays correct forever — and a stable reference keeps the ActionsCtx
   // value from ever changing, so action-only consumers don't re-render on data.
   const [actions] = useState<Actions>(() => {
+    function beginOpen() {
+      dispatch({ t: "loading", v: true });
+      setProgress({ phase: "scanning" });
+      return ++opening.current;
+    }
+
+    async function scanAndOpen(
+      folder: string,
+      preferredRoot: string | null,
+      remote?: RemoteSource,
+      refetchMissing = false,
+    ): Promise<Bundle | null> {
+      const request = beginOpen();
+      const depth = stateRef.current.settings.scanMaxDepth;
+      try {
+        let bundles = await ipc.scanBundles(folder, depth);
+        if (request !== opening.current) return null;
+        // Automatic restore stays offline even if the cached copy was evicted.
+        if (refetchMissing && remote && bundles.length === 0) {
+          folder = (await ipc.fetchRemoteBundle(remote)).folder;
+          if (request !== opening.current) return null;
+          bundles = await ipc.scanBundles(folder, depth);
+          if (request !== opening.current) return null;
+        }
+        dispatch({ t: "openFolder", folder, bundles });
+        const target = bundles.find((item) => item.root === preferredRoot) ?? bundles.at(0);
+        if (target) return await a.selectBundle(target.root, folder, remote);
+        dispatch({ t: "loading", v: false });
+      } catch (e) {
+        if (request === opening.current) dispatch({ t: "error", v: String(e) });
+      }
+      return null;
+    }
+
     const a: Actions = {
     async openFolder() {
       const folder = await ipc.pickFolder();
       if (!folder) return;
       await a.openFolderPath(folder);
     },
-    async openFolderPath(folder, remote) {
-      dispatch({ t: "loading", v: true });
-      try {
-        const bundles = await ipc.scanBundles(
-          folder,
-          stateRef.current.settings.scanMaxDepth,
-        );
-        dispatch({ t: "openFolder", folder, bundles });
-        if (bundles.length >= 1)
-          return await a.selectBundle(bundles[0].root, folder, remote);
-        dispatch({ t: "loading", v: false });
-      } catch (e) {
-        dispatch({ t: "error", v: String(e) });
-      }
-      return null;
+    openFolderPath(folder, remote) {
+      return scanAndOpen(folder, null, remote);
     },
     async openRemote(source, token) {
       // The detector runs in two phases, both surfaced by the dialog, and
@@ -870,27 +915,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     async refreshRemote(entry) {
       if (!entry.remote) return;
-      dispatch({ t: "loading", v: true });
+      const request = beginOpen();
       try {
         const { folder } = await ipc.fetchRemoteBundle(entry.remote);
-        await a.openFolderPath(folder, entry.remote);
+        if (request === opening.current) await a.openFolderPath(folder, entry.remote);
       } catch (e) {
-        dispatch({ t: "error", v: String(e) });
+        if (request === opening.current) dispatch({ t: "error", v: String(e) });
       }
     },
     async selectBundle(root, folder, remote) {
-      dispatch({ t: "loading", v: true });
+      const request = beginOpen();
       try {
-        const bundle = await ipc.readBundle(root);
-        dispatch({ t: "setBundle", root, bundle });
+        const bundle = await ipc.readBundle(root, (event) => {
+          if (request !== opening.current) return;
+          if (event.phase === "index") dispatch({ t: "openingIndex", index: event.index });
+          else setProgress(event);
+        });
+        if (request !== opening.current) return null;
+        const types = bundleTypes(bundle);
+        dispatch({ t: "setBundle", root, bundle, types });
         // Record this bundle in recents, keyed by root, with the folder that
         // granted its read scope so it can be re-granted on reopen. `remote`
         // (when present) remembers the URL it was fetched from.
         const f = folder ?? stateRef.current.folder;
         if (f) {
-          const types = [
-            ...new Set(bundle.concepts.map((c) => c.type).filter(Boolean)),
-          ].sort();
           const recents = await ipc.pushRecentBundle({
             root,
             folder: f,
@@ -899,41 +947,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             types,
             remote,
           });
-          dispatch({ t: "recents", v: recents });
+          if (request === opening.current) dispatch({ t: "recents", v: recents });
         }
         return bundle;
       } catch (e) {
-        dispatch({ t: "error", v: String(e) });
+        if (request === opening.current) dispatch({ t: "error", v: String(e) });
         return null;
       }
     },
     async openRecentBundle(entry, mode = "open") {
-      dispatch({ t: "loading", v: true });
-      try {
-        // Re-grant the folder scope, then open the specific bundle (falling
-        // back to the first if it has moved/disappeared inside the folder).
-        let folder = entry.folder;
-        let bundles = await ipc.scanBundles(
-          folder,
-          stateRef.current.settings.scanMaxDepth,
-        );
-        // Only an explicit open may replace an evicted cache over the network.
-        if (mode === "open" && bundles.length === 0 && entry.remote) {
-          folder = (await ipc.fetchRemoteBundle(entry.remote)).folder;
-          bundles = await ipc.scanBundles(
-            folder,
-            stateRef.current.settings.scanMaxDepth,
-          );
-        }
-        dispatch({ t: "openFolder", folder, bundles });
-        const root = bundles.some((b) => b.root === entry.root)
-          ? entry.root
-          : bundles[0]?.root;
-        if (root) await a.selectBundle(root, folder, entry.remote);
-        else dispatch({ t: "loading", v: false });
-      } catch (e) {
-        dispatch({ t: "error", v: String(e) });
-      }
+      await scanAndOpen(entry.folder, entry.root, entry.remote, mode === "open");
     },
     async pinBundle(root) {
       dispatch({ t: "recents", v: await ipc.pinBundle(root) });
@@ -986,14 +1009,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     async rescan() {
       const { folder, activeRoot } = stateRef.current;
-      if (!folder) return;
-      const bundles = await ipc.scanBundles(
-          folder,
-          stateRef.current.settings.scanMaxDepth,
-        );
-      dispatch({ t: "openFolder", folder, bundles });
-      const root = activeRoot ?? bundles[0]?.root;
-      if (root) await a.selectBundle(root);
+      if (folder) await scanAndOpen(folder, activeRoot);
     },
     selectConcept(id) {
       dispatch({ t: "select", id });
@@ -1105,8 +1121,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // desktop-only: off-Tauri the recents are a seeded fixture for the switcher
   // UI, and dev/tests should still boot into the first-run state.
   useEffect(() => {
+    let cancelled = false;
+    const isCancelled = (): boolean => cancelled;
     void (async () => {
       const s = await ipc.loadSettings();
+      if (isCancelled()) return;
       // Seed the ref before the auto-reopen so its scan reads the *persisted*
       // scanMaxDepth, not the default — dispatch only reaches stateRef next
       // render, and openRecentBundle reads the ref synchronously here.
@@ -1116,6 +1135,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // (passed in the query string by the opener) instead of the recents flow.
       if (bootTarget) {
         const bundles = await ipc.scanBundles(bootTarget.folder, s.scanMaxDepth);
+        if (isCancelled() || opening.current !== 0) return;
         dispatch({ t: "openFolder", folder: bootTarget.folder, bundles });
         const root = bundles.some((b) => b.root === bootTarget.root)
           ? bootTarget.root
@@ -1125,24 +1145,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // with an empty history (no phantom Back entry).
         if (bootTarget.concept) actions.selectConcept(bootTarget.concept);
         if (root) await actions.selectBundle(root, bootTarget.folder);
+        else dispatch({ t: "loading", v: false });
         return;
       }
       const recents = await ipc.recentBundles();
+      if (isCancelled()) return;
       dispatch({ t: "recents", v: recents });
-      if (recents.length > 0 && ipc.isTauri()) {
-        await actions.openRecentBundle(recents[0], "restore");
+      if (opening.current === 0 && ipc.isTauri()) {
+        if (recents.length > 0) await actions.openRecentBundle(recents[0], "restore");
+        else dispatch({ t: "loading", v: false });
       }
       // The quiet update check behind the settings-icon badge: once per launch,
       // after boot has settled, main window only (the bootTarget path above
       // returns early, so pop-outs never phone out). Silent by design — only a
       // definite answer lands in the store; see updater.ts.
-      if (s.updateNotify) {
+      if (!isCancelled() && s.updateNotify) {
         const status = await checkForUpdateQuietly();
         if (status) dispatch({ t: "updateStatus", v: status, quiet: true });
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    })().catch((error: unknown) => {
+      if (!isCancelled() && opening.current === 0) dispatch({ t: "error", v: String(error) });
+    });
+    return () => { cancelled = true; };
+  }, [actions]);
 
   // Track the window's maximized state for the custom frame (square corners when
   // maximized). No-op off-Tauri.
@@ -1173,7 +1198,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Live reload: watch the active bundle's folder; re-read on change.
   useEffect(() => {
     const root = state.activeRoot;
-    if (!root) return;
+    if (!root || state.loading) return;
     let cancelled = false; // true once this effect (this root) is torn down
     let dispose: (() => void) | undefined;
     void ipc
@@ -1182,7 +1207,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Drop a read that resolves after the user already switched roots —
           // otherwise a late callback dispatches setBundle for the *old* root
           // and clobbers the now-active bundle.
-          if (!cancelled) dispatch({ t: "setBundle", root, bundle });
+          if (!cancelled) dispatch({ t: "setBundle", root, bundle, types: bundleTypes(bundle) });
         });
       })
       .then((d) => {
@@ -1196,11 +1221,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       dispose?.();
     };
-  }, [state.activeRoot]);
+  }, [state.activeRoot, state.loading]);
 
   return (
     <StateCtx.Provider value={state}>
-      <ActionsCtx.Provider value={actions}>{children}</ActionsCtx.Provider>
+      <ActionsCtx.Provider value={actions}>
+        <ProgressCtx.Provider value={progress}>{children}</ProgressCtx.Provider>
+      </ActionsCtx.Provider>
     </StateCtx.Provider>
   );
 }

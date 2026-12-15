@@ -19,7 +19,11 @@ import { classifyBodyLinks, classifyLink } from "@/features/reader/components/Re
 import type { IndexEntry, IndexNode } from "@/shared/types.ts";
 import "./FolderHome.css";
 
-export function FolderHome({ node }: { node: IndexNode }) {
+function entryId(entry: IndexEntry) {
+  return entry.kind === "directory" ? indexIdForDir(entry.target) : entry.target;
+}
+
+export function FolderHome({ node, opening = false }: { node: IndexNode; opening?: boolean }) {
   const { state, actions } = useApp();
   const bundle = state.bundle;
   const dark = resolveDark(state.settings.theme);
@@ -29,14 +33,13 @@ export function FolderHome({ node }: { node: IndexNode }) {
   // position (fromId = the folder-home id) so relative hrefs anchor correctly.
   const fromId = indexIdForDir(node.dir);
   const tokenIndex = buildTokenIndex(bundle);
-  const introHtml = node.intro
-    ? classifyBodyLinks(renderMarkdown(node.intro, tokenIndex), fromId, bundle)
-    : "";
+  const intro = node.intro ? renderMarkdown(node.intro, tokenIndex) : "";
+  const introHtml = intro && !opening ? classifyBodyLinks(intro, fromId, bundle) : intro;
 
   /** Open a child entry: a concept selects it; a directory opens its home. */
   function openEntry(entry: IndexEntry, e?: MouseEvent<HTMLElement>) {
-    const id = entry.kind === "directory" ? indexIdForDir(entry.target) : entry.target;
-    if (e && (e.ctrlKey || e.metaKey)) {
+    const id = entryId(entry);
+    if (!opening && e && (e.ctrlKey || e.metaKey)) {
       actions.openInNewTab(id, { background: !e.shiftKey });
     } else {
       actions.selectConcept(id);
@@ -76,11 +79,15 @@ export function FolderHome({ node }: { node: IndexNode }) {
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- delegated routing for in-body <a>s, which are natively keyboard-accessible
         <div
           className="fh-intro markdown"
+          inert={opening}
           onClick={onIntroClick}
           dangerouslySetInnerHTML={{ __html: introHtml }}
         />
       )}
 
+      {opening && node.sections.length > 0 && (
+        <p className="fh-opening muted">Choose a page to open when the bundle is ready.</p>
+      )}
       {node.sections.length > 0 ? (
         node.sections.map((sec, si) => (
           <section className="fh-section" key={si}>
@@ -97,6 +104,7 @@ export function FolderHome({ node }: { node: IndexNode }) {
                   <li key={ei}>
                     <button
                       type="button"
+                      aria-pressed={opening ? state.activeConceptId === entryId(entry) : undefined}
                       aria-label={desc ? `${entry.title} ${desc}` : entry.title}
                       className={`fh-row${isDir ? " is-dir" : ""}`}
                       onClick={(e) => openEntry(entry, e)}
@@ -122,7 +130,7 @@ export function FolderHome({ node }: { node: IndexNode }) {
             </ul>
           </section>
         ))
-      ) : (
+      ) : opening ? null : (
         <p className="fh-empty muted">This folder holds no concepts.</p>
       )}
     </article>

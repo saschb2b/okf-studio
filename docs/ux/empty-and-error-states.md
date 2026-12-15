@@ -3,7 +3,7 @@ type: UX Flow
 title: Empty and Error States
 description: Every no-content, loading, and failure state: what it shows and how to recover.
 tags: [ux, flow, errors, empty-states]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
 ---
 
 # Stance
@@ -13,7 +13,7 @@ Report, never refuse. Like the [tolerant-consumer principle](../product/principl
 # No content yet
 
 - **Nothing open.** The [start screen](first-run.md) offers a local folder, a remote bundle, a new bundle or the sample. It scrolls on short screens.
-- **Scanning.** While the [Rust core](../features/folder-autodetect.md) walks the folder, a progress indicator shows. The scan is cancelable and the app stays responsive.
+- **Opening a bundle.** The [footer](browsing-layout.md#chrome-the-status-bar) shows progress. On startup the first entries from the root index appear as soon as they are available. Choosing a page here opens it when the bundle is ready. Opening another folder supersedes the pending request. If a reader is already open, its page stays visible during the switch.
 - **No bundles found.** An empty state explains what an OKF bundle is: a directory of `.md` concepts (see the [spec summary](../reference/okf-spec-summary.md)). It also explains how to point at a real one. **Open Folder…** tries again, beside [creating a bundle](../features/create-bundle.md) right there.
 - **Bundle with zero concepts.** A detected-but-empty bundle opens to an empty graph and reader. A one-line note says the bundle has no concepts yet. This is not an error.
 - **No `log.md`.** The [Log view](../features/log-view.md) shows an empty state saying the bundle has no `log.md` rather than an error. The file is optional.

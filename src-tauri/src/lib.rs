@@ -409,27 +409,46 @@ fn revoke_bundle_grant(
 }
 
 #[tauri::command]
-fn scan_bundles(
-    grants: State<'_, bundle_grant::BundleGrantState>,
+async fn scan_bundles(
+    app: AppHandle,
     folder: String,
     max_depth: usize,
 ) -> Result<Vec<BundleRoot>, String> {
-    let folder = grants.authorize_folder(Path::new(&folder))?;
-    let roots = okf_core::scan_bundles_with_depth(&folder, max_depth);
-    grants.register_bundle_roots(
-        &folder,
-        roots.iter().map(|root| Path::new(&root.root).to_path_buf()),
-    )?;
-    Ok(roots)
+    tauri::async_runtime::spawn_blocking(move || {
+        let grants = app.state::<bundle_grant::BundleGrantState>();
+        let folder = grants.authorize_folder(Path::new(&folder))?;
+        let roots = okf_core::detect::scan_for_opening(&folder, max_depth);
+        grants.register_bundle_roots(
+            &folder,
+            roots.iter().map(|root| Path::new(&root.root).to_path_buf()),
+        )?;
+        Ok(roots)
+    })
+    .await
+    .map_err(|_| "The folder scan stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]
-fn read_bundle(
-    grants: State<'_, bundle_grant::BundleGrantState>,
+async fn read_bundle(
+    webview: tauri::Webview,
     root: String,
+    progress: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<Bundle, String> {
-    let root = grants.authorize_bundle(Path::new(&root))?;
-    Ok(okf_core::read_bundle(&root))
+    tauri::async_runtime::spawn_blocking(move || {
+        let grants = webview.state::<bundle_grant::BundleGrantState>();
+        let root = grants.authorize_bundle(Path::new(&root))?;
+        let progress = progress.map(|id| id.channel_on(webview));
+        Ok(okf_core::parse::read_bundle_with_progress(
+            &root,
+            |update| {
+                if let Some(channel) = &progress {
+                    let _ = channel.send(update);
+                }
+            },
+        ))
+    })
+    .await
+    .map_err(|_| "The bundle reader stopped unexpectedly.".to_string())?
 }
 
 #[tauri::command]
@@ -716,7 +735,7 @@ pub fn run() {
                 .with_filter(|label| label == "main")
                 // Windows are created hidden (`visible: false` in
                 // tauri.conf.json) and revealed by the frontend after its
-                // first painted frame; restoring VISIBLE here would flash the
+                // first commit; restoring VISIBLE here would flash the
                 // transparent, undecorated shell before the webview paints.
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::all()
@@ -766,12 +785,7 @@ pub fn run() {
                 }
             }
 
-            // Show-on-ready watchdog. The main window starts hidden and the
-            // frontend reveals it after its first painted frame (src/App.tsx),
-            // so the transparent, undecorated shell is never shown while the
-            // webview boots. If the frontend dies before that (a script error,
-            // a dev-server hiccup), show the window anyway so a broken launch
-            // is a visible blank window instead of a ghost process.
+            // A broken script must still leave a window the user can close.
             {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {

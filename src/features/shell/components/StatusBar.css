@@ -70,3 +70,54 @@ button.status-item:focus-visible {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.status-loading {
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-12);
+  padding: 0 var(--space-12);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status-loading progress {
+  flex: 1;
+  min-width: 0;
+  max-width: 20rem;
+  height: var(--space-4);
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--ghost-active);
+  accent-color: var(--accent);
+}
+
+.status-loading progress::-webkit-progress-bar {
+  background: var(--ghost-active);
+}
+
+.status-loading progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.status-loading progress:indeterminate {
+  background: var(--ghost-active);
+}
+
+.status-loading progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat
+    center / 40% 100% var(--ghost-active);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .status-loading progress:indeterminate::-webkit-progress-bar {
+    animation: loading-scan 1.4s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes loading-scan {
+  from { background-position: left; }
+  to { background-position: right; }
+}

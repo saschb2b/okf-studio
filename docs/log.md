@@ -2,6 +2,10 @@
 
 ## 2026-12-15
 
+* **Release**: 0.13.2. The window opens before Studio restores the last bundle. The [footer](ux/browsing-layout.md#chrome-the-status-bar) shows progress. A page chosen from the opening index appears when the reader is ready.
+
+* **Update**. [Startup](architecture/performance.md) no longer depends on animation frames in a hidden window. Background workers discover bundles, read pages and resolve links. The reader checks frontmatter during parsing and supplies the counts for a single detected bundle.
+
 * **Release**: 0.13.1. The first 0.13 installers include the reader, graph and Ubuntu update changes below. The [version check](architecture/build-and-release.md#one-source-of-truth-one-writer-one-gate) checks Tauri compatibility before packaging.
 
 * **Release**: 0.13.0. Source tag only. OKF Studio now focuses on reading and exploring bundles. The [reader](features/concept-reader.md) has more room for text and links back to parent indexes. Narrow windows show one view at a time.

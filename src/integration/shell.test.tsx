@@ -1,10 +1,99 @@
 import { describe, it, expect, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MOCK_BUNDLE, MOCK_OPENING } from "@/mock/fixture.ts";
+import type { Bundle, BundleLoadEvent } from "@/shared/types.ts";
+import * as nativeWindow from "@/shared/platform/window.ts";
 import * as ipc from "@/shared/ipc.ts";
 import { fillText, openFolder, renderApp } from "@/test/appHarness.tsx";
 
+function pendingRead<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((finish) => { resolve = finish; });
+  return { promise, resolve };
+}
+
 describe("OKF Studio shell", () => {
+  it("reveals the shell before settings or a hidden window animation frame", async () => {
+    const show = vi.spyOn(nativeWindow, "showReadyWindow");
+    const settings = pendingRead<Awaited<ReturnType<typeof ipc.loadSettings>>>();
+    const saved = await ipc.loadSettings();
+    vi.spyOn(ipc, "loadSettings").mockReturnValueOnce(settings.promise);
+    renderApp();
+    expect(show).toHaveBeenCalledOnce();
+    await act(async () => {
+      settings.resolve(saved);
+      await settings.promise;
+    });
+  });
+
+  it("opens the page chosen in the index while the remaining files load", async () => {
+    const pending = pendingRead<Bundle>();
+    let update: ((event: BundleLoadEvent) => void) | undefined;
+    vi.spyOn(ipc, "readBundle").mockImplementationOnce((_root, report) => {
+      update = report;
+      report?.(MOCK_OPENING[0]);
+      report?.(MOCK_OPENING[1]);
+      return pending.promise;
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getAllByRole("button", { name: /open folder/i })[0]);
+    const progress = await screen.findByRole("progressbar", { name: "Reading pages" });
+    expect(progress).toHaveAttribute("value", "16");
+    const page = screen.getByRole("button", { name: /^Overview/ });
+    await user.click(page);
+    expect(page).toHaveAttribute("aria-pressed", "true");
+    act(() => update?.(MOCK_OPENING[2]));
+    expect(screen.getByRole("progressbar", { name: "Resolving links" })).toHaveAttribute("value", "8");
+    act(() => update?.(MOCK_OPENING[3]));
+    expect(screen.getByRole("progressbar", { name: "Preparing workspace" })).not.toHaveAttribute("value");
+    await act(async () => {
+      pending.resolve(MOCK_BUNDLE);
+      await pending.promise;
+    });
+    expect(await screen.findByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("ignores late progress and results after a second folder opens", async () => {
+    const first = pendingRead<Bundle>();
+    let update: ((event: BundleLoadEvent) => void) | undefined;
+    vi.spyOn(ipc, "readBundle").mockImplementationOnce((_root, report) => {
+      update = report;
+      report?.(MOCK_OPENING[1]);
+      return first.promise;
+    });
+    const remember = vi.spyOn(ipc, "pushRecentBundle");
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getAllByRole("button", { name: /open folder/i })[0]);
+    await screen.findByRole("progressbar", { name: "Reading pages" });
+    await user.keyboard("{Control>}o{/Control}");
+    await screen.findByRole("button", { name: "Switch bundle" });
+    await act(async () => {
+      update?.(MOCK_OPENING[0]);
+      first.resolve({ ...MOCK_BUNDLE, name: "Superseded bundle" });
+      await first.promise;
+    });
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("Superseded bundle")).not.toBeInTheDocument();
+    expect(remember).toHaveBeenCalledOnce();
+  });
+
+  it("clears the preview and progress on read failure", async () => {
+    vi.spyOn(ipc, "readBundle").mockImplementationOnce((_root, report) => {
+      report?.(MOCK_OPENING[0]);
+      throw new Error("The bundle moved");
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(screen.getAllByRole("button", { name: /open folder/i })[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("The bundle moved");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Overview/ })).not.toBeInTheDocument();
+  });
+
   it("shows the first-run empty state", async () => {
     const recentBundles = vi.spyOn(ipc, "recentBundles");
     renderApp();

@@ -3,6 +3,8 @@
 // See docs/ux/empty-and-error-states.md.
 
 import { BookOpen, FilePlus2, FolderOpen, Globe } from "lucide-react";
+import { FolderHome } from "@/features/bundle/components/FolderHome.tsx";
+import type { IndexNode } from "@/shared/types.ts";
 import { useApp } from "@/shared/store.tsx";
 import { modKey, shiftKey } from "@/shared/platform/platform.ts";
 import { REMOTE_EXAMPLES } from "@/features/bundle/remoteSource.ts";
@@ -10,8 +12,18 @@ import appIcon from "@/assets/icon.svg";
 import "@/shared/styles/chrome.css";
 import "./EmptyState.css";
 
+export function OpeningIndex({ index }: { index: IndexNode }) {
+  return (
+    <main className="opening-index">
+      <FolderHome node={index} opening />
+    </main>
+  );
+}
+
 export function EmptyState() {
   const { state, actions } = useApp();
+
+  if (state.openingIndex) return <OpeningIndex index={state.openingIndex} />;
 
   return (
     <StartScreen
@@ -37,9 +49,9 @@ export function StartScreen({
 }) {
   if (loading) {
     return (
-      <main className="empty" role="status" aria-live="polite">
-        <span className="spinner" aria-hidden="true" />
-        <p className="empty-line">Scanning…</p>
+      <main className="empty" aria-busy="true">
+        <img className="hero-mark" src={appIcon} alt="" />
+        <p className="empty-line">Opening bundle…</p>
       </main>
     );
   }

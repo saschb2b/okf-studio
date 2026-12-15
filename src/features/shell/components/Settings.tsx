@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, BookOpenText, Bot, Database, Download, Palette, Settings2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, BookOpenText, Download, Palette, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Select } from "@base-ui/react/select";
@@ -6,22 +6,11 @@ import { Checkbox } from "@base-ui/react/checkbox";
 import { NumberField } from "@base-ui/react/number-field";
 import { hasUnseenUpdate, useApp } from "@/shared/store.tsx";
 import { DEFAULT_SETTINGS, type VizLabelSize } from "@/shared/types.ts";
-import type { Bundle, Settings as SettingsModel, ThemeMode } from "@/shared/types.ts";
+import type { Settings as SettingsModel, ThemeMode } from "@/shared/types.ts";
 import { ZOOM_EVENT } from "@/shared/platform/native.ts";
 import type { ZoomIntent } from "@/shared/platform/native.ts";
 import { checkForUpdate, installUpdate, restartUpdate, RELEASES_URL } from "@/shared/platform/updater.ts";
 import type { UpdateStatus } from "@/shared/platform/updater.ts";
-import {
-  requestAgentNotificationPermission,
-  sendRoutineAttentionNotification,
-} from "@/shared/platform/notifications.ts";
-import { runDueOkfRoutines } from "@/shared/ipc.ts";
-import { attentionRuns } from "@/features/agent/routines.ts";
-import { OkfCapabilitySettings } from "./OkfCapabilitySettings.tsx";
-import { WorkspaceMemorySettings } from "@/features/agent/components/WorkspaceMemorySettings.tsx";
-import { OkfRoutineSettings } from "@/features/agent/components/OkfRoutineSettings.tsx";
-import { OkfMcpGrantSettings } from "@/features/agent/components/OkfMcpGrantSettings.tsx";
-import { bundleContextFingerprint } from "@/features/agent/taskContext.ts";
 import {
   SettingRow,
   SettingsEmptyState,
@@ -71,18 +60,6 @@ const SETTINGS_SECTIONS = [
     label: "Reading",
     description: "Tune the concept reader without scaling the rest of the app.",
     icon: BookOpenText,
-  },
-  {
-    id: "agents",
-    label: "Agents",
-    description: "Manage agent attention and inspect Studio's OKF methods.",
-    icon: Bot,
-  },
-  {
-    id: "knowledge",
-    label: "Knowledge",
-    description: "Manage local memory, routines, and bounded access for the open bundle.",
-    icon: Database,
   },
   {
     id: "updates",
@@ -135,48 +112,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: "Reader text size",
     description: "Scale concept prose without changing the graph or app chrome.",
     keywords: "font zoom text scale concept reader",
-  },
-  {
-    id: "agent-notifications",
-    section: "agents",
-    title: "Background agent notifications",
-    description: "Choose whether finished, failed, or blocked background work can notify you.",
-    keywords: "desktop permission background thread alert attention",
-  },
-  {
-    id: "notification-sound",
-    section: "agents",
-    title: "Notification sound",
-    description: "Allow sound for agent notifications when the operating system permits it.",
-    keywords: "audio alert desktop agent",
-  },
-  {
-    id: "okf-capabilities",
-    section: "agents",
-    title: "OKF capability pack",
-    description: "Inspect the versioned OKF methods, tools, schemas, and digests supplied to agents.",
-    keywords: "skills methods contracts foundation legacy catalog manifest",
-  },
-  {
-    id: "workspace-memory",
-    section: "knowledge",
-    title: "Workspace memory",
-    description: "Inspect and delete bounded local preferences for the open bundle.",
-    keywords: "bundle context retention local metadata stale delete",
-  },
-  {
-    id: "local-routines",
-    section: "knowledge",
-    title: "Local routines",
-    description: "Run or schedule deterministic bundle checks without an agent.",
-    keywords: "health source fingerprint schedule daily attention inbox",
-  },
-  {
-    id: "external-access",
-    section: "knowledge",
-    title: "Use this bundle from another agent",
-    description: "Create a one-shot read-only MCP descriptor for the open bundle.",
-    keywords: "grant external mcp descriptor read only access",
   },
   {
     id: "application-updates",
@@ -492,96 +427,6 @@ function ReadingSettings({
   );
 }
 
-function AgentSettings({
-  settings,
-  notificationBusy,
-  notificationError,
-  onNotificationChange,
-  onUpdate,
-}: {
-  settings: SettingsModel;
-  notificationBusy: boolean;
-  notificationError: string | null;
-  onNotificationChange: (checked: boolean) => void;
-  onUpdate: (patch: Partial<SettingsModel>) => void;
-}) {
-  return (
-    <>
-      <SettingsGroup
-        title="Attention"
-        description="Notifications reveal only the bounded thread title, agent, and completion or permission state."
-      >
-        <SettingRow
-          id="setting-agent-notifications"
-          title="Background agent notifications"
-          description="Request operating-system permission when enabling this setting. Studio stays silent while focused."
-          control={(
-            <SettingsToggle
-              label="Background agent notifications"
-              checked={settings.agentNotifications}
-              disabled={notificationBusy}
-              onCheckedChange={onNotificationChange}
-            />
-          )}
-        />
-        <SettingRow
-          id="setting-notification-sound"
-          title="Notification sound"
-          description="Allow sound when notifications are enabled. Operating-system focus and sound settings still win."
-          control={(
-            <SettingsToggle
-              label="Notification sound"
-              checked={settings.agentNotificationSound}
-              disabled={!settings.agentNotifications || notificationBusy}
-              onCheckedChange={(agentNotificationSound) => onUpdate({ agentNotificationSound })}
-            />
-          )}
-        />
-        {notificationError && <p className="settings-inline-error" role="alert">{notificationError}</p>}
-      </SettingsGroup>
-
-      <div id="setting-okf-capabilities" className="settings-anchor" tabIndex={-1}>
-        <OkfCapabilitySettings />
-      </div>
-    </>
-  );
-}
-
-function KnowledgeSettings({ activeRoot, bundle }: { activeRoot: string | null; bundle: Bundle | null }) {
-  if (!activeRoot || !bundle) {
-    return (
-      <SettingsEmptyState
-        id="setting-knowledge-scope"
-        title="Open a bundle to manage its knowledge settings"
-        description="Workspace memory, local routines, and one-shot external access are always scoped to one open bundle."
-        icon={Database}
-      />
-    );
-  }
-
-  return (
-    <div className="settings-bundle-scope">
-      <div className="settings-bundle-scope__header">
-        <span>Active bundle</span>
-        <strong>{bundle.name}</strong>
-      </div>
-      <div id="setting-workspace-memory" className="settings-anchor" tabIndex={-1}>
-        <WorkspaceMemorySettings
-          bundleRoot={activeRoot}
-          bundleName={bundle.name}
-          fingerprint={bundleContextFingerprint(activeRoot, bundle.concepts, bundle.issues)}
-        />
-      </div>
-      <div id="setting-local-routines" className="settings-anchor" tabIndex={-1}>
-        <OkfRoutineSettings bundleRoot={activeRoot} bundleName={bundle.name} />
-      </div>
-      <div id="setting-external-access" className="settings-anchor" tabIndex={-1}>
-        <OkfMcpGrantSettings bundleRoot={activeRoot} />
-      </div>
-    </div>
-  );
-}
-
 function UpdateControl({ status }: { status: UpdateStatus }) {
   const { actions } = useApp();
   const report = (next: UpdateStatus) => actions.setUpdateStatus(next);
@@ -668,7 +513,7 @@ function SettingsSearchResults({
     return (
       <SettingsEmptyState
         title="No settings found"
-        description="Try a broader term such as theme, reader, agent, memory, routine, or update."
+        description="Try a broader term such as theme, reader, or update."
       />
     );
   }
@@ -708,8 +553,6 @@ export function Settings({
   // Updater state lives in the store (fed by the quiet launch check too), so
   // this dialog and the activity-bar badge always tell the same story.
   const update = state.updateStatus;
-  const [notificationError, setNotificationError] = useState<string | null>(null);
-  const [notificationBusy, setNotificationBusy] = useState(false);
 
   // The badge trail continues on the Updates nav item, and viewing that
   // section is the acknowledgment: the release counts as seen, the dots go
@@ -751,28 +594,6 @@ export function Settings({
   }, [settings.readerScale, actions]);
 
   useEffect(() => {
-    if (!state.activeRoot) return;
-    let active = true;
-    const poll = () => void runDueOkfRoutines().then((runs) => {
-      const count = attentionRuns(runs).length;
-      if (active && settings.agentNotifications && count > 0) {
-        void sendRoutineAttentionNotification({
-          count,
-          sound: settings.agentNotificationSound,
-        });
-      }
-    }).catch(() => {
-      // Rust records blocked and revoked routine runs in the local ledger.
-    });
-    poll();
-    const timer = window.setInterval(poll, 60_000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [state.activeRoot, settings.agentNotificationSound, settings.agentNotifications]);
-
-  useEffect(() => {
     if (!focusTarget || query.length > 0) return;
     const frame = window.requestAnimationFrame(() => {
       const target = document.getElementById(`setting-${focusTarget}`)
@@ -783,26 +604,6 @@ export function Settings({
     return () => window.cancelAnimationFrame(frame);
   }, [activeSection, focusTarget, query]);
 
-  async function changeNotifications(checked: boolean) {
-    if (notificationBusy) return;
-    setNotificationBusy(true);
-    setNotificationError(null);
-    try {
-      if (!checked) {
-        actions.updateSettings({ agentNotifications: false });
-      } else if (await requestAgentNotificationPermission()) {
-        actions.updateSettings({ agentNotifications: true });
-      } else {
-        setNotificationError(
-          "Desktop notifications remain off because the operating system denied permission.",
-        );
-      }
-    } catch {
-      setNotificationError("Studio could not request desktop notification permission.");
-    }
-    setNotificationBusy(false);
-  }
-
   function changeSection(section: SettingsSectionId) {
     setActiveSection(section);
     setQuery("");
@@ -811,11 +612,7 @@ export function Settings({
 
   function selectSearchResult(item: SettingsSearchItem) {
     setActiveSection(item.section);
-    setFocusTarget(
-      item.section === "knowledge" && (!state.activeRoot || !state.bundle)
-        ? "knowledge-scope"
-        : item.id,
-    );
+    setFocusTarget(item.id);
     setQuery("");
   }
 
@@ -832,20 +629,6 @@ export function Settings({
         break;
       case "reading":
         content = <ReadingSettings settings={settings} onUpdate={(patch) => actions.updateSettings(patch)} />;
-        break;
-      case "agents":
-        content = (
-          <AgentSettings
-            settings={settings}
-            notificationBusy={notificationBusy}
-            notificationError={notificationError}
-            onNotificationChange={(checked) => void changeNotifications(checked)}
-            onUpdate={(patch) => actions.updateSettings(patch)}
-          />
-        );
-        break;
-      case "knowledge":
-        content = <KnowledgeSettings activeRoot={state.activeRoot} bundle={state.bundle} />;
         break;
       case "updates":
         content = <UpdateSettings />;

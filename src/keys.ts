@@ -1,15 +1,15 @@
 // Global keyboard shortcuts — every primary action reachable without a mouse.
-// See docs/ux/keyboard-shortcuts.md. The palette/shortcuts agent may extend this.
+// See docs/ux/keyboard-shortcuts.md.
 
 import { useEffect } from "react";
-import { useApp } from "@/shared/store.tsx";
-import { focusAgentPanel, focusAgentPanelOpener } from "@/features/agent/agentPanelFocus.ts";
+import { useApp, visibleLayout } from "@/shared/store.tsx";
 import { focusGitPanel, focusGitPanelOpener } from "@/features/git/gitPanelFocus.ts";
 import { requestSpeedRead } from "@/features/reader/speedReadStart.ts";
 
-export function useGlobalKeys() {
+export function useGlobalKeys(compact: boolean) {
   const { state, actions } = useApp();
   useEffect(() => {
+    const graphVisible = visibleLayout(state, compact) !== "reader";
     function onKey(e: KeyboardEvent) {
       const mod = e.ctrlKey || e.metaKey;
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -25,7 +25,8 @@ export function useGlobalKeys() {
       } else if (!typing && !mod && k === "\\") {
         // Cycle split -> reader -> graph (bare backslash, next to [ and ]).
         e.preventDefault();
-        actions.cycleLayout();
+        if (compact) actions.setLayout(graphVisible ? "reader" : "graph");
+        else actions.cycleLayout();
       } else if (e.ctrlKey && e.key === "Tab") {
         // Cycle reader tabs (Ctrl even on mac — Cmd+Tab is the OS app switcher).
         e.preventDefault();
@@ -41,11 +42,6 @@ export function useGlobalKeys() {
         // close button owns closing the window).
         e.preventDefault();
         actions.closeTab();
-      } else if (mod && e.shiftKey && k === "a") {
-        e.preventDefault();
-        actions.togglePanel("agent");
-        if (state.panels.agent) focusAgentPanelOpener();
-        else focusAgentPanel();
       } else if (mod && e.shiftKey && k === "g") {
         e.preventDefault();
         actions.togglePanel("git");
@@ -82,6 +78,7 @@ export function useGlobalKeys() {
         e.preventDefault();
         actions.setHelp(!state.help);
       } else if (e.key === "Escape") {
+        if (state.panels.navigation) actions.togglePanel("navigation", false);
         actions.setPalette(false);
         actions.setSettingsOpen(false);
         actions.setSwitcher(false);
@@ -92,7 +89,7 @@ export function useGlobalKeys() {
         actions.back();
       } else if (e.altKey && e.key === "ArrowRight") {
         actions.forward();
-      } else if (!typing && !mod && k === "v" && state.bundle && state.layout !== "reader") {
+      } else if (!typing && !mod && k === "v" && state.bundle && graphVisible) {
         // Cycle the graph pane's visualization (graph → treemap → sunburst →
         // pack). Skipped in reader-only layout where the pane is hidden.
         actions.cycleViz();
@@ -113,9 +110,10 @@ export function useGlobalKeys() {
       } else if (!typing && !mod && k === "r") {
         void actions.rescan();
       } else if (!typing && !mod && k === "[") {
-        actions.togglePanel("sidebar");
+        actions.togglePanel(compact ? "navigation" : "sidebar");
       } else if (!typing && !mod && k === "]") {
-        actions.togglePanel("reader");
+        if (compact) actions.setLayout(graphVisible ? "reader" : "graph");
+        else actions.togglePanel("reader");
       }
     }
     window.addEventListener("keydown", onKey);

@@ -17,7 +17,6 @@ import { AdvisoryProfiles } from "./AdvisoryProfiles.tsx";
 import { IgnoreRules } from "./IgnoreRules.tsx";
 import { BundleConnectionsSummary } from "./BundleConnections.tsx";
 import { getBundleConformance } from "@/features/bundle/bundleConformance.ts";
-import { BUNDLE_DETAILS_OPENER_ID } from "@/features/bundle/bundleDetailsFocus.ts";
 import "@/shared/styles/baseui.css";
 import "@/shared/styles/chrome.css";
 import "./BundleDetailsDialog.css";
@@ -177,19 +176,6 @@ export function BundleDetailsDialog({
                   <AdvisoryProfiles
                     bundleRoot={bundle.root}
                     onOpenConcept={openConcept}
-                    onReviewMigration={(diagnostic) => {
-                      onOpenChange(false);
-                      actions.openOkfTaskLauncher({
-                        kind: "profile-finding",
-                        id: `${diagnostic.namespace}:${diagnostic.ruleId}:${diagnostic.file}`,
-                        title: diagnostic.message,
-                        conceptId: diagnostic.conceptId,
-                        diagnostic,
-                      }, {
-                        preferredTaskId: "okf-migrate",
-                        returnFocusId: BUNDLE_DETAILS_OPENER_ID,
-                      });
-                    }}
                   />
                 ) : (
                   <section className="bundle-details-section" aria-labelledby="bundle-profiles-title">

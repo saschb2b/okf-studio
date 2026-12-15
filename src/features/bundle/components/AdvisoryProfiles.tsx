@@ -24,12 +24,10 @@ function ProfileCard({
   profile,
   diagnostics,
   onOpenConcept,
-  onReviewMigration,
 }: {
   profile: ProfileResolution;
   diagnostics: ProfileDiagnostic[];
   onOpenConcept?: (conceptId: string) => void;
-  onReviewMigration?: (diagnostic: ProfileDiagnostic, focusId: string) => void;
 }) {
   const active = profile.status === "active";
   const descriptor = profile.descriptor;
@@ -79,12 +77,6 @@ function ProfileCard({
           <ul>
             {diagnostics.slice(0, 8).map((diagnostic) => {
               const target = diagnostic.conceptId;
-              const migrationId = [
-                "profile-migration",
-                diagnostic.namespace,
-                diagnostic.ruleId,
-                diagnostic.file,
-              ].join(":");
               const content = (
                 <>
                   <span className={`profile-diagnostic-level is-${diagnostic.level}`}>
@@ -103,22 +95,11 @@ function ProfileCard({
                     <div className="profile-diagnostic-content">
                       {content}
                     </div>
-                    {(target && onOpenConcept) || onReviewMigration ? (
+                    {target && onOpenConcept ? (
                       <div className="profile-diagnostic-actions">
-                        {target && onOpenConcept ? (
-                          <button type="button" onClick={() => onOpenConcept(target)}>
-                            Open concept
-                          </button>
-                        ) : null}
-                        {onReviewMigration ? (
-                          <button
-                            id={migrationId}
-                            type="button"
-                            onClick={() => onReviewMigration(diagnostic, migrationId)}
-                          >
-                            Review migration
-                          </button>
-                        ) : null}
+                        <button type="button" onClick={() => onOpenConcept(target)}>
+                          Open concept
+                        </button>
                       </div>
                     ) : null}
                   </div>
@@ -138,11 +119,9 @@ function ProfileCard({
 export function AdvisoryProfilesView({
   report,
   onOpenConcept,
-  onReviewMigration,
 }: {
   report: ProfileReport;
   onOpenConcept?: (conceptId: string) => void;
-  onReviewMigration?: (diagnostic: ProfileDiagnostic, focusId: string) => void;
 }) {
   if (report.profiles.length === 0) return null;
 
@@ -162,7 +141,6 @@ export function AdvisoryProfilesView({
             profile={profile}
             diagnostics={profileDiagnostics(report, profile)}
             onOpenConcept={onOpenConcept}
-            onReviewMigration={onReviewMigration}
           />
         ))}
       </ul>
@@ -176,11 +154,9 @@ export function AdvisoryProfilesView({
 export function AdvisoryProfiles({
   bundleRoot,
   onOpenConcept,
-  onReviewMigration,
 }: {
   bundleRoot: string;
   onOpenConcept?: (conceptId: string) => void;
-  onReviewMigration?: (diagnostic: ProfileDiagnostic, focusId: string) => void;
 }) {
   const [state, setState] = useState<ProfileReportState>({
     status: "loading",
@@ -230,7 +206,6 @@ export function AdvisoryProfiles({
     <AdvisoryProfilesView
       report={state.report}
       onOpenConcept={onOpenConcept}
-      onReviewMigration={onReviewMigration}
     />
   );
 }

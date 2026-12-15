@@ -143,10 +143,7 @@
 }
 
 /* --- Markdown permalink --- */
-/* Emitted by shared/render/markdown.ts for every h2-h6, so it appears in the
-   reader, the agent thread view, and the log alike. It lived in Reader.css,
-   which the thread view does not load, so there it rendered as a bare 12px
-   glyph. A quiet "#" revealed on hover or focus, scrolling in place. */
+/* Heading permalinks in the reader and log appear on hover or focus. */
 a.heading-anchor {
   /* Shown on hover, but still a target once shown: a 12px-wide glyph is under
      the floor, so the link claims the space around it. */

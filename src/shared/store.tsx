@@ -31,13 +31,8 @@ import {
 } from "@/shared/platform/window.ts";
 import { checkForUpdateQuietly } from "@/shared/platform/updater.ts";
 import type { UpdateStatus } from "@/shared/platform/updater.ts";
-import { bundleContextFingerprint, type OkfTaskId } from "@/features/agent/taskContext.ts";
-import type {
-  OkfTaskLaunchRequest,
-  OkfTaskOrigin,
-} from "@/features/agent/taskLauncher.ts";
 
-export type PanelName = "sidebar" | "reader" | "log" | "validation" | "lineage" | "agent" | "git";
+export type PanelName = "navigation" | "sidebar" | "reader" | "log" | "validation" | "lineage" | "git";
 
 /**
  * One open concept in the reader — a browser-style tab with its own
@@ -96,27 +91,27 @@ export type Lens = "navigate" | "filter";
 
 /**
  * Workspace layout mode (manual control always wins). "split" shows the graph
- * and reader side by side (default, reader weighted co-equal); "reader" hides
+ * and reader side by side (default, reader slightly wider); "reader" hides
  * the graph for a focused read; "graph" hides the reader to explore. The
  * sidebar collapses independently via panels.sidebar. See
  * docs/proposals/reader-first-layout.md.
  */
 export type LayoutMode = "split" | "reader" | "graph";
 
+export function visibleLayout(state: Pick<State, "layout" | "panels">, compact: boolean): LayoutMode {
+  if (!compact || state.layout !== "split") return state.layout;
+  return state.panels.reader ? "reader" : "graph";
+}
+
 /**
  * Persisted pane widths in px. `null` means "use the default" — for the reader
- * the default is a co-equal fractional weight (set in CSS), so a fresh layout
+ * the default is a larger fractional weight (set in CSS), so a fresh layout
  * favors content without pinning a pixel value. A drag writes a px value; a
  * double-click on a divider resets it back to null.
  */
 export interface PaneSizes {
   sidebar: number | null;
   reader: number | null;
-}
-
-export interface AgentPanelLayout {
-  open: boolean;
-  width: number | null;
 }
 
 /**
@@ -137,7 +132,7 @@ export function paneClamp(pane: "sidebar" | "reader"): { min: number; max: numbe
     : { min: 320, max: Math.max(720, width - 560) };
 }
 
-/** The width the content area beside the agent panel needs so every visible
+/** The width the content area beside the Git panel needs so every visible
  * pane keeps its compressed floor (the activity bar is accounted separately).
  * Below this the open panel takes the surface over entirely (see App.tsx). */
 export function workspaceFloor(s: {
@@ -154,51 +149,7 @@ export function workspaceFloor(s: {
   return sidebar + (graph ? 288 : 0) + (reader ? (graph ? 228 : 320) : 0);
 }
 
-/** With layout state, the maximum stops exactly where the takeover would
- * begin, so a drag can widen the panel up to — but never past — the point
- * where the remaining workspace stays usable. Without state (persisted-width
- * loading), a conservative window-relative cap applies. */
-export function agentPanelClamp(
-  s?: Parameters<typeof workspaceFloor>[0],
-): { min: number; max: number } {
-  const width = clampWindowWidth();
-  const max = s
-    ? width - 48 - workspaceFloor(s)
-    : Math.max(560, width - 448);
-  return { min: 320, max: Math.max(320, max) };
-}
-
 const LAYOUT_KEY = "okf-viewer:layout";
-const AGENT_PANEL_KEY = "okf-studio:agent-panel";
-
-function loadAgentPanelLayout(): AgentPanelLayout {
-  const fallback: AgentPanelLayout = { open: false, width: null };
-  if (typeof localStorage === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(AGENT_PANEL_KEY);
-    if (!raw) return fallback;
-    const stored = JSON.parse(raw) as Partial<AgentPanelLayout>;
-    const clamp = agentPanelClamp();
-    return {
-      open: stored.open === true,
-      width:
-        typeof stored.width === "number"
-          ? Math.round(Math.min(clamp.max, Math.max(clamp.min, stored.width)))
-          : null,
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function saveAgentPanelLayout(layout: AgentPanelLayout): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(AGENT_PANEL_KEY, JSON.stringify(layout));
-  } catch {
-    // Persistence is best-effort; ignore quota/serialization errors.
-  }
-}
 
 // The newest release version the user has already seen in Settings → Updates.
 // Persisting it is what keeps the update badge one-shot per release: it shows
@@ -307,7 +258,7 @@ export interface State {
   /** One-shot URL to prefill (and auto-fetch) the next time the remote dialog
    *  opens — the first-run example cards hand their URL off this way. */
   remoteSeed: string | null;
-  /** The static "create new bundle" dialog (no agent involved). */
+  /** The static "create new bundle" dialog. */
   createOpen: boolean;
   /** The reviewed shareable-bundle workflow for the active bundle. */
   projectionOpen: boolean;
@@ -315,8 +266,6 @@ export interface State {
   bundleDetailsOpen: boolean;
   /** External sources, relationship exchange, and interoperability diagnostics. */
   connectionsOpen: boolean;
-  /** How a bundle-sized job would divide into delegated runs. Read-only. */
-  delegationPlanOpen: boolean;
   maximized: boolean;
   activeRoot: string | null;
   bundle: Bundle | null;
@@ -343,14 +292,11 @@ export interface State {
   linkDensity: LinkDensity;
   layout: LayoutMode;
   paneSizes: PaneSizes;
-  agentPanelWidth: number | null;
   panels: Record<PanelName, boolean>;
   palette: boolean;
   /** One-shot initial query for the next palette open (e.g. the sidebar's
    *  "Open full search" hand-off); null means keep the palette's own value. */
   paletteSeed: string | null;
-  /** One native OKF task hand-off, consumed by the shared agent launcher. */
-  okfTaskLauncher: OkfTaskLaunchRequest | null;
   settingsOpen: boolean;
   help: boolean;
   settings: Settings;
@@ -367,62 +313,58 @@ export interface State {
 // storage.
 function makeInitialState(): State {
   const persistedLayout = loadLayout();
-  const persistedAgentPanel = loadAgentPanelLayout();
   return {
-  folder: null,
-  bundles: [],
-  recents: [],
-  switcherOpen: false,
-  overview: false,
-  remoteOpen: false,
-  remoteSeed: null,
-  createOpen: false,
-  projectionOpen: false,
-  bundleDetailsOpen: false,
-  connectionsOpen: false,
-  delegationPlanOpen: false,
-  maximized: false,
-  activeRoot: null,
-  bundle: null,
-  loading: false,
-  error: null,
-  activeConceptId: null,
-  back: [],
-  fwd: [],
-  tabs: [{ id: 1, conceptId: null, back: [], fwd: [] }],
-  activeTabId: 1,
-  nextTabId: 2,
-  query: "",
-  hiddenTypes: [],
-  activeTag: null,
-  lens: "navigate",
-  vizView: persistedLayout.viz,
-  graphMode: "focus",
-  focusDepth: 1,
-  linkDensity: "balanced",
-  // A pop-out window boots as a document window: reader-only, sidebar tucked
-  // away (both reversible from its own chrome). Not persisted — only a layout
-  // *action* saves, so the main window's saved layout is untouched.
-  layout: bootTarget ? "reader" : persistedLayout.mode,
-  paneSizes: persistedLayout.sizes,
-  agentPanelWidth: persistedAgentPanel.width,
-  panels: {
-    sidebar: !bootTarget,
-    reader: true,
-    log: false,
-    validation: false,
-    lineage: false,
-    agent: persistedAgentPanel.open,
-    git: false,
-  },
-  palette: false,
-  paletteSeed: null,
-  okfTaskLauncher: null,
-  settingsOpen: false,
-  help: false,
-  settings: DEFAULT_SETTINGS,
-  updateStatus: { kind: "idle" },
-  updateSeenVersion: loadUpdateSeenVersion(),
+    folder: null,
+    bundles: [],
+    recents: [],
+    switcherOpen: false,
+    overview: false,
+    remoteOpen: false,
+    remoteSeed: null,
+    createOpen: false,
+    projectionOpen: false,
+    bundleDetailsOpen: false,
+    connectionsOpen: false,
+    maximized: false,
+    activeRoot: null,
+    bundle: null,
+    loading: false,
+    error: null,
+    activeConceptId: null,
+    back: [],
+    fwd: [],
+    tabs: [{ id: 1, conceptId: null, back: [], fwd: [] }],
+    activeTabId: 1,
+    nextTabId: 2,
+    query: "",
+    hiddenTypes: [],
+    activeTag: null,
+    lens: "navigate",
+    vizView: persistedLayout.viz,
+    graphMode: "focus",
+    focusDepth: 1,
+    linkDensity: "balanced",
+    // A pop-out window boots as a document window: reader-only, sidebar tucked
+    // away (both reversible from its own chrome). Not persisted — only a layout
+    // *action* saves, so the main window's saved layout is untouched.
+    layout: bootTarget ? "reader" : persistedLayout.mode,
+    paneSizes: persistedLayout.sizes,
+    panels: {
+      navigation: false,
+      sidebar: !bootTarget,
+      reader: true,
+      log: false,
+      validation: false,
+      lineage: false,
+      git: false,
+    },
+    palette: false,
+    paletteSeed: null,
+    settingsOpen: false,
+    help: false,
+    settings: DEFAULT_SETTINGS,
+    updateStatus: { kind: "idle" },
+    updateSeenVersion: loadUpdateSeenVersion(),
   };
 }
 
@@ -439,7 +381,6 @@ type Msg =
   | { t: "projectionOpen"; v: boolean }
   | { t: "bundleDetailsOpen"; v: boolean }
   | { t: "connectionsOpen"; v: boolean }
-  | { t: "delegationPlanOpen"; v: boolean }
   | { t: "maximized"; v: boolean }
   | { t: "setBundle"; root: string; bundle: Bundle }
   | { t: "select"; id: string | null }
@@ -463,10 +404,8 @@ type Msg =
   | { t: "layout"; v: LayoutMode }
   | { t: "cycleLayout" }
   | { t: "paneSize"; pane: "sidebar" | "reader"; v: number | null }
-  | { t: "agentPanelWidth"; v: number | null }
   | { t: "panel"; name: PanelName; v?: boolean }
   | { t: "palette"; v: boolean; seed?: string }
-  | { t: "okfTaskLauncher"; v: OkfTaskLaunchRequest | null }
   | { t: "settingsOpen"; v: boolean }
   | { t: "help"; v: boolean }
   | { t: "settings"; v: Settings }
@@ -507,6 +446,14 @@ function defaultConcept(bundle: Bundle): string | null {
 }
 
 function reducer(s: State, m: Msg): State {
+  if (s.panels.navigation && (
+    m.t === "select" || m.t === "overview" || m.t === "layout" ||
+    m.t === "cycleLayout" || m.t === "back" || m.t === "fwd" ||
+    (m.t === "setBundle" && m.root !== s.activeRoot) ||
+    (m.t === "openTab" && !m.background)
+  )) {
+    s = { ...s, panels: { ...s.panels, navigation: false } };
+  }
   switch (m.t) {
     case "loading":
       return { ...s, loading: m.v };
@@ -543,8 +490,6 @@ function reducer(s: State, m: Msg): State {
       return { ...s, bundleDetailsOpen: m.v };
     case "connectionsOpen":
       return { ...s, connectionsOpen: m.v };
-    case "delegationPlanOpen":
-      return { ...s, delegationPlanOpen: m.v };
     case "maximized":
       return { ...s, maximized: m.v };
     case "setBundle": {
@@ -729,15 +674,15 @@ function reducer(s: State, m: Msg): State {
     case "linkDensity":
       return { ...s, linkDensity: m.v };
     case "layout": {
-      if (m.v === s.layout) return s;
+      if (m.v === s.layout && !s.overview) return s;
       saveLayout(m.v, s.paneSizes, s.vizView);
-      return { ...s, layout: m.v };
+      return { ...s, layout: m.v, overview: false };
     }
     case "cycleLayout": {
       const order: LayoutMode[] = ["split", "reader", "graph"];
       const next = order[(order.indexOf(s.layout) + 1) % order.length];
       saveLayout(next, s.paneSizes, s.vizView);
-      return { ...s, layout: next };
+      return { ...s, layout: next, overview: false };
     }
     case "paneSize": {
       const clamp = paneClamp(m.pane);
@@ -749,36 +694,18 @@ function reducer(s: State, m: Msg): State {
       saveLayout(s.layout, paneSizes, s.vizView);
       return { ...s, paneSizes };
     }
-    case "agentPanelWidth": {
-      const clamp = agentPanelClamp(s);
-      const width =
-        m.v === null
-          ? null
-          : Math.round(Math.min(clamp.max, Math.max(clamp.min, m.v)));
-      saveAgentPanelLayout({ open: s.panels.agent, width });
-      return { ...s, agentPanelWidth: width };
-    }
     case "panel": {
       const open = m.v ?? !s.panels[m.name];
-      if (m.name === "agent") {
-        saveAgentPanelLayout({ open, width: s.agentPanelWidth });
-      } else if (m.name === "git" && open && s.panels.agent) {
-        saveAgentPanelLayout({ open: false, width: s.agentPanelWidth });
-      }
       return {
         ...s,
         panels: {
           ...s.panels,
           [m.name]: open,
-          ...(open && m.name === "agent" ? { git: false } : {}),
-          ...(open && m.name === "git" ? { agent: false } : {}),
         },
       };
     }
     case "palette":
       return { ...s, palette: m.v, paletteSeed: m.v ? (m.seed ?? null) : null };
-    case "okfTaskLauncher":
-      return { ...s, okfTaskLauncher: m.v };
     case "settingsOpen":
       return { ...s, settingsOpen: m.v };
     case "help":
@@ -809,7 +736,7 @@ export interface Actions {
   ): Promise<void>;
   refreshRemote(entry: RecentBundle): Promise<void>;
   selectBundle(root: string, folder?: string, remote?: RemoteSource): Promise<Bundle | null>;
-  openRecentBundle(entry: RecentBundle): Promise<void>;
+  openRecentBundle(entry: RecentBundle, mode?: "open" | "restore"): Promise<void>;
   pinBundle(root: string): Promise<void>;
   forgetBundle(root: string): Promise<void>;
   setSwitcher(open: boolean): void;
@@ -820,7 +747,6 @@ export interface Actions {
   setProjectionOpen(open: boolean): void;
   setBundleDetailsOpen(open: boolean): void;
   setConnectionsOpen(open: boolean): void;
-  setDelegationPlanOpen(open: boolean): void;
   /** Static new-bundle generation (see docs/features/create-bundle.md):
    *  Rust shows the parent-folder picker, writes the conformant starter, and
    *  the result opens like any picked folder. Resolves false when the user
@@ -857,14 +783,8 @@ export interface Actions {
   setLayout(mode: LayoutMode): void;
   cycleLayout(): void;
   setPaneSize(pane: "sidebar" | "reader", value: number | null): void;
-  setAgentPanelWidth(value: number | null): void;
   togglePanel(name: PanelName, value?: boolean): void;
   setPalette(open: boolean, seed?: string): void;
-  openOkfTaskLauncher(
-    origin: OkfTaskOrigin,
-    options?: { preferredTaskId?: OkfTaskId; promptDraft?: string; returnFocusId?: string },
-  ): void;
-  closeOkfTaskLauncher(options?: { restoreFocus?: boolean }): void;
   setSettingsOpen(open: boolean): void;
   setHelp(open: boolean): void;
   updateSettings(patch: Partial<Settings>): void;
@@ -987,7 +907,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    async openRecentBundle(entry) {
+    async openRecentBundle(entry, mode = "open") {
       dispatch({ t: "loading", v: true });
       try {
         // Re-grant the folder scope, then open the specific bundle (falling
@@ -997,10 +917,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           folder,
           stateRef.current.settings.scanMaxDepth,
         );
-        // A remote bundle's folder is a local cache that may have been evicted;
-        // if nothing's there, re-fetch from source (still explicit — the user
-        // clicked this recent) before giving up.
-        if (bundles.length === 0 && entry.remote) {
+        // Only an explicit open may replace an evicted cache over the network.
+        if (mode === "open" && bundles.length === 0 && entry.remote) {
           folder = (await ipc.fetchRemoteBundle(entry.remote)).folder;
           bundles = await ipc.scanBundles(
             folder,
@@ -1055,9 +973,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     setBundleDetailsOpen(open) {
       dispatch({ t: "bundleDetailsOpen", v: open });
-    },
-    setDelegationPlanOpen(open) {
-      dispatch({ t: "delegationPlanOpen", v: open });
     },
     setConnectionsOpen(open) {
       dispatch({ t: "connectionsOpen", v: open });
@@ -1154,46 +1069,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPaneSize(pane, value) {
       dispatch({ t: "paneSize", pane, v: value });
     },
-    setAgentPanelWidth(value) {
-      dispatch({ t: "agentPanelWidth", v: value });
-    },
     togglePanel(name, value) {
       dispatch({ t: "panel", name, v: value });
     },
     setPalette(open, seed) {
       dispatch({ t: "palette", v: open, seed });
-    },
-    openOkfTaskLauncher(origin, options) {
-      const current = stateRef.current;
-      const bundle = current.bundle;
-      if (!bundle || !current.activeRoot) return;
-      const request: OkfTaskLaunchRequest = {
-        requestId: crypto.randomUUID(),
-        origin,
-        ...(options?.preferredTaskId
-          ? { preferredTaskId: options.preferredTaskId }
-          : {}),
-        ...(options?.promptDraft
-          ? { promptDraft: options.promptDraft }
-          : {}),
-        ...(options?.returnFocusId
-          ? { returnFocusId: options.returnFocusId }
-          : {}),
-        openedBundleFingerprint: bundleContextFingerprint(
-          current.activeRoot,
-          bundle.concepts,
-          bundle.issues,
-        ),
-      };
-      dispatch({ t: "okfTaskLauncher", v: request });
-      dispatch({ t: "panel", name: "agent", v: true });
-    },
-    closeOkfTaskLauncher(options) {
-      const focusId = stateRef.current.okfTaskLauncher?.returnFocusId;
-      dispatch({ t: "okfTaskLauncher", v: null });
-      if (options?.restoreFocus !== false && focusId) {
-        requestAnimationFrame(() => document.getElementById(focusId)?.focus());
-      }
     },
     setSettingsOpen(open) {
       dispatch({ t: "settingsOpen", v: open });
@@ -1250,7 +1130,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const recents = await ipc.recentBundles();
       dispatch({ t: "recents", v: recents });
       if (recents.length > 0 && ipc.isTauri()) {
-        await actions.openRecentBundle(recents[0]);
+        await actions.openRecentBundle(recents[0], "restore");
       }
       // The quiet update check behind the settings-icon badge: once per launch,
       // after boot has settled, main window only (the bootTarget path above

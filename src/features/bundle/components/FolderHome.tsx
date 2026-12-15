@@ -9,6 +9,7 @@
 
 import { ChevronRight } from "lucide-react";
 import type { MouseEvent } from "react";
+import { FolderPath } from "@/features/bundle/components/FolderPath.tsx";
 import { useApp } from "@/shared/store.tsx";
 import { conceptById, indexIdForDir } from "@/shared/selectors.ts";
 import { renderMarkdown } from "@/shared/render/markdown.ts";
@@ -17,11 +18,6 @@ import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
 import { classifyBodyLinks, classifyLink } from "@/features/reader/components/Reader.tsx";
 import type { IndexEntry, IndexNode } from "@/shared/types.ts";
 import "./FolderHome.css";
-
-/** Humanize a path segment for the breadcrumb (e.g. "data-model" → "Data Model"). */
-function humanize(seg: string): string {
-  return seg.replace(/[-_]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
-}
 
 export function FolderHome({ node }: { node: IndexNode }) {
   const { state, actions } = useApp();
@@ -36,9 +32,6 @@ export function FolderHome({ node }: { node: IndexNode }) {
   const introHtml = node.intro
     ? classifyBodyLinks(renderMarkdown(node.intro, tokenIndex), fromId, bundle)
     : "";
-
-  // The directory path as breadcrumb segments; each opens that ancestor's home.
-  const segments = node.dir ? node.dir.split("/") : [];
 
   /** Open a child entry: a concept selects it; a directory opens its home. */
   function openEntry(entry: IndexEntry, e?: MouseEvent<HTMLElement>) {
@@ -68,27 +61,7 @@ export function FolderHome({ node }: { node: IndexNode }) {
   return (
     <article className="folder-home" aria-label={`${node.title} folder home`}>
       <header className="fh-header">
-        <nav className="fh-crumbs" aria-label="Breadcrumb">
-          <button
-            type="button"
-            className="fh-crumb"
-            onClick={() => actions.selectConcept(indexIdForDir(""))}
-          >
-            {bundle?.name ?? "Home"}
-          </button>
-          {segments.map((seg, i) => (
-            <button
-              key={i}
-              type="button"
-              className="fh-crumb"
-              onClick={() =>
-                actions.selectConcept(indexIdForDir(segments.slice(0, i + 1).join("/")))
-              }
-            >
-              {humanize(seg)}
-            </button>
-          ))}
-        </nav>
+        {node.dir && node.dir !== "." ? <FolderPath path={node.dir} /> : null}
         <h1 className="fh-title">
           {node.title}
           {node.synthesized && (
@@ -124,6 +97,7 @@ export function FolderHome({ node }: { node: IndexNode }) {
                   <li key={ei}>
                     <button
                       type="button"
+                      aria-label={desc ? `${entry.title} ${desc}` : entry.title}
                       className={`fh-row${isDir ? " is-dir" : ""}`}
                       onClick={(e) => openEntry(entry, e)}
                     >

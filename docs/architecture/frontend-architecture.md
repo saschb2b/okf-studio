@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Frontend Architecture
 description: How the React and TypeScript frontend is organized as a thin client over the Rust command and event surface.
 tags: [architecture, decision, frontend, state, react, typescript]
-generated: { by: claude/unrecorded, at: 2026-07-23T21:24:41+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Decision
@@ -30,9 +30,8 @@ These are pure functions of the bundle data, so they recompute only when the bun
 
 Components mirror the three panes: a sidebar (indexes, concept list, search results), a graph (renderer plus interaction layer), and a reader (rendered markdown with backlinks). Each subscribes to the shared active-concept state and to the derived stores. None reaches into another's internals.
 
-The frontend organizes code domain-first. `src/features/<domain>/` is the top-level unit. Each domain holds its own `components/` folder beside the logic (hooks, model derivations, ACP calls) that belongs to it. This keeps a feature's UI and its supporting code colocated rather than scattering them across a global `components/` tree and a parallel utilities tree. The domains are:
+The frontend organizes code domain-first. `src/features/<domain>/` is the top-level unit. Each domain holds its own `components/` folder beside the logic (hooks and model derivations) that belongs to it. This keeps a feature's UI and its supporting code colocated rather than scattering them across a global `components/` tree and a parallel utilities tree. The domains are:
 
-- `agent/`: the ACP client: connection, catalog, install, threads, local models, custom profiles, plus the agent-panel components and the staged-write review previews.
 - `git/`: repository snapshot and diff stores, the Git panel, its focus contract, and the dedicated read-only diff workspace.
 - `viz/`: visualization: the graph engine (`graph/`: backbone, community, force simulation, render model), the chart helpers (hierarchy, labels, Nivo theme), and every graph/chart component.
 - `reader/`: the concept reader, reader preferences, contextual language and resource controls, lineage panel, and peek card, plus lineage derivation.

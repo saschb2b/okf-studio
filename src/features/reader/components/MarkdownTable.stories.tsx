@@ -3,15 +3,15 @@ import { expect, within } from "storybook/test";
 import { renderMarkdown } from "@/shared/render/markdown.ts";
 import "./Reader.css";
 
-const markdown = `# Implementation record
+const markdown = `# Bundle inventory
 
-| Package | Result | Evidence and boundary |
+| Package | Status | Contents |
 | --- | --- | --- |
-| RI0 | Complete | A frozen corpus covers exact, lexical, relationship, global, temporal conflict, structured, semantic fallback, abstention, and full-context cases. |
-| RI0A | Complete | Whole-panel cases cover live-work pressure, narrow widths, long evidence, recovery, and a reachable composer. |
-| RI1 | Complete | Rust builds revision-bound manifests with deterministic section IDs, source ranges, content hashes, table context, graph metadata, fingerprints, and provider-neutral JSONL. |
-| RI4 | Complete, provider activation withheld | Typed local, configured, unavailable, degraded, and cancelled provider states are wired into routing and receipts. |
-| schema-v2-content-addressed-manifest | Experimental | A deliberately long technical identifier tests the table's horizontal overflow boundary without collapsing neighboring columns. |`;
+| Sales | Current | Daily totals by region, channel and currency, with links to the orders and refunds tables. |
+| Catalog | Draft | Product names, categories and countries where each product is available. |
+| Inventory | Current | The most recent stock count for each warehouse, with definitions for reserved and damaged units. |
+| Reports | Archived | Monthly summaries for the previous fiscal year, including the closing exchange rate. |
+| international-shipping-destinations | Experimental | Delivery windows for each warehouse and destination, measured from the date of dispatch. |`;
 
 const html = renderMarkdown(markdown);
 
@@ -47,7 +47,7 @@ export const DenseProse: Story = {
 };
 
 export const Narrow: Story = {
-  parameters: { viewport: { defaultViewport: "mobile1" } },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = canvas.getByRole("table");

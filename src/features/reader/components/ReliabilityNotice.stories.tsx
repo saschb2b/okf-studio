@@ -40,5 +40,5 @@ export const Superseded: Story = {
 
 export const Narrow: Story = {
   args: { assessment },
-  parameters: { viewport: { defaultViewport: "mobile1" } },
+  globals: { viewport: { value: "mobile1", isRotated: false } },
 };

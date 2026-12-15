@@ -135,18 +135,13 @@ describe("OKF Studio tabs and windows", () => {
     // zero-width rects, so any positive x counts as crossing — the point here
     // is the pointer wiring and the reorder-without-activation contract; the
     // midpoint geometry is covered by the dropIndexFor unit test.
-    // jsdom has no PointerEvent, which drops clientX from fireEvent.pointer*;
-    // MouseEvent carries the coordinates and React dispatches by event name.
     const overview = within(strip).getByRole("tab", { name: "Overview" });
-    fireEvent(
-      overview,
-      new MouseEvent("pointerdown", { button: 0, clientX: 0, bubbles: true }),
-    );
-    fireEvent(
-      overview,
-      new MouseEvent("pointermove", { clientX: 100, bubbles: true }),
-    );
-    fireEvent(overview, new MouseEvent("pointerup", { bubbles: true }));
+    // Synthetic events do not register an active pointer with the browser.
+    const capture = vi.spyOn(overview, "setPointerCapture").mockImplementation(() => {});
+    fireEvent.pointerDown(overview, { pointerId: 1, button: 0, clientX: 0 });
+    expect(capture).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(overview, { pointerId: 1, clientX: 100 });
+    fireEvent.pointerUp(overview, { pointerId: 1 });
 
     const tabs = within(strip).getAllByRole("tab");
     expect(tabs.map((t) => t.textContent)).toEqual(["Graph View", "Overview"]);

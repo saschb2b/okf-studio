@@ -3,7 +3,7 @@ type: Feature
 title: Design-System Rendering
 description: Render an ODSF bundle's design artifacts (token swatches/specimens/scales, design status, and live HTML example previews) natively in the reader.
 tags: [feature, odsf, design-system, tokens, reader]
-generated: { by: claude/unrecorded, at: 2026-07-13T19:42:50Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -52,7 +52,7 @@ A linked **stylesheet** (`.css`) has no rendered form, so the reader shows it as
 
 # What it deliberately is not
 
-- **Not a direct editor.** The rendering surface never mutates tokens or assets. An agent thread may propose reviewed Markdown changes through the ordinary staged-write flow. It cannot alter a live preview, and it cannot bypass validation and Apply (see the [read-only principle](../product/principles.md)).
+- **Read-only examples.** Displaying a token table or example leaves the files unchanged.
 - **Not a component runtime.** Example assets are vanilla HTML/CSS Studio renders as-is. Nothing executes React, Vue, or web components, which matches ODSF's own non-goals.
 - **Not ODSF-exclusive.** The same machinery renders tokens/examples on any OKF bundle that happens to carry them. ODSF is just the profile that standardizes the shape.
 

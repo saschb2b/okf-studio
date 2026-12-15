@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Dialog } from "@base-ui/react/dialog";
-import { BookOpenText, Bot, Database, Download, Palette, Settings2 } from "lucide-react";
+import { BookOpenText, Download, Palette, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import {
@@ -20,8 +20,6 @@ const sections = [
   { id: "general", label: "General", description: "Bundle discovery and local defaults.", icon: Settings2 },
   { id: "appearance", label: "Appearance", description: "Theme and motion.", icon: Palette },
   { id: "reading", label: "Reading", description: "Concept reader preferences.", icon: BookOpenText },
-  { id: "agents", label: "Agents", description: "Agent attention and methods.", icon: Bot },
-  { id: "knowledge", label: "Knowledge", description: "Bundle-scoped knowledge controls.", icon: Database },
   { id: "updates", label: "Updates", description: "Explicit application updates.", icon: Download },
 ] as const satisfies readonly SettingsNavigationItem[];
 

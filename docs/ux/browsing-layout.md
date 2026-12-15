@@ -3,7 +3,7 @@ type: UX Flow
 title: Browsing Layout
 description: The three-pane workspace (sidebar, graph, reader) and how selection keeps them in sync.
 tags: [ux, layout]
-generated: { by: claude/unrecorded, at: 2026-07-24T12:00:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # The three panes
@@ -22,7 +22,7 @@ generated: { by: claude/unrecorded, at: 2026-07-24T12:00:00Z }
 - Far left, the Activity Bar. A persistent vertical icon rail (the VS Code / Zed pattern) that stays put whether or not the sidebar is open. Its top opens [Bundle Home](../features/bundle-home.md), then holds the view switchers: *Navigate* (the [index tree](../features/navigation.md)) and *Filter* (type/tag [filters](../features/search-and-filter.md)). Clicking a view opens the sidebar to that lens, and clicking the active view collapses the sidebar. A dot on the Filter icon flags an active filter even while hidden. Its foot pins the app's global actions, Keyboard shortcuts and [Settings](settings.md) (`Ctrl/Cmd + ,`). That is where native desktop apps put "Manage"-style entries, rather than floating a gear in the title bar. When a new release is available, the Settings gear carries a small warning-colored dot that leads to the [Updates category](settings.md). The dot announces itself once with a brief ping, then stays still. Visiting the category clears the dot for that version.
 - Sidebar. The active lens's content sits under a pinned search box: either the [index tree](../features/navigation.md) or the type/tag [filters](../features/search-and-filter.md). Navigation and filtering never share one long scroll. The Activity Bar collapses it. Switching *bundles* lives in the top-left [Bundle Switcher](../features/bundle-switcher.md), not here.
 - Center, the Graph. The [Graph View](../features/graph-view.md), focused on the selected concept by default.
-- Right, the Reader. The [Concept Reader](../features/concept-reader.md) for the selected concept, a pane weighted co-equal with the graph. It is a reading surface: a centered, comfortable prose column with a quiet right context rail (outline, relationships, details). The rail collapses when space is tight, for example in split mode, where the graph already supplies relationship context. A tab strip sits sticky above the document when two or more concepts are open ([multi-view](../proposals/multi-view.md)). Each tab shows its concept's type dot + title, closes by × or middle-click, and drags sideways to reorder (live swap at the neighbor's midpoint). The strip's trailing control undocks the active tab into its own window. Below two tabs the strip does not exist, so a single-document session carries no extra chrome.
+- Right, the Reader. The [Concept Reader](../features/concept-reader.md) for the selected concept, the larger pane in a fresh split. It is a reading surface: a centered, comfortable prose column with a quiet right context rail (outline, relationships, details). The rail collapses when space is tight, for example in split mode, where the graph already supplies relationship context. A tab strip sits sticky above the document when two or more concepts are open ([multi-view](../proposals/multi-view.md)). Each tab shows its concept's type dot + title, closes by × or middle-click, and drags sideways to reorder (live swap at the neighbor's midpoint). The strip's trailing control undocks the active tab into its own window. Below two tabs the strip does not exist, so a single-document session carries no extra chrome.
 
 # Synced selection
 
@@ -32,11 +32,13 @@ One shared "active concept" exists per window. Selecting it anywhere (a graph no
 
 A tab can undock into its own OS window, the browser tear-off, for a second monitor or a reference kept beside the main workspace. The new window runs the full app on the same bundle. It boots reader-only with the sidebar tucked away (a "document window"), but it has all the chrome and can grow back into a full workspace.
 
-Windows are independent, with no cross-window selection sync, while [live reload](../features/live-reload.md) broadcasts to every window. If two windows stage changes against the same bundle, transaction base and revision checks let the first valid apply proceed. They reject the stale transaction instead of silently overwriting it. See the [multi-view proposal](../proposals/multi-view.md).
+Each window has its own selection. [Live reload](../features/live-reload.md) broadcasts file changes to every open window. See [multi-view navigation](../proposals/multi-view.md).
 
 # Layout modes
 
-The workspace has three layout modes: split (default, graph + reader co-equal), reader-only, and graph-only. A segmented control in the top bar switches between them, as does the [keyboard](keyboard-shortcuts.md) (`Ctrl/Cmd + 1/2/3`, `\` to cycle). In split mode the panes are resizable with draggable, keyboard-operable dividers (double-click to reset). The app persists the chosen mode and the pane sizes. The reader keeps a comfortable measure cap so wide prose stays readable.
+Split view gives the reader 1.35 parts for each part of graph width after the sidebar and dividers. The default sidebar is 252 pixels. A divider drag saves a custom width. Reader only and Graph only each give one view the remaining space.
+
+Below 760 pixels the workspace shows one view at a time. Split defaults to reading unless the reader was collapsed. Navigate or Filter opens a temporary sidebar. Selecting a page or pressing Escape closes it. Resizing alone preserves the desktop layout and sidebar preference. At 640 pixels and below, the search and history controls move below the window controls.
 
 # Chrome: the custom title bar
 
@@ -50,6 +52,4 @@ The window runs borderless, with native title-bar decorations off (see [Theming]
 
 # Chrome: the status bar
 
-The right side ends with the [Agent Panel](../features/agent-panel.md) opener. It remains present without an open bundle and toggles the right-docked agent workspace. When a bundle is open, the same region also carries [Integrated Git](git-workflow.md): its opener shows the current branch and ahead/behind counts when available. Git and Agent are mutually exclusive docks, preserving one main workspace and one auxiliary panel.
-
-A thin status bar spans the bottom of the window (the VS Code pattern). It now holds only persistent workspace-panel controls: Git, Lineage, Log, and Agent. Bundle size, format, and conformance no longer repeat there. The title bar's adjacent Share and Info actions give them a clearer bundle-level home. The same **Bundle details** dialog remains available from the [command palette](../features/command-palette.md).
+The bottom bar opens [Git](../features/integrated-git.md), [Lineage](../features/lineage.md) and the [change log](../features/log-view.md). Long branch names truncate with the full name available on hover.

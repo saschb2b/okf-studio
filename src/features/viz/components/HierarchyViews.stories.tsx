@@ -91,7 +91,6 @@ function HierarchyView({ view, rootId, dimmed }: HierarchyStoryProps) {
     dimmedIds: new Set(dimmed),
     colorForType: (type: string) => palette.color(type),
     colors: readVizColors(),
-    dark,
     labelScale: 1,
     reduceMotion: true,
   };

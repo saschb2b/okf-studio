@@ -76,9 +76,7 @@ export function TabStrip() {
   function onTabPointerDown(e: PointerEvent<HTMLButtonElement>, tabId: number) {
     if (e.button !== 0) return;
     dragRef.current = { tabId, startX: e.clientX, dragging: false };
-    // jsdom has no pointer capture; the gesture degrades to click-only there.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- the DOM lib types it as always-present, but jsdom omits it
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
   }
   function onTabPointerMove(e: PointerEvent<HTMLButtonElement>, tabId: number) {
     const d = dragRef.current;

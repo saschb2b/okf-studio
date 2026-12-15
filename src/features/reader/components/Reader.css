@@ -65,23 +65,6 @@
   color: var(--text);
 }
 
-/* Breadcrumb: the concept's place in the bundle (orientation, not links yet). */
-.reader-crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  font-size: var(--fs-xs);
-  color: var(--text-dim);
-}
-.reader-crumbs .crumb {
-  white-space: nowrap;
-}
-.reader-crumbs .crumb + .crumb::before {
-  content: "/";
-  margin: 0 var(--space-6);
-  opacity: 0.6;
-}
-
 /* One quiet meta line above the title — plain text with · separators instead
    of a row of pill chips (three competing pill treatments read as noise). The
    type keeps its palette color as a small dot, the same encoding the Filter
@@ -130,6 +113,7 @@
 
 .concept-reader h1 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: calc(var(--fs-xl) * var(--reader-scale, 1));
   line-height: 1.2;
   letter-spacing: -0.01em;
@@ -238,7 +222,6 @@
   overflow-wrap: anywhere;
 }
 
-.reader-header-actions,
 .reader-resource-actions {
   display: flex;
   flex-wrap: wrap;
@@ -246,37 +229,14 @@
   align-items: center;
 }
 
-.reader-header-actions {
-  justify-content: flex-end;
-  margin-inline-start: auto;
-}
-
-/* Controls that share a job sit tighter to each other than to the next group,
-   so the row reads as two sets rather than one undifferentiated queue. */
 .reader-action-group {
+  margin-inline-start: auto;
   display: inline-flex;
   gap: var(--space-4);
   align-items: center;
 }
 
-.reader-action-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-}
-
-/* The divider earns nothing once the row wraps. Keyed to the READER PANE, not
-   the window: in the split layout the pane can be narrow while the window is
-   wide, and the rest of this file already sizes off the same container. */
-@container (max-width: 640px) {
-  .reader-action-divider {
-    display: none;
-  }
-}
-
-.reader-okf-task,
-.reader-speed-read,
-.reader-resource-agent {
+.reader-speed-read {
   display: inline-flex;
   gap: var(--space-6);
   align-items: center;
@@ -289,17 +249,9 @@
   cursor: pointer;
 }
 
-.reader-okf-task:hover,
-.reader-speed-read:hover,
-.reader-resource-agent:hover {
+.reader-speed-read:hover {
   color: var(--text);
   background: var(--ghost-hover);
-}
-
-.reader-resource-agent {
-  min-width: 28px;
-  justify-content: center;
-  padding-inline: var(--space-6);
 }
 
 .concept-id {
@@ -1147,4 +1099,16 @@ button.typed-rel-link:hover {
   text-decoration: line-through;
   cursor: default;
   overflow-wrap: anywhere;
+}
+
+@container (max-width: 400px) {
+  .reader-labels > * + *::before {
+    content: none;
+  }
+  .concept-reader {
+    padding: var(--space-16);
+  }
+  .reader-speed-read .kbd {
+    display: none;
+  }
 }

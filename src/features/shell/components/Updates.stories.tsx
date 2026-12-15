@@ -31,6 +31,7 @@ export const Ubuntu: Story = {
     const screen = within(canvasElement.ownerDocument.body);
     const button = await screen.findByRole("button", { name: "Update to v1.2.3" });
     await waitFor(() => expect(button).toBeVisible());
+    await expect(screen.getByRole("heading", { name: /^OKF Studio v[0-9]+\./ })).toBeVisible();
   },
 };
 

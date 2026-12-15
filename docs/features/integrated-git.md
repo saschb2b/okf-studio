@@ -3,12 +3,12 @@ type: Feature
 title: Integrated Git
 description: Review, stage, commit, inspect history, and explicitly synchronize the repository around an OKF bundle.
 tags: [feature, git, repository, review]
-generated: { by: claude/unrecorded, at: 2026-07-19T18:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Why this exists
 
-OKF work is usually repository work. Studio applying a reviewed agent revision does not finish it. The user still needs to understand the repository delta, choose what belongs together, and create a durable checkpoint. Sending that loop to another application breaks the connection between the knowledge under review and the files that record it.
+When a bundle lives in a repository, maintainers can inspect the changed files, group edits and record a commit without leaving the reader.
 
 Integrated Git keeps the ordinary repository loop beside the bundle. It is not a hosting client or a history editor. It covers the frequent path from "these knowledge files changed" to "this exact set is committed". Rebase, merge resolution, branching, stash, cherry-pick, and other advanced operations stay with a terminal or editor.
 
@@ -27,7 +27,7 @@ Conflicts remain at the top of Changes and block commit. Studio explains that re
 
 The installed Git executable is authoritative. Studio parses Git's machine-readable output into closed states instead of inferring repository state in React. A Rust watcher observes the granted working tree plus its Git index, HEAD, and refs, coalesces event bursts, and invalidates the panel. External terminal staging, commits, checkouts, and fetches therefore appear without reopening the bundle.
 
-The panel opens from the status bar, the command palette, or `Ctrl/Cmd + Shift + G`. Git and Agent are mutually exclusive right docks so the main workspace never gets squeezed between two auxiliary panels. `Ctrl/Cmd + Enter` commits from the message field when the current commit action is valid.
+The panel opens from the status bar, the command palette, or `Ctrl/Cmd + Shift + G`. `Ctrl/Cmd + Enter` commits from the message field when the current commit action is valid.
 
 # Boundaries
 

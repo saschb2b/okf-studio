@@ -5,9 +5,10 @@
 // side in reader-only mode and falls below the article when space is tight (the
 // split layout, or a narrow pane). See docs/features/concept-reader.md.
 
-import { Gauge, Sparkles, X } from "lucide-react";
+import { Gauge, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FocusEvent, MouseEvent, ReactNode } from "react";
+import { FolderPath } from "@/features/bundle/components/FolderPath.tsx";
 import { useActiveConcept, useApp } from "@/shared/store.tsx";
 import { titleOf, conceptById, indexIdForDir, indexNodeForId } from "@/shared/selectors.ts";
 import { FolderHome } from "@/features/bundle/components/FolderHome.tsx";
@@ -48,7 +49,6 @@ import {
   ConceptComputation,
   hasComputation,
 } from "@/features/reader/components/ConceptComputation.tsx";
-import { ConceptActionsMenu } from "@/features/reader/components/ConceptActionsMenu.tsx";
 import { TypedRelationships } from "@/features/reader/components/TypedRelationships.tsx";
 import { ReliabilityNotice } from "@/features/reader/components/ReliabilityNotice.tsx";
 import { EvidencePanel } from "@/features/reader/components/EvidencePanel.tsx";
@@ -167,11 +167,6 @@ export function classifyBodyLinks(html: string, fromId: string, bundle: Bundle |
     }
   }
   return tpl.innerHTML;
-}
-
-/** Humanize a path segment for the breadcrumb (e.g. "data-model" → "Data Model"). */
-function humanize(seg: string): string {
-  return seg.replace(/[-_]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
 }
 
 /** Whether a raw image src is an external URL (vs a bundle-relative path). */
@@ -642,8 +637,6 @@ export function Reader() {
   const appliesTo = conceptAppliesTo(c);
   // Side rail in reader-only mode; otherwise (split / narrow) it falls below.
   const railSide = state.layout === "reader";
-  // Breadcrumb: the concept's directory path (its place in the bundle).
-  const crumbs = c.id.includes("/") ? c.id.split("/").slice(0, -1) : [];
 
   // Rail rows and body links route through one opener: plain click navigates
   // the current tab; Ctrl/Cmd+click opens a background tab (add Shift to also
@@ -786,70 +779,27 @@ export function Reader() {
           {/* Top row: breadcrumb at the left, reading-preferences ("Aa") at the
               right — reading options live with the content, not the title bar. */}
           <div className="reader-header-top">
-            {crumbs.length > 0 ? (
-              <nav className="reader-crumbs" aria-label="Breadcrumb">
-                {crumbs.map((seg, i) => (
-                  <span key={i} className="crumb">
-                    {humanize(seg)}
-                  </span>
-                ))}
-              </nav>
-            ) : (
-              <span />
-            )}
-            {/* Two chunks, not one row of five. A toolbar stops being scanned
-                somewhere past three or four peers, and the fix is to group by
-                job and push the infrequent actions one click away rather than
-                to shrink everything: reading controls first (this is a reader),
-                the agent action next, and the rare reviewed transactions —
-                Move, Retire — behind the overflow at the right edge. See
-                docs/features/concept-reader.md. */}
-            <div className="reader-header-actions">
-              <div className="reader-action-group" role="group" aria-label="Reading">
-                {/* Speed reading needs a visible way in, not only the `S` key
-                    and a control inside the "Aa" popover — a mode nobody can
-                    see is a mode nobody starts. This runs the focus player;
-                    guided pacing and the pace itself stay in the popover. */}
-                <button
-                  id="reader-speed-read"
-                  type="button"
-                  className="reader-speed-read"
-                  aria-label="Speed-read this concept"
-                  title="Speed-read this concept (S)"
-                  onClick={() => setSpeedRequest({ conceptId: c.id, mode: "focus" })}
-                >
-                  <Gauge size={14} aria-hidden="true" />
-                  Speed read
-                  {/* The key printed on the control, per the cap convention in
-                      shared/styles/chrome.css: a boxed .kbd names a key someone
-                      should press, so it need not be looked up on the sheet. */}
-                  <kbd className="kbd" aria-hidden="true">
-                    S
-                  </kbd>
-                </button>
-                <ReaderPrefs
-                  onStartSpeedRead={(mode) => setSpeedRequest({ conceptId: c.id, mode })}
-                />
-              </div>
-              <span className="reader-action-divider" aria-hidden="true" />
+            <FolderPath path={c.id} />
+            <div className="reader-action-group" role="group" aria-label="Reading">
               <button
-                id="reader-okf-task"
+                id="reader-speed-read"
                 type="button"
-                className="reader-okf-task"
-                onClick={() => actions.openOkfTaskLauncher({
-                  kind: "concept",
-                  id: `concept:${c.id}`,
-                  title: c.title,
-                  conceptId: c.id,
-                }, { returnFocusId: "reader-okf-task" })}
+                className="reader-speed-read"
+                aria-label="Speed-read this concept"
+                title="Speed-read this concept (S)"
+                onClick={() => setSpeedRequest({ conceptId: c.id, mode: "focus" })}
               >
-                <Sparkles size={14} aria-hidden="true" />
-                Work with agent
+                <Gauge size={14} aria-hidden="true" />
+                Speed read
+                {/* The key printed on the control, per the cap convention in
+                    shared/styles/chrome.css: a boxed .kbd names a key someone
+                    should press, so it need not be looked up on the sheet. */}
+                <kbd className="kbd" aria-hidden="true">
+                  S
+                </kbd>
               </button>
-              <ConceptActionsMenu
-                bundle={bundle}
-                concept={c}
-                onSelectConcept={(conceptId) => actions.selectConcept(conceptId)}
+              <ReaderPrefs
+                onStartSpeedRead={(mode) => setSpeedRequest({ conceptId: c.id, mode })}
               />
             </div>
           </div>
@@ -883,7 +833,7 @@ export function Reader() {
           </div>
           <h1>{c.title}</h1>
           {c.description && <p className="desc">{c.description}</p>}
-          <ReliabilityNotice assessment={reliability} />
+          {reliability.state !== "current" && <ReliabilityNotice assessment={reliability} />}
           <AccessNotice hints={accessHints} />
 
           {c.tags.length > 0 && (
@@ -947,6 +897,8 @@ export function Reader() {
             </ul>
           </nav>
         )}
+
+        {reliability.state === "current" && <ReliabilityNotice assessment={reliability} />}
 
         <TypedRelationships
           bundle={bundle}
@@ -1015,24 +967,6 @@ export function Reader() {
                       }}
                     >
                       {c.resource}
-                    </button>
-                    <button
-                      id="reader-resource-okf-task"
-                      type="button"
-                      className="reader-resource-agent"
-                      aria-label={`Use ${c.resource} with an OKF agent`}
-                      onClick={() => {
-                        if (!c.resource) return;
-                        actions.openOkfTaskLauncher({
-                          kind: "citation",
-                          id: `citation:${c.id}:${c.resource}`,
-                          title: c.title,
-                          conceptId: c.id,
-                          url: c.resource,
-                        }, { returnFocusId: "reader-resource-okf-task" });
-                      }}
-                    >
-                      <Sparkles size={13} aria-hidden="true" />
                     </button>
                   </span>
                 </dd>

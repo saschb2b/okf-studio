@@ -3,7 +3,7 @@ type: Feature
 title: Bundle Connections
 description: Resolve external knowledge, exchange portable relationships, and inspect optional conventions from the surface where each task is used.
 tags: [feature, interoperability, connections, multilingual, json-ld, sidecars]
-generated: { by: claude/unrecorded, at: 2026-07-23T21:24:41+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 language: en
 sidecars:
   assets/interop-sample.json:
@@ -49,7 +49,7 @@ The Relationship exchange tab reports the portable and unsupported subsets befor
 
 **Export JSON-LD** projects the subset of profile-typed relationships that also have a portable Markdown link and an existing local target. The document contains source and target concept IDs, profile namespace, relationship type, bundle revision, and a loss report. It does not turn JSON-LD into an alternate OKF syntax.
 
-**Preview JSON-LD import** reads at most 2 MiB from an explicit native file choice. It accepts only that declared relationship subset, reports malformed or unsupported items with JSON paths, and writes nothing. A later import that changes Markdown requires a separately designed reviewed authoring transaction.
+**Preview JSON-LD import** reads at most 2 MiB from a native file choice. It accepts the declared relationship subset, reports unsupported items with JSON paths and leaves the bundle unchanged.
 
 The user cannot save an export inside the open bundle. The round-trip fixture proves that the declared subset survives and every rejected construct remains visible.
 
@@ -63,7 +63,7 @@ Studio inventories three observed conventions:
 | Filename suffix | A final language-shaped suffix such as `.de` | Visible without frontmatter parsing | A base rename can split the set |
 | Translation reference | `language` plus `translation_of` | Explicit base identity with ordinary concept files | Safe Move does not rewrite this producer field |
 
-When the active concept belongs to a detected set, its reader header shows a language selector that opens the chosen sibling through ordinary concept navigation. Search, retrieval, projection, and every other consumer continue to treat each variant as an ordinary concept. Studio does not select a default convention because link, rename, and complete projection behavior have not passed the adoption gate together.
+When the active concept belongs to a detected set, its reader header shows a language selector that opens the chosen sibling through ordinary concept navigation. Search, projection, and every other consumer continue to treat each variant as an ordinary concept. Studio does not select a default convention because link, rename, and complete projection behavior have not passed the adoption gate together.
 
 The built-in bundle dogfoods the translation-reference form through the German [Interoperabilitätslabor](interoperability-lab.de.md).
 

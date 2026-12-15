@@ -70,10 +70,11 @@ function ActivityButton({
   );
 }
 
-export function ActivityBar() {
+export function ActivityBar({ compact = false }: { compact?: boolean }) {
   const { state, actions } = useApp();
   const filterActive = state.hiddenTypes.length > 0 || state.activeTag !== null;
-  const sidebarOpen = state.panels.sidebar;
+  const panel = compact ? "navigation" : "sidebar";
+  const sidebarOpen = state.panels[panel];
   // A new release the user hasn't acknowledged yet: warn dot on the gear
   // (SteamOS-style), named in the tooltip and the accessible label. The trail
   // continues inside Settings on the Updates nav item.
@@ -83,10 +84,10 @@ export function ActivityBar() {
   // already-visible view collapses the sidebar.
   function selectLens(lens: Lens) {
     if (!sidebarOpen) {
-      actions.togglePanel("sidebar", true);
+      actions.togglePanel(panel, true);
       actions.setLens(lens);
     } else if (state.lens === lens) {
-      actions.togglePanel("sidebar", false);
+      actions.togglePanel(panel, false);
     } else {
       actions.setLens(lens);
     }

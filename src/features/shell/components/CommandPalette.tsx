@@ -28,13 +28,10 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useApp } from "@/shared/store.tsx";
-import { focusAgentPanel, focusAgentPanelOpener } from "@/features/agent/agentPanelFocus.ts";
 import { focusGitPanel, focusGitPanelOpener } from "@/features/git/gitPanelFocus.ts";
 import type { Concept } from "@/shared/types.ts";
 import { scoreFields, scoreQuery, segment, type RecordMatch } from "@/features/shell/paletteSearch.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import { OKF_TASKS } from "@/features/agent/taskContext.ts";
-import { tasksForOkfOrigin, type OkfTaskOrigin } from "@/features/agent/taskLauncher.ts";
 import "@/shared/styles/chrome.css";
 import "@/shared/styles/baseui.css";
 import "./CommandPalette.css";
@@ -226,14 +223,6 @@ export function CommandPalette() {
     },
     {
       kind: "action",
-      id: "act:delegation-plan",
-      label: "Plan delegated work",
-      hint: "",
-      needs: "bundle",
-      run: () => actions.setDelegationPlanOpen(true),
-    },
-    {
-      kind: "action",
       id: "act:bundle-connections",
       label: "Manage bundle connections",
       hint: "",
@@ -319,18 +308,6 @@ export function CommandPalette() {
       hint: "",
       needs: "bundle",
       run: () => actions.setVizView("pack"),
-    },
-    {
-      kind: "action",
-      id: "act:agent",
-      label: "Toggle agent panel",
-      hint: "",
-      suggested: true,
-      run: () => {
-        actions.togglePanel("agent");
-        if (state.panels.agent) focusAgentPanelOpener();
-        else focusAgentPanel();
-      },
     },
     {
       kind: "action",
@@ -435,55 +412,6 @@ export function CommandPalette() {
         .slice(0, TEXT_LIMIT)
     : [];
 
-  const taskConcept = needle
-    ? conceptHits[0]?.concept ?? textHits[0]?.concept
-    : byId.get(state.activeConceptId ?? "");
-  const taskOrigin: OkfTaskOrigin | null = taskConcept
-    ? {
-        kind: needle ? "search-result" : "concept",
-        id: `${needle ? "search" : "concept"}:${taskConcept.id}`,
-        title: taskConcept.title,
-        conceptId: taskConcept.id,
-      }
-    : null;
-  const taskActions: ActionItem[] = taskOrigin
-    ? tasksForOkfOrigin(taskOrigin).map((taskId) => ({
-        kind: "action",
-        id: `task:${taskId}:${taskOrigin.id}`,
-        label: `${OKF_TASKS[taskId].title}: ${taskOrigin.title}`,
-        hint: "OKF task",
-        run: () => actions.openOkfTaskLauncher(taskOrigin, {
-          preferredTaskId: taskId,
-          returnFocusId: "topbar-search",
-        }),
-      }))
-    : [];
-  const matchingIssue = taskConcept
-    ? state.bundle?.issues.find((issue) => issue.conceptId === taskConcept.id)
-    : undefined;
-  if (matchingIssue) {
-    const issueOrigin: OkfTaskOrigin = {
-      kind: "validation-finding",
-      id: `validation:${matchingIssue.level}:${taskConcept?.id}:${matchingIssue.message}`,
-      title: taskConcept?.title ?? "Validation finding",
-      issue: matchingIssue,
-    };
-    taskActions.unshift({
-      kind: "action",
-      id: `task:okf-repair:${issueOrigin.id}`,
-      label: `Repair validation issue: ${taskConcept?.title}`,
-      hint: "OKF task",
-      run: () => actions.openOkfTaskLauncher(issueOrigin, {
-        preferredTaskId: "okf-repair",
-        returnFocusId: "topbar-search",
-      }),
-    });
-  }
-
-  // Ranked the same way concepts are, so a strong action match and a strong
-  // concept match are comparable when the groups are ordered below. With no
-  // query only the suggested few lead, because nineteen commands is not a
-  // starting point — it is a list to escape from.
   const rankedActions: { item: ActionItem; score: number }[] = needle
     ? available
         .map((a) => ({ item: a, score: scoreQuery(a.label, needle).score }))
@@ -492,15 +420,6 @@ export function CommandPalette() {
     : available.filter((a) => a.suggested).map((item) => ({ item, score: 0 }));
   const actionHits: ActionItem[] = rankedActions.map(({ item }) => item);
 
-  // Group order. With a query the two competing groups are ordered by their own
-  // best match, so typing "agent" leads with the Agent Panel concept rather
-  // than with whichever action happened to be declared first.
-  //
-  // Two orderings are NOT left to the score. Recent leads the zero state
-  // because that is what a launcher opened without a query is for. And OKF
-  // tasks always follow Concepts, never lead: the spec's rule is that Enter
-  // opens the best navigation match instead of unexpectedly starting agent
-  // work, and a task row scoring well must not take the first slot.
   const groups: Group[] = [];
   if (!needle) {
     if (recentItems.length) groups.push({ value: "Recent", items: recentItems });
@@ -516,13 +435,6 @@ export function CommandPalette() {
     ranked.sort((a, b) => b.score - a.score);
     for (const { group } of ranked) {
       groups.push(group);
-      // Task shortcuts sit with the concept they act on.
-      if (group.value === "Concepts" && taskActions.length) {
-        groups.push({ value: "OKF tasks", items: taskActions });
-      }
-    }
-    if (!conceptHits.length && taskActions.length) {
-      groups.push({ value: "OKF tasks", items: taskActions });
     }
     if (textHits.length) groups.push({ value: "In text", items: textHits });
   }
@@ -611,6 +523,9 @@ export function CommandPalette() {
                       <Autocomplete.Item
                         key={`${item.kind}:${item.id}`}
                         value={item}
+                        aria-label={item.kind === "concept"
+                          ? `${item.concept.title} ${item.concept.type} ${item.concept.id}`
+                          : undefined}
                         className="palette-item"
                         onClick={(e) => activate(item, e)}
                       >

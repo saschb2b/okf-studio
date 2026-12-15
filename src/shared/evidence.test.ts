@@ -1,59 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  durableProvenanceFromSource,
   inspectConceptEvidence,
   materializeEvidenceFootnotes,
-  provenanceFrontmatter,
 } from "@/shared/evidence.ts";
 
-const receipt = {
-  schemaVersion: 1 as const,
-  adapterId: "openapi",
-  adapterVersion: 2,
-  discovery: "url" as const,
-  origin: "https://example.com/openapi.json#section",
-  mediaType: "application/json",
-  sourceFingerprint: `sha256-${"a".repeat(64)}`,
-  evidenceFingerprint: `sha256-${"b".repeat(64)}`,
-  refreshFingerprint: `source-refresh-v1-${"c".repeat(64)}`,
-  trust: "untrusted" as const,
-  diagnostics: [],
-};
-
 describe("durable evidence", () => {
-  it("maps an adapter receipt to stable profile frontmatter", () => {
-    const provenance = durableProvenanceFromSource("spec", {
-      title: "API spec",
-      content: "{}",
-      sourceDigest: "a".repeat(64),
-      adapterReceipt: receipt,
-    }, "2026-07-23T18:00:00Z");
-
-    expect(provenance).toMatchObject({
-      id: "spec",
-      uri: "https://example.com/openapi.json",
-      observedAt: "2026-07-23T18:00:00Z",
-      sourceDigest: `sha256-${"a".repeat(64)}`,
-      evidenceDigest: `sha256-${"b".repeat(64)}`,
-      adapterId: "openapi",
-      adapterVersion: 2,
-    });
-    expect(provenanceFrontmatter(provenance!)).toMatchObject({
-      observed_at: "2026-07-23T18:00:00Z",
-      adapter: { id: "openapi", version: 2 },
-    });
-  });
-
   it("redacts absolute local paths while retaining a useful filename", () => {
-    const local = durableProvenanceFromSource("brief", {
-      title: "private.md",
-      content: "Evidence",
-      adapterReceipt: {
-        ...receipt,
-        discovery: "file",
-        origin: "/home/person/secret/private.md",
+    const { provenance: [local] } = inspectConceptEvidence({
+      provenance: {
+        brief: {
+          title: "private.md",
+          discovery: "file",
+          origin: "/home/person/secret/private.md",
+          observed_at: "2026-07-23T18:00:00Z",
+        },
       },
-    }, "2026-07-23T18:00:00Z");
+    }, "");
 
     expect(local).toMatchObject({
       origin: "private.md",

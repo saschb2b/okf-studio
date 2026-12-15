@@ -3,7 +3,7 @@ type: Feature
 title: Bundle Home
 description: Resume active concepts, review authored change activity, handle deterministic attention items, and return to repository work.
 tags: [feature, home, activity, maintenance, git, navigation]
-generated: { by: claude/unrecorded, at: 2026-07-23T21:24:41+02:00 }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # User job
@@ -24,7 +24,7 @@ This is a bundle-authored history, not an operating-system audit. Studio does no
 
 Home first lists unique concepts active in the current tab session and its navigation history. On a newly opened session, it falls back to the newest authored concept timestamps. Selecting a row leaves Home and opens that concept through the shared graph, reader, and navigation selection.
 
-This current-session behavior does not create another persistent memory store. Cross-session task records remain owned by [Inspectable Workspace Memory](workspace-memory.md).
+The recent concepts list lasts for the current session.
 
 ## Needs attention
 
@@ -34,7 +34,7 @@ The maintenance queue contains only deterministic findings with a direct next st
 - Concepts with broken links open at the affected concept.
 - Unlinked concepts open individually, with a route to the graph when the bounded preview omits more.
 
-The queue is not a second conformance summary. [Bundle details](metadata-inspector.md) owns the at-a-glance status; Home translates current findings into work. Optional external sources, relationship exchange, language conventions, and companion resources stay in [Bundle Connections](interoperability-lab.md) and the active concept reader. Home does not run that full filesystem-backed report while opening. [Knowledge Health](knowledge-health.md) remains the deeper advisory analysis and does not silently add heuristic items here.
+[Bundle details](metadata-inspector.md) summarizes current conformance. [Bundle Connections](interoperability-lab.md) handles external references, relationship exchange, language conventions and companion resources.
 
 ## Work in progress
 

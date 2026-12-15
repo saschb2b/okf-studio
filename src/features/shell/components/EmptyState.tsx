@@ -13,8 +13,29 @@ import "./EmptyState.css";
 export function EmptyState() {
   const { state, actions } = useApp();
 
-  // Scanning — a cancelable walk; the app stays responsive.
-  if (state.loading) {
+  return (
+    <StartScreen
+      loading={state.loading}
+      error={state.error}
+      emptyFolder={state.bundles.length ? null : state.folder}
+      openFolder={() => void actions.openFolder()}
+      createBundle={() => actions.setCreateOpen(true)}
+      openRemote={(url) => actions.setRemoteOpen(true, url)}
+    />
+  );
+}
+
+export function StartScreen({
+  loading, error, emptyFolder, openFolder, createBundle, openRemote,
+}: {
+  loading: boolean;
+  error: string | null;
+  emptyFolder: string | null;
+  openFolder: () => void;
+  createBundle: () => void;
+  openRemote: (url?: string) => void;
+}) {
+  if (loading) {
     return (
       <main className="empty" role="status" aria-live="polite">
         <span className="spinner" aria-hidden="true" />
@@ -24,12 +45,12 @@ export function EmptyState() {
   }
 
   // Failure — permission denied, path gone, or an unreadable folder.
-  if (state.error) {
+  if (error) {
     return (
       <main className="empty" role="alert">
         <h2>Couldn’t open that folder</h2>
-        <p className="empty-err">{state.error}</p>
-        <button className="btn primary" onClick={() => void actions.openFolder()}>
+        <p className="empty-err">{error}</p>
+        <button className="btn primary" onClick={openFolder}>
           Try another folder
         </button>
       </main>
@@ -37,7 +58,7 @@ export function EmptyState() {
   }
 
   // A folder was chosen, but no OKF bundle was detected inside it.
-  if (state.folder && state.bundles.length === 0) {
+  if (emptyFolder) {
     return (
       <main className="empty">
         <h2>No OKF bundles found</h2>
@@ -46,12 +67,12 @@ export function EmptyState() {
           with a non-empty <code>type</code> in its YAML frontmatter. Point
           Studio at a folder that contains one.
         </p>
-        <p className="empty-path muted">{state.folder}</p>
+        <p className="empty-path muted">{emptyFolder}</p>
         <div className="hero-cta">
-          <button className="btn primary" onClick={() => void actions.openFolder()}>
+          <button className="btn primary" onClick={openFolder}>
             Open another folder
           </button>
-          <button className="btn" onClick={() => actions.setCreateOpen(true)}>
+          <button className="btn" onClick={createBundle}>
             Create a new bundle…
           </button>
         </div>
@@ -69,7 +90,7 @@ export function EmptyState() {
         <img className="hero-mark" src={appIcon} alt="" aria-hidden="true" />
         <h1 className="hero-title">OKF Studio</h1>
         <p className="hero-tagline">
-          Explore connected knowledge with the agents you already use.
+          Read OKF bundles and follow the links between concepts.
         </p>
       </div>
 
@@ -80,7 +101,7 @@ export function EmptyState() {
             <button
               type="button"
               className="hero-action hero-action--primary"
-              onClick={() => void actions.openFolder()}
+              onClick={openFolder}
             >
               <span className="hero-action-chip" aria-hidden="true">
                 <FolderOpen size={18} />
@@ -88,7 +109,7 @@ export function EmptyState() {
               <span className="hero-action-text">
                 <span className="hero-action-label">Open folder…</span>
                 <span className="hero-action-desc">
-                  Browse OKF bundles already on disk
+                  Read a local bundle offline
                 </span>
               </span>
               <span className="hero-action-keys" aria-hidden="true">
@@ -99,22 +120,7 @@ export function EmptyState() {
             <button
               type="button"
               className="hero-action"
-              onClick={() => actions.setCreateOpen(true)}
-            >
-              <span className="hero-action-chip" aria-hidden="true">
-                <FilePlus2 size={18} />
-              </span>
-              <span className="hero-action-text">
-                <span className="hero-action-label">Create new bundle…</span>
-                <span className="hero-action-desc">
-                  Start fresh from a short form — no agent needed
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="hero-action"
-              onClick={() => actions.setRemoteOpen(true)}
+              onClick={() => openRemote()}
             >
               <span className="hero-action-chip" aria-hidden="true">
                 <Globe size={18} />
@@ -122,13 +128,28 @@ export function EmptyState() {
               <span className="hero-action-text">
                 <span className="hero-action-label">Open from URL…</span>
                 <span className="hero-action-desc">
-                  Fetch a GitHub repo or archive into a local cache
+                  Open a GitHub repository or ZIP archive
                 </span>
               </span>
               <span className="hero-action-keys" aria-hidden="true">
                 <kbd className="kbd">{modKey}</kbd>
                 <kbd className="kbd">{shiftKey}</kbd>
                 <kbd className="kbd">O</kbd>
+              </span>
+            </button>
+            <button
+              type="button"
+              className="hero-action"
+              onClick={createBundle}
+            >
+              <span className="hero-action-chip" aria-hidden="true">
+                <FilePlus2 size={18} />
+              </span>
+              <span className="hero-action-text">
+                <span className="hero-action-label">Create new bundle…</span>
+                <span className="hero-action-desc">
+                  Start with an index and a first concept
+                </span>
               </span>
             </button>
           </div>
@@ -142,7 +163,7 @@ export function EmptyState() {
                 key={ex.url}
                 type="button"
                 className="hero-action"
-                onClick={() => actions.setRemoteOpen(true, ex.url)}
+                onClick={() => openRemote(ex.url)}
               >
                 <span className="hero-action-chip" aria-hidden="true">
                   <BookOpen size={18} />
@@ -158,8 +179,7 @@ export function EmptyState() {
       </nav>
 
       <p className="hero-note">
-        Opening never changes a bundle's files. Agents connect only when you
-        choose.
+        Reading leaves the original files unchanged.
       </p>
     </main>
   );

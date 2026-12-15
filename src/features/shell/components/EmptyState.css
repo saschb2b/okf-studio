@@ -5,7 +5,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow: auto;
   text-align: center;
   gap: var(--space-12);
   padding: var(--space-40);
@@ -50,29 +51,11 @@
   word-break: break-all;
 }
 
-/* Hero (first run) — a branded header over two labeled groups of action
-   cards. The atmosphere is a faint radial accent tint (see the hero-canvas
-   pattern in the design system: quiet ground, accent stays on the actions).
-   See docs/ux/first-run.md. */
-.hero {
-  position: relative;
-  overflow: hidden;
-  gap: var(--space-32);
-}
-.hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      560px 380px at 50% 8%,
-      color-mix(in srgb, var(--accent) 7%, transparent),
-      transparent 70%
-    );
+.empty.hero {
+  gap: var(--space-24);
 }
 .hero > * {
-  position: relative;
+  flex-shrink: 0;
 }
 
 .hero-brand {
@@ -82,9 +65,8 @@
   gap: var(--space-12);
 }
 .hero-mark {
-  width: 64px;
-  height: 64px;
-  filter: drop-shadow(0 12px 28px var(--accent-soft));
+  width: 52px;
+  height: 52px;
 }
 .hero-title {
   font-size: var(--fs-xl);
@@ -124,7 +106,8 @@
   margin: 0;
   padding-inline: var(--space-4);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-tight);
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -147,10 +130,9 @@
   color: var(--text-dim);
   text-align: left;
   cursor: pointer;
-  background: var(--bg-elev);
-  border: 1px solid var(--border-variant);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
   transition:
     border-color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease);
@@ -162,7 +144,7 @@
 }
 .hero-action:focus-visible {
   color: var(--text);
-  outline: var(--focus-w) solid var(--accent);
+  outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 .hero-action-chip {
@@ -176,6 +158,7 @@
 }
 /* Order carries hierarchy; the primary card gets the one spot of accent. */
 .hero-action--primary {
+  background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border-variant));
 }
 .hero-action--primary .hero-action-chip {
@@ -226,5 +209,20 @@
 @keyframes empty-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px), (max-height: 740px) {
+  .empty {
+    padding: var(--space-16);
+  }
+  .empty.hero {
+    gap: var(--space-16);
+  }
+  .hero-action {
+    padding: var(--space-8);
+  }
+  .hero-action-keys {
+    display: none;
   }
 }

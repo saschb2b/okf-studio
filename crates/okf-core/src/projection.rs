@@ -1,6 +1,6 @@
 use crate::access::{self, AccessHints};
+use crate::bundle_fingerprint;
 use crate::frontmatter;
-use crate::health;
 use crate::ignore;
 use crate::links;
 use crate::model::{Bundle, Concept};
@@ -334,7 +334,7 @@ pub fn plan(
     let mut plan = ProjectionPlan {
         schema_version: 1,
         revision: String::new(),
-        source_bundle_fingerprint: health::bundle_fingerprint(bundle),
+        source_bundle_fingerprint: bundle_fingerprint(bundle),
         recipient: input.recipient.clone(),
         recipient_audiences: input.recipient_audiences.clone(),
         max_sensitivity: input.max_sensitivity.clone(),
@@ -801,7 +801,10 @@ fn plan_revision(plan: &ProjectionPlan) -> Result<String, String> {
     unsigned.revision.clear();
     let bytes = serde_json::to_vec(&unsigned)
         .map_err(|_| "Studio could not fingerprint the projection plan.".to_string())?;
-    Ok(format!("okf-projection-{:x}", Sha256::digest(bytes)))
+    Ok(format!(
+        "okf-projection-{}",
+        hex::encode(Sha256::digest(bytes))
+    ))
 }
 
 fn portable_relative(root: &Path, path: &Path) -> String {

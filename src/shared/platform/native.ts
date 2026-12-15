@@ -20,12 +20,9 @@ const GRAPH_SELECTOR = ".graph-canvas, .graph";
  * Where the native context menu stays, because these are the surfaces whose
  * text is selectable and therefore worth copying.
  *
- * Kept in step with the `user-select: text` opt-ins by hand — the reader's in
- * src/styles.css, the agent message's in AgentConversation.css. A surface that
- * allows selection but suppresses the menu is half a feature: the text
- * highlights and then there is no obvious way to take it.
+ * Matches the reader’s text selection rules in src/styles.css.
  */
-const SELECTABLE_SELECTOR = ".reader, .agent-message";
+const SELECTABLE_SELECTOR = ".reader";
 
 function isInside(target: EventTarget | null, selector: string): boolean {
   return target instanceof Element && target.closest(selector) !== null;

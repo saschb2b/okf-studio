@@ -131,10 +131,10 @@ const raw: RawConcept[] = [
     },
     body:
       "## What it is\n\n" +
-      "A local-first desktop workspace that renders [OKF](../reference/glossary.md) bundles as a [graph](/features/graph-view.md) and reader, with optional agent assistance for researching the active bundle.[^okf-repository]\n\n" +
-      "> [!NOTE]\n> Studio requires no account. Opening a folder stays read-only; agent processes and network actions start only when you choose them.\n\n" +
+      "A desktop reader that displays [OKF](../reference/glossary.md) bundles as a [graph](/features/graph-view.md) alongside the text.[^okf-repository]\n\n" +
+      "> [!NOTE]\n> Local bundles open offline. Reading leaves the original files unchanged.\n\n" +
       "## How it works\n\n" +
-      "Open a folder to find every bundle inside and render each as an interactive graph alongside this reader. Connect an agent only when you want to research the active bundle with explicit context.\n\n" +
+      "Open a folder to find every bundle inside and render each as an interactive graph alongside this reader. Select a node to open its concept. Follow a link or use Back to retrace a path.\n\n" +
       "### Pipeline\n\n" +
       "1. Scan the folder for bundles\n2. Parse each concept and its links\n3. Render the graph and the reader\n\n" +
       "```ts\nconst bundle = await readBundle(root);\nrenderGraph(bundle);\n```\n\n" +
@@ -142,7 +142,7 @@ const raw: RawConcept[] = [
       "| Stage | Runs in |\n| --- | --- |\n| Scan | Rust core |\n| Parse | Rust core |\n| Render | Frontend |\n\n" +
       "> [!WARNING]\n> Broken cross-links are surfaced, never hidden — Studio is a tolerant consumer.\n\n" +
       "## Who it's for\n\n" +
-      "Engineers and agent builders who keep knowledge in their repos and want to *read* it, not just grep it.",
+      "Teams that keep runbooks and data definitions in a repository can *trace* a metric back to its source.",
     links: ["features/graph-view", "reference/glossary"],
     externalLinks: [],
   },
@@ -228,7 +228,7 @@ const raw: RawConcept[] = [
     timestamp: "2026-06-28T00:00:00Z",
     resource: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
     extra: {},
-    body: "# Terms\n\n- **Bundle** — a directory of OKF concept files that share an index and a changelog.\n- **Concept** — one `.md` file with YAML frontmatter and a markdown body; the atomic unit an agent reads.\n- **Backlink** — the reverse of a cross-link, listed under `Cited by` so you can navigate in both directions.\n- **Confidence** — whether a bundle is a confirmed OKF bundle or merely a candidate folder.",
+    body: "# Terms\n\n- **Bundle** — a directory of OKF concept files that share an index and a changelog.\n- **Concept** — one `.md` file with YAML frontmatter and a markdown body.\n- **Backlink** — the reverse of a cross-link, listed under `Cited by` so you can navigate in both directions.\n- **Confidence** — whether a bundle is a confirmed OKF bundle or merely a candidate folder.",
     links: [],
     externalLinks: ["https://github.com/GoogleCloudPlatform/knowledge-catalog"],
   },

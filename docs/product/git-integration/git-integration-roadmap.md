@@ -3,7 +3,7 @@ type: Product Roadmap
 title: Integrated Git Support
 description: Work packages for a Zed-inspired, repository-native Git workflow inside OKF Studio.
 tags: [product, roadmap, git, workspace]
-generated: { by: claude/unrecorded, at: 2026-07-19T13:15:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Outcome
@@ -14,7 +14,7 @@ OKF Studio users can inspect repository state, review changes, stage files, comm
 
 Git support is repository-native and workspace-scoped. It uses the installed Git executable behind typed Rust operations. The panel covers the common loop. Unsupported history editing and merge workflows remain available through the user's terminal or editor. Network operations never run automatically.
 
-This changes the former “not a git client” boundary. Studio remains neither a Git hosting product nor a general-purpose history-rewriting client. Git exists because OKF bundles live in repositories by design, and because reviewed agent writes need a natural checkpoint path. Users should also not lose context merely to stage and commit accepted knowledge.
+Git support covers repository operations for local bundles. Hosting and history rewriting remain outside the scope.
 
 # Work packages
 
@@ -39,7 +39,7 @@ Exit: read-only repository inspection is deterministic, bounded, and cannot expa
 
 ## G2: Git panel shell
 
-- [x] Add a right-docked Git panel that is mutually exclusive with Agent.
+- [x] Add a right-docked Git panel.
 - [x] Add a status-bar opener showing the current branch when available.
 - [x] Implement fixed Changes/History tabs, one flexible list, and stable footer.
 - [x] Design loading, clean, unavailable, unsafe-scope, and retryable failure states.
@@ -52,7 +52,7 @@ Exit: repository state is understandable at wide and 360-pixel widths with no ov
 - [x] Render one row per changed path with unchecked, checked, or mixed stage state.
 - [x] Stage or unstage one path, Stage All, and Unstage All through fixed IPC commands.
 - [x] Open a bounded read-only Git diff workspace for a file or all changes.
-- [x] Reuse Studio's semantic diff grammar without coupling Git state to agent staging.
+- [x] Present file diffs with separate index and working-tree state.
 - [x] Keep conflicts explicit and explain their recovery path.
 
 Exit: the index can be prepared entirely from the panel and every action refreshes against repository truth.
@@ -120,5 +120,3 @@ flowchart LR
 - Hosting-provider pull requests and issue integration remain separate from repository Git.
 
 # Implementation record
-
-The work landed in five bounded commits after the research freeze. Those commits covered the repository service and IPC, the Git workspace and stories, event-driven repository invalidation, interaction and pressure-state completion, and the shipping documentation. The final implementation keeps Zed's useful structural choices and retains Studio's own trust model. Installed Git is authoritative, and the folder grant bounds discovery. The diff owns the main workspace, Git and Agent share one dock slot, and network activity remains explicit.

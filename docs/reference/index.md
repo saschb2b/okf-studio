@@ -8,19 +8,16 @@ External specifications Studio must honor, the OKF ecosystem it builds on, imple
 * [OKF Reference HTML Visualizer](okf-reference-visualizer.md) - Google's single-file HTML consumer and Studio's reference counterpart.
 * [OKF Sample Bundles](okf-sample-bundles.md) - The GA4, Stack Overflow, and Bitcoin bundles used as additional fixtures.
 * [Advisory Profile Contract](advisory-profile-contract.md) - Local, version-pinned descriptors for optional fields, relationships, and health checks.
-* [Attested Computation Example](attested-computation-example.md) - A worked OKF v0.2 attested computation, and the fixture the gate is tested against.
-* [Glossary](glossary.md) - Terms used across this bundle.
+* [Attested Computation Example](attested-computation-example.md) - A worked example of the OKF v0.2 type, and the fixture Studio's own attestation gate is exercised against.
+* [Glossary](glossary.md) - Terms used across the OKF Studio bundle.
 
 # Interoperability experiments
 
-* [Multilingual Variants Experiment](multilingual-variants-experiment.md) - Compare language conventions without selecting a core format.
+* [Multilingual Variants Experiment](multilingual-variants-experiment.md) - Source, hypothesis, tested conventions, and adoption gate for language variants.
 * [External Bundle References Experiment](external-bundle-references-experiment.md) - Test explicit read-only resolution with namespaced identity.
-* [Semantic-Web Exchange Experiment](semantic-web-exchange-experiment.md) - Round-trip a declared JSON-LD relationship subset with loss accounting.
+* [Semantic-Web Exchange Experiment](semantic-web-exchange-experiment.md) - Source subset, round-trip evidence, loss accounting, and adoption gate for JSON-LD relationship exchange.
 * [Sidecar Resources Experiment](sidecar-resources-experiment.md) - Inventory and export digest-checked companion files without execution.
 
 # Implementation research
 
-* [Zed Agent System Research](zed-agent-system.md) - Primary-source patterns and constraints adopted for OKF Studio.
-* [Specialized Agent Systems Research](specialized-agent-systems.md) - GitHub Copilot app and OKF ecosystem patterns for domain-specialized agents.
-* [Retrieval Schema Adapters](retrieval-schema-adapters.md) - Provider-neutral manifest and receipt fields with local and external vector-store mappings.
-* [Tauri 2.0](tauri-2.md) - Key facts about the framework, its plugins, and prerequisites.
+* [Tauri 2.0](tauri-2.md) - Key facts about Tauri 2.0 (architecture, plugins, the permissions model, and per-platform prerequisites) for building OKF Studio.

@@ -2,9 +2,33 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as ipc from "@/shared/ipc.ts";
+import * as windowApi from "@/shared/platform/window.ts";
+import * as updater from "@/shared/platform/updater.ts";
 import { fillText, renderApp } from "@/test/appHarness.tsx";
 
 describe("OKF Studio remote bundle features", () => {
+  it("restores a remote recent from the local cache only", async () => {
+    vi.spyOn(ipc, "isTauri").mockReturnValue(true);
+    vi.spyOn(windowApi, "isWindowMaximized").mockResolvedValue(false);
+    vi.spyOn(windowApi, "onWindowResized").mockResolvedValue(vi.fn());
+    vi.spyOn(updater, "checkForUpdateQuietly").mockResolvedValue(null);
+    vi.spyOn(ipc, "recentBundles").mockResolvedValue([{
+      root: "/cache/docs", folder: "/cache", name: "Docs", conceptCount: 1, types: ["Note"], ts: 1,
+      remote: {
+        kind: "github",
+        input: "https://github.com/owner/repo",
+        host: "github.com",
+        label: "owner/repo",
+      },
+    }]);
+    vi.spyOn(ipc, "scanBundles").mockResolvedValue([]);
+    const fetchBundle = vi.spyOn(ipc, "fetchRemoteBundle").mockResolvedValue({ folder: "/cache" });
+    renderApp();
+
+    await screen.findByRole("heading", { name: "No OKF bundles found" });
+    expect(fetchBundle).not.toHaveBeenCalled();
+  });
+
   it("explains a URL that fetches successfully but holds no OKF bundle", async () => {
     const user = userEvent.setup();
     // The URL is reachable (fetch resolves) but the folder has no bundle.

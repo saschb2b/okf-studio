@@ -1,5 +1,5 @@
 /* OKF Studio base styles. Color comes from role variables so light/dark and the
-   type palette stay consistent. Component agents add their own scoped styles.
+   type palette stay consistent.
 
    The color roles below follow the shape Zed's theme uses, because the problem
    is the same one: a dense tool UI with many docked surfaces, where "which
@@ -136,7 +136,7 @@
      the explanatory paragraphs inside docked panels. Distinct from the reader's
      --reader-measure, which a reader tunes; this one is fixed, because chrome
      prose is not what anyone came to read. Unbounded, these paragraphs ran to
-     190ch in a widened agent panel. */
+     190ch in a wide window. */
   --measure-prose: 72ch;
 
   /* Type scale (size + paired line-height) */
@@ -448,8 +448,8 @@ body,
   /* Defaults consumed by the computed grid template. The reader defaults to a
      co-equal (>1fr) weight so a fresh split favors content, not a fixed 360px;
      its measure cap (Reader.css) keeps wide prose readable. */
-  --sidebar-default: 280px;
-  --reader-default: 1.1fr;
+  --sidebar-default: 252px;
+  --reader-default: 1.35fr;
   --graph-min: 280px;
   --divider-w: 6px;
   display: grid;
@@ -644,18 +644,3 @@ body,
   background: var(--bg-sunken);
   color: var(--text);
 }
-
-/* Empty state */
-.empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: var(--space-10);
-  padding: var(--space-40);
-  color: var(--text-dim);
-}
-.empty h1 { color: var(--text); margin: 0; }
-.empty .err { color: var(--error); }

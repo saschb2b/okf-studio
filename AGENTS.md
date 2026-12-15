@@ -1,10 +1,10 @@
 # OKF Studio
 
-A cross-platform **desktop workspace** (Windows + Ubuntu, macOS for free) that autodetects OKF bundles, renders their connected concepts as a graph and reader, and lets the user connect an external ACP agent or Studio Agent to create, curate, and query knowledge through explicit context and reviewed writes. Built with **Tauri 2.0** — a Rust core plus the system webview.
+A cross-platform **desktop reader** for OKF bundles, built with Tauri 2, Rust and the system webview. Studio discovers bundles in a folder and connects their indexes, graphs, search results and Markdown pages.
 
 ## How it's put together
 
-The **Rust core** (`crates/okf-core` + `src-tauri/`) owns filesystem, process, and network mediation: it [scans a folder for bundles](docs/architecture/bundle-detection.md), [parses concepts/links/backlinks](docs/architecture/okf-parsing.md), [validates](docs/features/validation.md), [watches for changes](docs/features/live-reload.md), and hosts explicit [agent connections](docs/architecture/agent-system.md). Its typed [command/event surface](docs/architecture/ipc-and-security.md) hands the **React 19 + TypeScript frontend** (`src/`, Vite, React Compiler enabled — no manual memoization) ready-to-render state. The frontend combines the [graph](docs/features/graph-view.md), [concept reader](docs/features/concept-reader.md), [search](docs/features/search-and-filter.md), [navigation](docs/features/navigation.md), and [Agent Panel](docs/features/agent-panel.md). Folder opening remains read-only; agent processes and network actions start only after explicit user actions.
+The **Rust core** (`crates/okf-core` + `src-tauri/`) owns filesystem, process, and network mediation: it [scans a folder for bundles](docs/architecture/bundle-detection.md), [parses concepts/links/backlinks](docs/architecture/okf-parsing.md), [validates](docs/features/validation.md), and [watches for changes](docs/features/live-reload.md). Its typed [command/event surface](docs/architecture/ipc-and-security.md) hands the **React 19 + TypeScript frontend** (`src/`, Vite, React Compiler enabled — no manual memoization) ready-to-render state. The frontend combines the [graph](docs/features/graph-view.md), [concept reader](docs/features/concept-reader.md), [search](docs/features/search-and-filter.md) and [navigation](docs/features/navigation.md). Opening a folder is read-only.
 
 ```
 okf-studio/
@@ -29,11 +29,10 @@ If anything in this file conflicts with the bundle, the bundle wins; update this
 
 ## Where code lives (folder structure)
 
-Both the frontend and the agent backend are organized **domain-first**: the domain is the top-level unit, and narrower separation (`components/`, sub-parsers) nests *inside* it. Group by feature first, then by kind — never a global `components/` tree beside a parallel utilities tree. When you add a file, place it in its domain, not at the root.
+Features are organized **domain-first**: the domain is the top-level unit, and narrower separation (`components/`, sub-parsers) nests *inside* it. Group by feature first, then by kind — never a global `components/` tree beside a parallel utilities tree. When you add a file, place it in its domain, not at the root.
 
 **Frontend (`src/`).** Domains live under `src/features/<domain>/`, each owning a `components/` folder beside its own logic:
 
-- `agent/` — ACP client (connection, catalog, install, threads, local models, custom profiles) + agent-panel components + staged-write review previews
 - `git/` — repository snapshot and diff state + Git panel, focus contract, and dedicated diff workspace
 - `viz/` — the graph engine (`graph/`), chart helpers, and every graph/chart component
 - `reader/` — concept reader, prefs, lineage panel, peek card + lineage derivation
@@ -41,17 +40,17 @@ Both the frontend and the agent backend are organized **domain-first**: the doma
 - `navigation/` — sidebar, index tree, tag browser, type filters
 - `shell/` — window frame and global overlays (top/status/activity bar, tabs, command palette, settings, validation/log panels)
 
-Cross-cutting code lives in `src/shared/`: `ipc`, `store`, `types`, `query`, `selectors`, `odsf`, `theme`, `render/` (markdown/math/mermaid/highlight), `platform/` (native/window/updater/platform), and `styles/` (`baseui.css`, `chrome.css`). Only the composition root stays at the `src/` top level — `App`, `main`, `keys` — plus `mock/` and `test/` infrastructure and the `integration/` lane. Full-app journeys live in `src/integration/`, named for the surface they cover (`connections.test.tsx`, `shell.test.tsx`), because they belong to no single domain; the directory, not a filename infix, is what puts them in that lane. A component's own `.css` and `.test` file sit beside it.
+Cross-cutting code lives in `src/shared/`: `ipc`, `store`, `types`, `query`, `selectors`, `odsf`, `theme`, `render/` (markdown/math/mermaid/highlight), `platform/` (native/window/updater/platform), and `styles/` (`baseui.css`, `chrome.css`). Only the composition root stays at the `src/` top level — `App`, `main`, `keys` — plus `mock/` and `test/` infrastructure and the `integration/` lane. Full-app journeys live in `src/integration/`, named for the surface they cover (`navigation.test.tsx`, `shell.test.tsx`), because they belong to no single domain; the directory, not a filename infix, is what puts them in that lane. A component's own `.css` and `.test` file sit beside it.
 
 **Imports use the `@/` alias** (`@/*` → `src/*`, set in `tsconfig.json` `paths` + Vite `resolve.alias`), never relative `../../` chains. Alias paths are location-independent, so moving a file only repoints references instead of rewriting relative paths — new code should import via `@/…`. Per-component `.css` imports stay relative (`./Name.css`) so they follow the component.
 
-**Backend (`src-tauri/src/`).** Agent code is grouped under `src/agent/` by domain: `host/` (protocol, process, sandbox, mcp, transcript), `registry/` (catalog, install, runtime, custom), `provider/` (local, native sources/stage, studio, credentials), and `sources/` (pdf, csv, json, url). Rust modules are relocated with `#[path]` attributes so a file move doesn't force a module rename. Note the frontend's `src/features/agent/catalog.json` is read by Rust via `include_str!` in `src-tauri/src/agent/registry/agent_catalog.rs` — if you move it, update that path (and re-run `cargo check -p okf-viewer`).
+**Backend (`src-tauri/src/`).** Typed commands and events live in `lib.rs`. Folder grants, Git, remote downloads, external entry, bundle creation, diagnostics and projection each have a native module. The portable parser and validator live in `crates/okf-core`.
 
 The layout is documented in [`docs/architecture/frontend-architecture.md`](docs/architecture/frontend-architecture.md); keep it in sync when the structure changes.
 
 ## Dev commands
 
-Prerequisites (see [`docs/reference/tauri-2.md`](docs/reference/tauri-2.md)): rustup, which installs the toolchain pinned in `rust-toolchain.toml`, + Node.js with pnpm. On Ubuntu also `webkit2gtk` (4.1) dev libs, `build-essential`, `libssl-dev`, `librsvg2-dev`; on Windows the WebView2 runtime + MSVC build tools; on macOS the Xcode Command Line Tools (`xcode-select --install`).
+Prerequisites (see [`docs/reference/tauri-2.md`](docs/reference/tauri-2.md)): rustup, which installs the toolchain pinned in `rust-toolchain.toml`, + Node.js 24.15 or later in the 24.x line with pnpm. On Ubuntu also `webkit2gtk` (4.1) dev libs, `build-essential`, `libssl-dev`, `librsvg2-dev`; on Windows the WebView2 runtime + MSVC build tools; on macOS the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 pnpm install
@@ -61,7 +60,7 @@ pnpm tauri dev      # the full app with hot reload
 pnpm tauri build    # installers: .msi/.exe (Windows), .deb/AppImage (Ubuntu), .app/.dmg (macOS)
 ```
 
-**Storybook is also an agent surface.** The dev server mounts `@storybook/addon-mcp` at `http://localhost:6006/mcp` (registered in the repo-root `.mcp.json`): with it running you can enumerate components/stories and author new ones through the addon's tools. Stories are colocated `src/**/*.stories.tsx`; a new or restyled component state gets a story there, not another ad-hoc fixture (`?agent-gallery` stays for whole-panel compositions). **Stories are tests**: interactive ones carry `play` functions, and `pnpm test:stories` runs every story headless in Chromium — run it when components or stories change. Store-bound components wrap in the `WithStore` harness (`src/mock/withStore.tsx`), which boots the real `AppProvider` over the browser mock. Per-story screenshots come from `http://localhost:6006/iframe.html?id=<story-id>`. Keep ad hoc captures outside the repository; add an image to `docs/ux/` only when a named Markdown concept links it as curated evidence. See [`docs/architecture/testing.md`](docs/architecture/testing.md).
+**Storybook is also an agent surface.** The dev server mounts `@storybook/addon-mcp` at `http://localhost:6006/mcp` (registered in the repo-root `.mcp.json`): with it running you can enumerate components/stories and author new ones through the addon's tools. Stories are colocated `src/**/*.stories.tsx`; a new or restyled component state gets a story there, not another ad-hoc fixture. **Stories are tests**: interactive ones carry `play` functions, and `pnpm test:stories` runs every story headless in Chromium — run it when components or stories change. Store-bound components wrap in the `WithStore` harness (`src/mock/withStore.tsx`), which boots the real `AppProvider` over the browser mock. Per-story screenshots come from `http://localhost:6006/iframe.html?id=<story-id>`. Keep ad hoc captures outside the repository; add an image to `docs/ux/` only when a named Markdown concept links it as curated evidence. See [`docs/architecture/testing.md`](docs/architecture/testing.md).
 
 ## A user-facing feature ships on three surfaces
 
@@ -105,7 +104,7 @@ Everything published to GitHub is read by strangers, months later, with no acces
 6. **Claims name their evidence.** "Verified" means the command and its result, so a reader can rerun it. Not "I tested it", not "works as expected". State what is not covered with the same directness.
 7. **Release notes are written for users.** They describe what a person can now do, what visibly changed, and what upgrading requires. They are not the commit list, not internal module names, and not the build's own history. Version numbers follow semver against user-visible impact, and a release that reorders results or changes an exported format says so under upgrading.
 
-House style for all of it: conventional-commit titles (`feat(reader): …`, `fix(agent): …`), plain and concrete prose, no em dashes, no marketing register, no emoji headings, no badge walls, and no bold-everything. A pull request description fits this shape:
+House style for all of it: conventional-commit titles (`feat(reader): …`, `fix(graph): …`), plain and concrete prose, no em dashes, no marketing register, no emoji headings, no badge walls, and no bold-everything. A pull request description fits this shape:
 
 ```markdown
 One or two sentences: what this changes and why it exists.
@@ -139,13 +138,11 @@ Do not push and let CI find failures you could have caught. Before committing or
 ```bash
 pnpm lint        # eslint . (type-aware: parse, type, and a11y issues)
 pnpm check:theme # undefined custom properties · 108 AA pairings/theme · design-system sync
-pnpm check:version # the release version agrees across all nine places that carry it
+pnpm check:version # the release version agrees across the release metadata
 pnpm typecheck   # tsc --noEmit
 pnpm test        # fast Node unit + jsdom component lanes
 pnpm test:integration # full-app and axe journeys (bounded two-worker lane)
 pnpm test:stories # story tests headless in Chromium — run when components or stories changed
-pnpm test:agent-benchmarks # frozen task, capability, and provider contracts
-pnpm check:capabilities # capability pins still match the vendored okf skill
 pnpm build       # tsc --noEmit && vite build
 cargo fmt --all -- --check   # CI gates this before clippy; nothing else catches it
 cargo clippy -p okf-core --all-targets -- -D warnings
@@ -162,12 +159,12 @@ Separate sub-projects carry their own gate — see [the marketing-site section](
 
 `docs/` is a real, conformant OKF bundle. Use it as the **primary test fixture**: a correct build, pointed at the repo root or at `docs/`, must detect this bundle and render the very spec it was built from. The OKF reference repo's sample bundles (GA4, Stack Overflow, Bitcoin) are good additional fixtures. For fast UI iteration, `pnpm dev` in a browser serves a mock bundle (`src/mock/fixture.ts`) — keep it exercising new reader features so they stay visually verifiable.
 
-## Keep the `docs/` bundle in sync (it is an OKF v0.1 bundle)
+## Keep the `docs/` bundle in sync (it is an OKF v0.2 bundle)
 
 When you add or change a feature, decision, or flow, update the bundle **in the same change** so the spec never drifts from the code:
 
 - Every concept needs frontmatter with a non-empty `type` (the one hard OKF rule).
-- Refresh the concept's `timestamp` on meaningful edits.
+- Refresh the concept’s `generated` record on meaningful edits.
 - Append a dated entry to [`docs/log.md`](docs/log.md) (newest first, `## YYYY-MM-DD`, lead with **Creation**/**Update**/**Deprecation**).
 - Regenerate the affected `index.md` when you add, rename, remove, or re-describe a concept.
 - Link related concepts with bundle-relative markdown links, naming the relationship in prose; keep one fact in one place.
@@ -176,6 +173,6 @@ When you add or change a feature, decision, or flow, update the bundle **in the 
 ## Conventions
 
 - **Rust owns the filesystem; the frontend owns rendering.** The webview gets no direct fs/network access — only [commands/events](docs/architecture/ipc-and-security.md).
-- **Read-only folder opening and explicit external activity** (see [principles](docs/product/principles.md)). Opening an untrusted bundle must be safe. Agent processes and network requests start only from a named user action. Bundle writes require an explicit thread grant, staged revision, validation, review, and Apply.
-- **Tolerant consumer:** never refuse a bundle for soft issues (missing fields, unknown `type`, broken links, missing `index.md`); surface them via [Validation](docs/features/validation.md) instead.
-- **Capabilities stay least-privilege** (`src-tauri/capabilities/`): the webview receives typed commands rather than direct filesystem or provider access. Rust owns explicit updater, remote-bundle, source-fetch, installer, ACP, and configured-model network paths; adding another path requires a principle-level decision and a bounded user action.
+- **Read-only folder opening and explicit external activity** (see [principles](docs/product/principles.md)). Reading an untrusted bundle must leave its files unchanged. Folder grants, explicit exports, Git commands and starter creation have separate boundaries.
+- **Tolerant consumer.** Render bundles with missing fields, unknown types, broken links or missing indexes. Surface issues through [Validation](docs/features/validation.md).
+- **Capabilities stay least-privilege** (`src-tauri/capabilities/`). Rust owns remote downloads, updater and Git operations. A new network path requires a principle-level decision and a bounded user action.

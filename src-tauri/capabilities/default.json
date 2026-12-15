@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "OKF Studio webview capabilities: store, opener, opt-in desktop notifications, restart after updates, window controls, and pop-out creation. No webview dialog, filesystem, or general network API is granted; Rust owns explicit bundle, provider, source, installer, and agent operations. 'pop-*' covers reader windows with the same surface and no extra plugin grants.",
+  "description": "Reader windows share preferences, external links, restart and window controls. Rust mediates file access and updates.",
   "windows": ["main", "pop-*"],
   "permissions": [
     "core:default",
@@ -15,7 +15,6 @@
     "core:window:allow-show",
     "core:window:allow-set-focus",
     "store:default",
-    "notification:default",
     "opener:default",
     "process:allow-restart"
   ]

@@ -3,7 +3,7 @@ type: Research
 title: Multilingual Variants Experiment
 description: Source, hypothesis, tested conventions, and adoption gate for language variants.
 tags: [research, interoperability, multilingual, experiment]
-generated: { by: claude/unrecorded, at: 2026-07-23T23:30:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # Source record
@@ -18,9 +18,8 @@ A reader should be able to find and choose a language variant without copying an
 
 # Result
 
-Studio can inventory and open all three forms. Existing search and retrieval see their content because they remain concepts. A projection treats each selected file independently. None is ready for adoption: language-only metadata does not group siblings, suffixes couple language to path, and `translation_of` is not rewritten by Safe Move.
+Studio can inventory and open all three forms. Search sees their content because they remain concepts. A projection treats each selected file independently. None is ready for adoption: language-only metadata does not group siblings, suffixes couple language to path, and `translation_of` is not rewritten by Safe Move.
 
 # Adoption gate
 
-Do not select a default yet. A bilingual fixture must first pass portable links, search, retrieval, Safe Move, and recipient projection in both languages, under one stable fallback rule. Until then the report says **Not OKF validation** and preserves unknown producer fields.
-
+Do not select a default yet. A bilingual fixture must first pass portable links, search and recipient projection in both languages, under one stable fallback rule. Until then the report says **Not OKF validation** and preserves unknown producer fields.

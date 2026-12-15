@@ -10,11 +10,6 @@
 // spec fields moved them out of `extra`, and the metadata inspector renders
 // `extra` — so without this panel these concepts showed *less* than before v0.2
 // support landed. This closes that.
-//
-// Checking a run against this contract is the button at the foot of the panel.
-// That is a tool for someone who already holds a receipt, not a gate — Studio
-// does not run computations, so a receipt is produced elsewhere. The gate
-// belongs where a number is actually asserted, which is the agent panel.
 
 import { FileCode2, Play, ShieldCheck } from "lucide-react";
 import { useState } from "react";

@@ -3,7 +3,7 @@ type: Feature
 title: Graph View
 description: A force-directed graph of a bundle's concepts (nodes colored by type, edges from cross-links) that the user pans, zooms, and explores.
 tags: [feature, graph, core, visualization]
-generated: { by: claude/unrecorded, at: 2026-10-30T21:40:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---
 
 # What it does
@@ -23,7 +23,6 @@ The center of the workspace renders the active bundle as an interactive force-di
 - Double-click a node to explore, the expand-on-click interaction at the core of [Neo4j Bloom](../proposals/lineage-and-traversal.md). The graph restricts to that concept and its neighbors. Each further double-click pulls in another node's neighbors. You build a neighborhood outward one hop at a time, instead of starting from the whole hairball. Cached positions mean the newly-revealed nodes animate in from where they were rather than re-spawning. An `Exploring N · exit` chip shows the set size and returns to the full graph. **Overview**/**Focus** also exit it. This is the incremental, additive complement to Focus mode's fixed-depth ego view.
 - Fit and the zoom buttons glide rather than teleport. A short ease-out moves the point under the viewport center linearly and interpolates scale geometrically. The step then reads as movement through the graph. Direct input (wheel, pan) interrupts the glide and takes over. **Reduce motion** ([settings](../ux/settings.md)) makes every transition instant.
 - Select a node to open it in the [Concept Reader](concept-reader.md) and recenter on it.
-- With a node selected, **Agent** opens [Native OKF Tasks](native-okf-tasks.md) with that graph object as the explicit starting scope. Change impact leads the task choices. If you cancel the launcher, the graph and reader selection remain unchanged.
 - Selecting a node keeps the whole graph bright, rings that node, and accents its links. The open concept's connections stand out without hiding the rest. A hover dims everything except the node and its neighbors, to trace one neighborhood at a time. Either way structure stays readable in a dense graph.
 - Hidden types (toggled in the legend) drop out of the layout, and [search](search-and-filter.md) dims non-matches. Filtering by [typed relationship](typed-relationships.md) lives in [Lineage](lineage.md), not in the graph chrome, so every visualization shares the same toolbar.
 

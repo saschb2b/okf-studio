@@ -23,7 +23,7 @@ export interface Display {
   nodeScale: number;
   linkThickness: number;
   linkOpacity: number;
-  labelScale: number; // >1 shows labels at lower zoom
+  labelScale: number; // Multiplier for the screen-space caption budget.
   /** Node color source: by concept `type`, or by detected `cluster` (Louvain). */
   colorBy: "type" | "cluster";
 }

@@ -27,6 +27,7 @@ const COLOR_HINTS: Record<"cluster" | "type", string> = {
 };
 
 interface GraphControlsProps {
+  popupRef?: (el: HTMLDivElement | null) => void;
   renderer: "canvas" | "gpu";
   setRenderer: Dispatch<SetStateAction<"canvas" | "gpu">>;
   linkDensity: LinkDensity;
@@ -38,6 +39,7 @@ interface GraphControlsProps {
 }
 
 export function GraphControls({
+  popupRef,
   renderer,
   setRenderer,
   linkDensity,
@@ -58,7 +60,7 @@ export function GraphControls({
             align="start"
             sideOffset={6}
           >
-            <Popover.Popup className="ui-popover graph-panel-body">
+            <Popover.Popup ref={popupRef} className="ui-popover graph-panel-body">
               <Section title="Renderer" desc="How the graph is drawn.">
                 <Segmented
                   ariaLabel="Renderer"
@@ -119,7 +121,7 @@ export function GraphControls({
                     />
                     <Slider
                       label="Label visibility"
-                      hint="How early titles appear as you zoom in."
+                      hint="How many titles can appear at this zoom."
                       min={0.5} max={3} step={0.1} value={display.labelScale}
                       format={(v) => `${v.toFixed(1)}×`}
                       onChange={(v) => setDisplay((d) => ({ ...d, labelScale: v }))}

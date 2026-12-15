@@ -1,33 +1,14 @@
-// The canvas graph painter — a pure function of its inputs, lifted out of
-// GraphView so the ~370-line draw pass reads (and tests) on its own. It only
-// ever read refs; taking them as a params bag makes it stateless. See
-// docs/features/graph-view.md for the batching / culling / label strategy.
+// Paint geometry in world coordinates, then place captions in screen pixels.
 
 import type { SimNode } from "@/features/viz/graph/forceSim.ts";
 import type { Display, RenderData, View } from "@/features/viz/graph/renderModel.ts";
-import { MAX_RADIUS, MIN_RADIUS } from "@/features/viz/graph/renderModel.ts";
-
-// Base zoom below which free-floating labels hide (Obsidian-style: dots at
-// overview, labels as you zoom in; selection/hover/neighbors always labelled).
-const LABEL_MIN_SCALE = 1.1;
-// While the layout is *moving*, the full label pass (O(labels²) collision cull +
-// a fillText per label, both slow on WebKitGTK) is the per-frame bottleneck, and
-// it grows with the on-screen label count — so a big window/dense bundle went
-// laggy mid-settle. Rather than blink every label out (jarring), we keep only
-// the orientation anchors — hubs above this size fraction, plus the always-shown
-// selection/hover set — labelled during motion, capped and collision-free (hubs
-// are few and cluster-separated). The fine leaf labels + full collision cull run
-// once on the settled landing, so the map stays labelled and only detail fills in.
-const ANIM_LABEL_MIN_T = 0.75;
-const ANIM_LABEL_CAP = 6;
-// Canvas ctx.font cannot resolve CSS custom properties, so spell out a stack
-// that mirrors --ui in styles.css.
-const LABEL_FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+import type { Box, createGraphLabels } from "@/features/viz/graph/labels.ts";
 
 /** Theme colors resolved from CSS custom properties by the caller (canvas
- *  ctx.font/fillStyle can't read them), passed in so the renderer stays pure. */
+ *  ctx.font/fillStyle can't read them), resolved before painting. */
 export interface GraphColors {
   bg: string;
+  labelSurface: string;
   edge: string;
   accent: string;
   text: string;
@@ -46,10 +27,11 @@ export interface RenderParams {
   selected: string | null;
   /** Hovered node index (dims the rest of the graph while set). */
   hover: number | null;
-  /** True while the layout is settling — draws only the hub anchor labels. */
+  /** True while the layout is settling — limits the number of captions placed per frame. */
   animating: boolean;
-  /** Screen-px label widths, cached per (font-size, title) across frames. */
-  labelWidths: Map<string, number>;
+  labels: ReturnType<typeof createGraphLabels>;
+  positionVersion: number;
+  controls: Box[];
   colors: GraphColors;
 }
 
@@ -62,7 +44,9 @@ export function renderGraph({
   selected,
   hover,
   animating,
-  labelWidths: widths,
+  labels,
+  positionVersion,
+  controls,
   colors,
 }: RenderParams): void {
   const { w, h, dpr } = size;
@@ -96,12 +80,14 @@ export function renderGraph({
   const focusIdx = hover ?? selIdx;
   const hasFocus = focusIdx != null;
   const focusNeighbors = hasFocus ? data.neighbors[focusIdx] : null;
-  const dimOthers = hover != null;
+  const dimOthers = hover != null && hover !== selIdx;
+  const hub = (i: number | null) => i !== null && data.neighbors[i].size > 12;
+  const many = hub(focusIdx);
+  const tracePair =
+    selIdx !== null && hover !== null && data.neighbors[selIdx].has(hover) && (many || hub(selIdx));
 
   const edgeColor = colors.edge; // visible links, not faint hairlines
   const accent = colors.accent;
-  const textColor = colors.text;
-  const textDim = colors.textDim;
   const nodeStroke = colors.nodeStroke;
   const warnColor = colors.warn; // orphan ring + broken-link marker
 
@@ -144,7 +130,10 @@ export function renderGraph({
     // Both endpoints share an off-screen half-plane → the segment can't cross
     // the viewport, so skip it (exact; never culls a visible edge).
     if ((outcode(a.x, a.y) & outcode(b.x, b.y)) !== 0) continue;
-    if (hasFocus && (e.a === focusIdx || e.b === focusIdx)) {
+    const traced = tracePair
+      ? (e.a === selIdx && e.b === hover) || (e.a === hover && e.b === selIdx)
+      : hasFocus && !many && (e.a === focusIdx || e.b === focusIdx);
+    if (traced) {
       incidentEdges.push(ei);
       continue;
     }
@@ -164,7 +153,7 @@ export function renderGraph({
       ctx.globalAlpha = 0.06;
       ctx.strokeStyle = edgeColor;
     } else {
-      ctx.globalAlpha = disp.linkOpacity;
+      ctx.globalAlpha = disp.linkOpacity * (many ? 0.38 : 1);
       ctx.strokeStyle = key;
     }
     ctx.beginPath();
@@ -289,12 +278,7 @@ export function renderGraph({
     const meta = data.meta[i];
     if (meta.broken <= 0) continue;
     const node = data.nodes[i];
-    if (
-      node.x < viewLeft ||
-      node.x > viewRight ||
-      node.y < viewTop ||
-      node.y > viewBottom
-    )
+    if (node.x < viewLeft || node.x > viewRight || node.y < viewTop || node.y > viewBottom)
       continue; // off-screen
     const isNeighbor = focusNeighbors?.has(i) ?? false;
     const dimmedByFocus = dimOthers && i !== focusIdx && !isNeighbor;
@@ -312,107 +296,18 @@ export function renderGraph({
   }
   ctx.globalAlpha = 1;
 
-  // Labels, dataviz-style: sized by node importance, hubs surfacing first as
-  // you zoom out (each node's reveal threshold scales with its radius), and
-  // collision-culled by priority so dense regions stay legible instead of
-  // becoming a text smear. Selection/hover/neighbors always label.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  const baseReveal = LABEL_MIN_SCALE / disp.labelScale;
-  interface LabelCand {
-    i: number;
-    /** Label font size in *screen* px (importance-scaled). */
-    fontPx: number;
-    alwaysShow: boolean;
-  }
-  // Label slack: a label hangs below/beside its node, so a node just past the
-  // edge can still show one — widen the (shared) viewport rect by this much
-  // before culling label candidates.
-  const labelSlack = 160 * invScale;
-  const cands: LabelCand[] = [];
-  for (let i = 0; i < data.nodes.length; i++) {
-    const node = data.nodes[i];
-    const meta = data.meta[i];
-    const isSel = i === selIdx;
-    const isNeighbor = focusNeighbors?.has(i) ?? false;
-    const isHover = i === hover;
-    const alwaysShow = isSel || isNeighbor || isHover;
-    // Off-screen and not contextually pinned → not a label candidate.
-    if (
-      !alwaysShow &&
-      (node.x < viewLeft - labelSlack ||
-        node.x > viewRight + labelSlack ||
-        node.y < viewTop - labelSlack ||
-        node.y > viewBottom + labelSlack)
-    )
-      continue;
-    // 0 for the smallest node, 1 for the biggest hub.
-    const t = (node.r - MIN_RADIUS) / (MAX_RADIUS - MIN_RADIUS);
-    // Hubs reveal their labels well before leaves do.
-    if (!alwaysShow && view.scale < baseReveal * (1 - 0.75 * t)) continue;
-    if (!alwaysShow && meta.dim) continue;
-    // While moving, keep only the hub anchors (leaves fill in on settle).
-    if (animating && !alwaysShow && t < ANIM_LABEL_MIN_T) continue;
-    cands.push({ i, fontPx: 10 + 5 * t, alwaysShow });
-  }
-  // Priority: always-shown labels first, then bigger nodes.
-  cands.sort(
-    (a, b) =>
-      Number(b.alwaysShow) - Number(a.alwaysShow) ||
-      data.nodes[b.i].r - data.nodes[a.i].r,
-  );
-  // Greedy screen-space collision: a label is dropped when it overlaps one
-  // already kept — except always-shown labels, which draw regardless (but
-  // still claim their space so lower-priority neighbors yield).
-  const kept: { cx: number; x: number; y: number; w: number; h: number; cand: LabelCand }[] = [];
-  for (const cand of cands) {
-    // While moving: draw the hub anchors straight through (cands is already
-    // sorted hub-first), capped, without measuring or collision-testing.
-    if (animating && kept.length >= ANIM_LABEL_CAP) break;
-    const node = data.nodes[cand.i];
-    const meta = data.meta[cand.i];
-    const cy = node.y + node.r * disp.nodeScale + 2 / view.scale;
-    if (animating) {
-      kept.push({ cx: node.x, x: node.x, y: cy, w: 0, h: 0, cand });
-      continue;
-    }
-    // Measured at screen size and cached; world width follows the zoom.
-    const key = `${Math.round(cand.fontPx * 2)}|${meta.title}`;
-    let lw = widths.get(key);
-    if (lw === undefined) {
-      ctx.font = `${cand.fontPx}px ${LABEL_FONT}`;
-      lw = ctx.measureText(meta.title).width;
-      if (widths.size > 8192) widths.clear();
-      widths.set(key, lw);
-    }
-    const wWorld = lw / view.scale;
-    const hWorld = (cand.fontPx * 1.25) / view.scale;
-    const rect = {
-      cx: node.x,
-      x: node.x - wWorld / 2,
-      y: cy,
-      w: wWorld,
-      h: hWorld,
-      cand,
-    };
-    const collides = kept.some(
-      (k) =>
-        rect.x < k.x + k.w && k.x < rect.x + rect.w && rect.y < k.y + k.h && k.y < rect.y + rect.h,
-    );
-    if (collides && !cand.alwaysShow) continue;
-    kept.push(rect);
-  }
-  for (const { cx, y, cand } of kept) {
-    const meta = data.meta[cand.i];
-    const isSel = cand.i === selIdx;
-    const isNeighbor = focusNeighbors?.has(cand.i) ?? false;
-    const isHover = cand.i === hover;
-    const dimmedByFocus = dimOthers && cand.i !== focusIdx && !isNeighbor;
-    ctx.font = `${cand.fontPx / view.scale}px ${LABEL_FONT}`;
-    ctx.globalAlpha = meta.dim || dimmedByFocus ? 0.25 : 1;
-    ctx.fillStyle = isSel || isNeighbor || isHover ? textColor : textDim;
-    ctx.fillText(meta.title, cx, y);
-  }
-  ctx.globalAlpha = 1;
   ctx.restore();
+  labels.draw({
+    ctx,
+    data,
+    view,
+    size,
+    display: disp,
+    selected: selIdx,
+    hover,
+    animating,
+    positionVersion,
+    controls,
+    colors,
+  });
 }

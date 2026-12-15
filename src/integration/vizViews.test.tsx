@@ -1,7 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { fillText, openBundle, renderApp } from "@/test/appHarness.tsx";
+import { MOCK_BUNDLE } from "@/mock/fixture.ts";
+import * as ipc from "@/shared/ipc.ts";
+import { fillText, openBundle, openBundleAtOverview, renderApp } from "@/test/appHarness.tsx";
 
 // The visualization switcher: four views in the graph pane (graph, treemap,
 // sunburst, circle packing), the persisted preference, and the graph-only
@@ -27,6 +29,46 @@ describe("visualization switcher", () => {
         "false",
       );
     }
+  });
+
+  it("opens a concept from the canvas with the keyboard, including captions hidden visually", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await openBundle(user);
+    const graph = screen.getByRole("listbox", { name: /concept graph/i });
+    act(() => graph.focus());
+    await user.keyboard("{ArrowRight}");
+    const id = graph.getAttribute("aria-activedescendant");
+    const option = within(graph).getAllByRole("option").find((item) => item.id === id);
+    if (!option?.textContent) throw new Error("Missing the focused concept");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: option.textContent })).toBeInTheDocument();
+  });
+
+  it("keeps Enter aligned with the announced point when a focused concept disappears and returns", async () => {
+    const watch = vi.spyOn(ipc, "startWatch");
+    const user = userEvent.setup();
+    renderApp();
+    await openBundleAtOverview(user);
+    const graph = screen.getByRole("listbox", { name: /concept graph/i });
+    const [root, reload] = watch.mock.calls[0];
+    act(() => graph.focus());
+    await user.keyboard("{ArrowRight}");
+    const focused = within(graph).getByRole("option").textContent;
+    const removed = MOCK_BUNDLE.concepts.find((concept) => concept.title === focused);
+    if (!removed) throw new Error("Missing the focused concept");
+    vi.spyOn(ipc, "readBundle").mockResolvedValueOnce({
+      ...MOCK_BUNDLE,
+      concepts: MOCK_BUNDLE.concepts.filter((concept) => concept.id !== removed.id),
+    });
+    const change = { root, conceptIds: [removed.id] };
+    await act(() => Promise.resolve(reload(change)));
+    expect(within(graph).getByRole("option")).toHaveTextContent("Overview");
+    await act(() => Promise.resolve(reload(change)));
+    expect(graph).toHaveFocus();
+    expect(within(graph).getByRole("option")).toHaveTextContent("Overview");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Overview", level: 1 })).toBeInTheDocument();
   });
 
   it("switching to treemap swaps the pane and drops graph-only chrome", async () => {

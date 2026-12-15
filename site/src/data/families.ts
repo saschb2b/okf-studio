@@ -71,6 +71,10 @@ export const families: Family[] = [
             body: "Resume concepts, read the bundle-authored activity stream, handle validation and link issues, and return to current Git changes without hunting through separate panels.",
           },
           {
+            title: "Read a crowded graph",
+            body: "Zoom in for more titles or point to a caption to trace its connection. Click the caption to open the concept.",
+          },
+          {
             title: "Faceted search",
             body: "Queries like type:Table degree>5 combine text, concept type, and graph structure.",
           },

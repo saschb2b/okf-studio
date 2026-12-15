@@ -1,8 +1,9 @@
 // Bridge from the app's CSS role variables to a nivo theme object. Nivo's
-// theme is plain JS (its canvas variants can't resolve `var(--x)`), so the
+// theme is plain JS (its canvas variants need resolved CSS colors), so the
 // variables are resolved at this boundary once per theme change and passed
 // down to every chart. Text wears text tokens, never the series color.
 
+import { useEffect, useState } from "react";
 import type { PartialTheme } from "@nivo/theming";
 
 export interface VizColors {
@@ -31,7 +32,7 @@ export const VIZ_FALLBACK = {
 } satisfies VizColors & { warn: string };
 
 /** Resolve the role variables the visualizations need from the document root. */
-export function readVizColors(): VizColors {
+export function readVizColors(): VizColors & { warn: string } {
   if (typeof document === "undefined") return { ...VIZ_FALLBACK };
   const s = getComputedStyle(document.documentElement);
   const v = (name: string, fallback: string) => s.getPropertyValue(name).trim() || fallback;
@@ -42,7 +43,20 @@ export function readVizColors(): VizColors {
     bgElev: v("--bg-elev", VIZ_FALLBACK.bgElev),
     border: v("--border", VIZ_FALLBACK.border),
     accent: v("--accent", VIZ_FALLBACK.accent),
+    warn: v("--warn", VIZ_FALLBACK.warn),
   };
+}
+
+/** CSS roles change after the provider commits, including system theme changes while the graph is idle. */
+export function useVizColors() {
+  const [colors, setColors] = useState(readVizColors);
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => setColors(readVizColors()));
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+  return colors;
 }
 
 /** Nivo theme from the resolved role colors — chart text matches the app

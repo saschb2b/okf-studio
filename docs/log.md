@@ -2,9 +2,14 @@
 
 ## 2026-12-15
 
+* **Update**. The [graph](features/graph-view.md#interaction) keeps the announced title and keyboard selection together when a concept disappears during live reload.
 * **Update**. [Settings](ux/settings.md#updates) shows download progress and offers a restart after a successful Linux update. The [release manifest](architecture/build-and-release.md#updates) includes a signed Debian package. Older Debian builds that only offer a download need a one-time manual installation of a release containing this updater.
 * **Deprecation**. Removed the Agent Panel, model connections, background jobs and staged editing. The [upgrade notes](product/migration-notes.md) describe what happens to existing data. The [compatibility report](features/compatibility-clinic.md) still identifies links that need attention.
 * **Update**. The [reader](features/concept-reader.md) links to parent indexes and gives more room to prose. [Narrow windows](ux/browsing-layout.md) show one view at a time. The [test suite](architecture/testing.md) covers the compact layout and the new start screen. Startup reads only the local copy of a [remote bundle](features/bundle-switcher.md). The desktop and site dependencies were refreshed.
+
+## 2026-11-28
+
+* **Update**: The [relationship graph](features/graph-view.md) places captions in free screen space and reveals more names as you zoom. Hovering a point at a dense hub traces its connection. Canvas also supports reading and opening points with the keyboard.
 
 ## 2026-11-12
 

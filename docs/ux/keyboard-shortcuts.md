@@ -3,7 +3,7 @@ type: Reference
 title: Keyboard Shortcuts
 description: The default keybindings. Every primary action is reachable without a mouse.
 tags: [ux, keyboard, accessibility]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:08:00Z }
 ---
 
 # Defaults
@@ -20,6 +20,7 @@ generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 | `Esc` | Close the launcher / dialog / deselect |
 | `↑` `↓` | Move through results / the sidebar |
 | `Enter` | Open the highlighted concept |
+| Arrow keys, then `Enter` or `Space` | With the Canvas graph focused, move to a concept, then open it |
 | `←` `→` (Alt) | Back / forward in [navigation history](../features/navigation.md) (per tab) |
 | `Ctrl/Cmd + T` | New reader [tab](../features/navigation.md) (empty; pick its concept anywhere) |
 | `Ctrl/Cmd + W` | Close the active tab (the last tab never closes) |

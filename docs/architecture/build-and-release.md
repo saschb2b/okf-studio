@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T02:02:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:09:00Z }
 ---
 
 # Decision
@@ -24,13 +24,11 @@ Each is a [self-contained, portable](../product/principles.md) artifact that use
 
 # CI and release workflows
 
-The 24.04 image is a floor, not a preference. The compiled policy passes `--disable-userns`, which Bubblewrap gained in 0.8, while 22.04 ships 0.6.1. The fixture checks the empty-root mount policy against real kernel namespaces. It does not treat the cross-platform argument-builder tests as Linux enforcement proof.
-
 The Rust toolchain is pinned in `rust-toolchain.toml`, and every job installs from that file rather than resolving `stable`. Both gates run clippy with `-D warnings`, so each new stable's lints can turn a green branch red with no commit behind it, and a contributor on an older compiler passes checks that CI then fails. One file covers both, since rustup reads it locally too. Raising the pin is a deliberate change that runs the gates.
 
-Two GitHub Actions workflows (`.github/workflows/`):
+The desktop app has two GitHub Actions workflows.
 
-- `ci.yml`: on every push to `main` and every pull request, runs the fast checks. Those cover the whole frontend: ESLint, the `tsc` typecheck, the Vitest [suite](testing.md), and a production `vite build`. They also cover the Rust core, with `cargo clippy -D warnings` and `cargo test` on `okf-core`. The `okf-core` crate is pure Rust, with no WebKitGTK and no built frontend, so this stays quick. The release build handles the full `src-tauri` compile and exercises it on each OS.
+- `ci.yml` runs on every pull request and push to `main`. It checks the frontend, [test suite](testing.md), release metadata, update manifest generator and documentation bundles. It runs the core tests on Linux and the desktop tests on Windows and Ubuntu 24.04.
 - `release.yml`: when a maintainer publishes a GitHub Release, builds the installers on a runner matrix. Each runner packages its artifacts natively, because there is no reliable cross-compilation path. The job calls the official `tauri-apps/tauri-action`, which runs `tauri build` (frontend through the config's `beforeBuildCommand`, then bundling) and uploads the artifacts to the triggering release. The matrix splits by how each artifact links its libraries:
   - **`.deb` on the oldest supported Ubuntu (22.04)**: it links against the *system* WebKitGTK/glib. An older base therefore keeps it installable on 22.04 and every newer release.
   - **AppImage on the current Ubuntu LTS**: it *bundles* glib/Mesa, so it needs a modern base. An AppImage built on 22.04 fails on newer hosts. It hits a glib symbol mismatch with the host's GVfs modules, then `EGL_BAD_PARAMETER` when WebKit's bundled GL stack can't init. Building on the current LTS makes the bundled libraries match modern systems.

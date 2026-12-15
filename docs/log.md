@@ -2,6 +2,14 @@
 
 ## 2026-12-15
 
+* **Release**: 0.13.0. OKF Studio now focuses on reading and exploring bundles. The [reader](features/concept-reader.md) has more room for text and links back to parent indexes. Narrow windows show one view at a time.
+
+  **Graph navigation.** Crowded [graphs](features/graph-view.md) keep titles clear of the controls. Zooming in reveals more titles. Clicking a caption opens its concept. On Canvas, arrow keys move between concepts and Enter opens the focused one. Contributed by [dongitran in #61](https://github.com/saschb2b/okf-studio/pull/61).
+
+  **Ubuntu updates.** Older Debian installations need one manual upgrade to 0.13.0. For subsequent releases, [Settings](ux/settings.md#updates) downloads the signed package, shows progress and offers a restart after Ubuntu authorizes installation.
+
+  **Upgrading.** The Agent Panel, model connections, background jobs and staged edits have been removed. Move, retire and automatic link normalization are also retired. Existing bundles need no conversion. [Reader preferences, recent folders and local data](product/migration-notes.md) stay in place. Studio no longer opens saved conversations or manages credentials.
+
 * **Update**. The [graph](features/graph-view.md#interaction) keeps the announced title and keyboard selection together when a concept disappears during live reload.
 * **Update**. [Settings](ux/settings.md#updates) shows download progress and offers a restart after a successful Linux update. The [release manifest](architecture/build-and-release.md#updates) includes a signed Debian package. Older Debian builds that only offer a download need a one-time manual installation of a release containing this updater.
 * **Deprecation**. Removed the Agent Panel, model connections, background jobs and staged editing. The [upgrade notes](product/migration-notes.md) describe what happens to existing data. The [compatibility report](features/compatibility-clinic.md) still identifies links that need attention.

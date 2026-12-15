@@ -2,11 +2,13 @@
 
 ## 2026-12-15
 
-* **Release**: 0.13.0. OKF Studio now focuses on reading and exploring bundles. The [reader](features/concept-reader.md) has more room for text and links back to parent indexes. Narrow windows show one view at a time.
+* **Release**: 0.13.1. The first 0.13 installers include the reader, graph and Ubuntu update changes below. The [version check](architecture/build-and-release.md#one-source-of-truth-one-writer-one-gate) checks Tauri compatibility before packaging.
+
+* **Release**: 0.13.0. Source tag only. OKF Studio now focuses on reading and exploring bundles. The [reader](features/concept-reader.md) has more room for text and links back to parent indexes. Narrow windows show one view at a time.
 
   **Graph navigation.** Crowded [graphs](features/graph-view.md) keep titles clear of the controls. Zooming in reveals more titles. Clicking a caption opens its concept. On Canvas, arrow keys move between concepts and Enter opens the focused one. Contributed by [dongitran in #61](https://github.com/saschb2b/okf-studio/pull/61).
 
-  **Ubuntu updates.** Older Debian installations need one manual upgrade to 0.13.0. For subsequent releases, [Settings](ux/settings.md#updates) downloads the signed package, shows progress and offers a restart after Ubuntu authorizes installation.
+  **Ubuntu updates.** Older Debian installations need one manual upgrade to 0.13.1. For subsequent releases, [Settings](ux/settings.md#updates) downloads the signed package, shows progress and offers a restart after Ubuntu authorizes installation.
 
   **Upgrading.** The Agent Panel, model connections, background jobs and staged edits have been removed. Move, retire and automatic link normalization are also retired. Existing bundles need no conversion. [Reader preferences, recent folders and local data](product/migration-notes.md) stay in place. Studio no longer opens saved conversations or manages credentials.
 

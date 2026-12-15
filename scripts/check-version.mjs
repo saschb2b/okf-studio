@@ -244,6 +244,17 @@ function checkTauriConfig() {
         "with the updater manifest.";
 }
 
+// Tauri checks this pair before packaging, after the web and Rust builds pass.
+function checkTauriApi() {
+  const rust = read("Cargo.lock").match(/^name = "tauri"\r?\nversion = "(\d+\.\d+)\./m)?.[1];
+  const api = new Set(
+    Array.from(read("pnpm-lock.yaml").matchAll(/^  '@tauri-apps\/api@(\d+\.\d+)\./gm), (match) => match[1]),
+  );
+  if (!rust || !api.size) return "Cannot find the Tauri host and API versions in the lockfiles.";
+  if (api.size === 1 && api.has(rust)) return null;
+  return `Cargo.lock selects tauri ${rust}.x, but pnpm-lock.yaml selects @tauri-apps/api ${[...api].join(", ")}. Align their major and minor versions before packaging.`;
+}
+
 /** docs/log.md must carry a Release entry for the version being shipped. */
 function checkReleaseNote(version) {
   const log = read("docs/log.md");
@@ -317,6 +328,9 @@ for (const target of TARGETS) {
 
 const tauri = checkTauriConfig();
 if (tauri) problems.push(tauri);
+
+const api = checkTauriApi();
+if (api) problems.push(api);
 
 const note = checkReleaseNote(version);
 if (note) problems.push(note);

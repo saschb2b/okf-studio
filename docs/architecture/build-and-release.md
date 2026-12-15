@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:09:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:24:00Z }
 ---
 
 # Decision
@@ -55,7 +55,7 @@ Two version numbers stay deliberately distinct:
 
 ## One source of truth, one writer, one gate
 
-The application version cannot live in a single file. Cargo, npm, the marketing site, and the design system each need it in their own format, and they share no manifest. It lives in nine places. A maintainer bumped three releases in a row by hand across all of them, with nothing checking they agreed.
+Cargo, npm, the marketing site and the design system each carry the application version in their own format.
 
 A disagreement is quiet. The installer filename, the updater manifest and the [download page](../product/site-evolution/site-experience-contract.md#download) can each claim a different number. The first symptom is a user offered an update that the updater then refuses to apply.
 
@@ -63,6 +63,7 @@ A disagreement is quiet. The installer filename, the updater manifest and the [d
 - One writer: `pnpm version:set <version>` bumps every place, including the two `Cargo.lock` entries. Nobody edits a file by hand at release time.
 - One gate: `pnpm check:version` runs in [CI](testing.md) on every push and pull request. The `scripts/check-version.mjs` file holds a single table of the places and their patterns. Both the check and the writer read that table, so they always cover the same places. A pattern that stops matching is a failure, not a silent pass. The gate also reports a version literal in an undeclared file as a new place to declare. It scans the manifests, the site, the design system, the benchmarks, and the workflows.
 - A bump needs release notes. The gate also requires a matching `**Release**: <version>` entry in the bundle's `log.md`. Nobody can then tag a version with nothing recorded about what it contains.
+- The Rust `tauri` crate and JavaScript `@tauri-apps/api` must share a major and minor version. The gate compares both lockfiles because a mismatch can pass separate frontend and Rust builds and still prevent packaging. On Linux, `pnpm tauri build --bundles deb` exercises the complete installer build without release keys.
 
 Not covered: the undeclared-literal scan skips `src/` and `crates/`. The app reads its own version from the build rather than a literal, and both trees carry unrelated third-party version strings. The scan also skips Markdown outside the two declared design-system files, since prose cites past releases and should.
 

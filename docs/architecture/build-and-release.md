@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-17T22:45:25Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-17T23:07:00Z }
 ---
 
 # Decision
@@ -34,7 +34,7 @@ The desktop app has two GitHub Actions workflows.
   - **Ubuntu 22.04** builds both the `.deb` and the AppImage. The AppImage uses the host C library. Both the executable and the libraries that Tauri packages with it must work with glibc 2.35. Building on Ubuntu 26.04 introduced references to glibc 2.43 in GLib and WebKitGTK.
   - **Windows** builds the `.msi` and NSIS `.exe` on `windows-latest`.
 
-  Before publishing the update manifest, the workflow downloads the same AppImage on Ubuntu 22.04 and 26.04. Each runner extracts it without FUSE, checks that `.DirIcon` resolves to a nonempty file and waits for a visible Studio window under Xvfb. The older runner catches missing glibc symbols. The newer runner checks startup with newer host libraries. Tauri's GTK hook sets `GIO_MODULE_DIR` to the bundled modules so GLib does not load incompatible host GVfs modules. The headless check does not exercise Wayland or hardware graphics drivers.
+  Before publishing the update manifest, the workflow downloads the same AppImage on Ubuntu 22.04 and 26.04. Each runner extracts it without FUSE, checks that `.DirIcon` resolves to a nonempty file and waits for a visible Studio window under Xvfb. The runners install EGL and Mesa to supply the graphics libraries normally provided by the desktop. The older runner catches missing glibc symbols. The newer runner checks startup with newer host libraries. Tauri's GTK hook sets `GIO_MODULE_DIR` to the bundled modules so GLib does not load incompatible host GVfs modules. The headless check does not exercise Wayland or hardware graphics drivers.
 
   There is no macOS runner. The bundle targets exist, so `tauri build` on a Mac produces an `.app` and a `.dmg`, but nothing builds or uploads them for a release. Adding one means a macOS runner in this matrix and a decision on signing, because the unsigned result is harder to open on macOS than on the other two platforms. Until then the download page points macOS users at the source, and says so rather than listing a build it does not have.
 
@@ -79,7 +79,7 @@ The quiet check is the deliberate, narrow exception to the offline-by-default st
 - Signing is mandatory. The updater verifies a minisign signature on each artifact, and nobody can turn that off. The public key lives in `tauri.conf.json`. The private key and password are CI secrets (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). This is separate from OS code-signing, which Studio still does not do.
 - Signed artifacts are a release-only output. `bundle.createUpdaterArtifacts` is the flag the bundler's signing step keys off; it is `false` in `tauri.conf.json`, and a release turns it on through `src-tauri/tauri.release.conf.json`, an overlay `release.yml` merges with `--config`. A build from source therefore writes its platform installers and exits 0 rather than stopping on a key only CI holds. The public key stays in the base config regardless, because the updater plugin fails to initialize without it and a from-source build should still be able to see that a newer release exists.
 
-The release workflow uploads each package and signature in parallel. After all builds succeed, a single job assembles `latest.json` with `scripts/update-manifest.mjs`. It checks the release tag, asset names and signature metadata before publishing. The manifest has separate targets for Debian, AppImage, MSI and NSIS. The generic Linux and Windows keys stay mapped to AppImage and MSI for older clients.
+The release workflow uploads each package and signature in parallel. After both launch checks pass, a single job assembles `latest.json` with `scripts/update-manifest.mjs`. It checks the release tag, asset names and signature metadata before publishing. A manual run of the Release workflow repeats the launch checks and manifest publication for an existing tag without replacing its installers or signatures. The tag must match the application version in the checkout. The manifest has separate targets for Debian, AppImage, MSI and NSIS. The generic Linux and Windows keys stay mapped to AppImage and MSI for older clients.
 
 ## Installing a release
 

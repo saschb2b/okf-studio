@@ -1,5 +1,9 @@
 # Update Log
 
+## 2026-12-18
+
+* **Update**. The [AppImage launch checks](architecture/build-and-release.md) install desktop graphics libraries on the headless runners. The release workflow can repeat those checks and publish update metadata for an existing tag without rebuilding signed packages.
+
 ## 2026-12-17
 
 * **Release**: 0.13.3. The Linux AppImage opens on Ubuntu 22.04 again. If an earlier AppImage cannot start, download the new one and replace the old file. Debian and Windows installations need no manual changes.

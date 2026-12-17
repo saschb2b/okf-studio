@@ -4,14 +4,25 @@ name: Release
 # installers/packages to that release. Create a release (e.g. from a tag like
 # v0.1.0) and publish it to trigger this.
 on:
+  # Recheck the published packages for the checked-out version without rebuilding.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to check
+        type: string
+        required: true
   release:
     types: [published]
 
 permissions:
   contents: write # tauri-action uploads the built artifacts to the release
 
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
 jobs:
   build:
+    if: github.event_name == 'release'
     name: Build ${{ matrix.platform }} (${{ matrix.label }})
     strategy:
       fail-fast: false
@@ -87,6 +98,7 @@ jobs:
   appimage:
     name: Launch AppImage on ${{ matrix.platform }}
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || github.event_name == 'workflow_dispatch') }}
     permissions:
       contents: read
     strategy:
@@ -101,17 +113,19 @@ jobs:
       - name: Download the published AppImage
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release download "$TAG" --pattern '*.AppImage' --dir "$RUNNER_TEMP"
+        run: |
+          gh release download "$TAG" --pattern '*.AppImage' --dir "$RUNNER_TEMP"
       - name: Check the icon and wait for a visible window
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth xdotool dbus-x11
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11 \
+            libegl1 libgl1-mesa-dri libgbm1 libx11-xcb1 libasound2-dev fonts-dejavu-core
           xvfb-run -a dbus-run-session -- bash scripts/check-appimage.sh "$RUNNER_TEMP"/*.AppImage
 
   manifest:
     name: Publish signed update targets
     needs: appimage
+    if: ${{ !cancelled() && needs.appimage.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -121,10 +135,8 @@ jobs:
       - name: Assemble latest.json after all packages and signatures arrive
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-          RELEASE_ID: ${{ github.event.release.id }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$RUNNER_TEMP/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/release.json"
           gh release download "$TAG" --pattern '*.sig' --dir "$RUNNER_TEMP/signatures"
           node scripts/update-manifest.mjs "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/signatures" > "$RUNNER_TEMP/latest.json"
           gh release upload "$TAG" "$RUNNER_TEMP/latest.json" --clobber

@@ -3,7 +3,7 @@ type: Architecture Decision
 title: Build and Release
 description: How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 tags: [architecture, decision, build, release, packaging]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:24:00Z }
+generated: { by: codex/gpt-6.3-astra, at: 2026-12-17T22:45:25Z }
 ---
 
 # Decision
@@ -29,12 +29,12 @@ The Rust toolchain is pinned in `rust-toolchain.toml`, and every job installs fr
 The desktop app has two GitHub Actions workflows.
 
 - `ci.yml` runs on every pull request and push to `main`. It checks the frontend, [test suite](testing.md), release metadata, update manifest generator and documentation bundles. It runs the core tests on Linux and the desktop tests on Windows and Ubuntu 24.04.
-- `release.yml`: when a maintainer publishes a GitHub Release, builds the installers on a runner matrix. Each runner packages its artifacts natively, because there is no reliable cross-compilation path. The job calls the official `tauri-apps/tauri-action`, which runs `tauri build` (frontend through the config's `beforeBuildCommand`, then bundling) and uploads the artifacts to the triggering release. The matrix splits by how each artifact links its libraries:
-  - **`.deb` on the oldest supported Ubuntu (22.04)**: it links against the *system* WebKitGTK/glib. An older base therefore keeps it installable on 22.04 and every newer release.
-  - **AppImage on the current Ubuntu LTS**: it *bundles* glib/Mesa, so it needs a modern base. An AppImage built on 22.04 fails on newer hosts. It hits a glib symbol mismatch with the host's GVfs modules, then `EGL_BAD_PARAMETER` when WebKit's bundled GL stack can't init. Building on the current LTS makes the bundled libraries match modern systems.
-  - **Windows on `windows-latest`**: `.msi` + NSIS `.exe`.
+- `release.yml`: when a maintainer publishes a GitHub Release, builds the installers on a runner matrix. Each runner packages its artifacts natively, because there is no reliable cross-compilation path. The job calls the official `tauri-apps/tauri-action`, which runs `tauri build` (frontend through the config's `beforeBuildCommand`, then bundling) and uploads the artifacts to the triggering release.
 
-  The matrix restricts each Linux runner to its one bundle target (`--bundles deb` / `--bundles appimage`), so a runner never emits the other's (broken) artifact.
+  - **Ubuntu 22.04** builds both the `.deb` and the AppImage. The AppImage uses the host C library. Both the executable and the libraries that Tauri packages with it must work with glibc 2.35. Building on Ubuntu 26.04 introduced references to glibc 2.43 in GLib and WebKitGTK.
+  - **Windows** builds the `.msi` and NSIS `.exe` on `windows-latest`.
+
+  Before publishing the update manifest, the workflow downloads the same AppImage on Ubuntu 22.04 and 26.04. Each runner extracts it without FUSE, checks that `.DirIcon` resolves to a nonempty file and waits for a visible Studio window under Xvfb. The older runner catches missing glibc symbols. The newer runner checks startup with newer host libraries. Tauri's GTK hook sets `GIO_MODULE_DIR` to the bundled modules so GLib does not load incompatible host GVfs modules. The headless check does not exercise Wayland or hardware graphics drivers.
 
   There is no macOS runner. The bundle targets exist, so `tauri build` on a Mac produces an `.app` and a `.dmg`, but nothing builds or uploads them for a release. Adding one means a macOS runner in this matrix and a decision on signing, because the unsigned result is harder to open on macOS than on the other two platforms. Until then the download page points macOS users at the source, and says so rather than listing a build it does not have.
 

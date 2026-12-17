@@ -17,17 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # .deb links against the *system* libraries, so building on an older
-          # base keeps it installable on 22.04 and every newer release.
+          # Both the executable and bundled libraries must link against Jammy's glibc.
           - platform: ubuntu-22.04
-            label: deb
-            args: --bundles deb
-          # The AppImage *bundles* glib/Mesa, so build it on the current LTS:
-          # a 22.04-bundled AppImage breaks on modern hosts (glib symbol +
-          # EGL_BAD_PARAMETER). 26.04 is a preview runner for now.
-          - platform: ubuntu-26.04
-            label: appimage
-            args: --bundles appimage
+            label: deb+appimage
+            args: --bundles deb,appimage
           # Windows publishes both MSI and NSIS updates.
           - platform: windows-latest
             label: msi+nsis
@@ -91,9 +84,34 @@ jobs:
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
           includeUpdaterJson: false
 
+  appimage:
+    name: Launch AppImage on ${{ matrix.platform }}
+    needs: build
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, ubuntu-26.04]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download the published AppImage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release download "$TAG" --pattern '*.AppImage' --dir "$RUNNER_TEMP"
+      - name: Check the icon and wait for a visible window
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11
+          xvfb-run -a dbus-run-session -- bash scripts/check-appimage.sh "$RUNNER_TEMP"/*.AppImage
+
   manifest:
     name: Publish signed update targets
-    needs: build
+    needs: appimage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,5 +1,11 @@
 # Update Log
 
+## 2026-12-17
+
+* **Release**: 0.13.3. The Linux AppImage opens on Ubuntu 22.04 again. If an earlier AppImage cannot start, download the new one and replace the old file. Debian and Windows installations need no manual changes.
+
+* **Update**. The [release workflow](architecture/build-and-release.md) builds the AppImage on Ubuntu 22.04 to keep its glibc requirements compatible with that release. Ubuntu 22.04 and 26.04 must both open a Studio window before the updater lists the release.
+
 ## 2026-12-15
 
 * **Release**: 0.13.2. The window opens before Studio restores the last bundle. The [footer](ux/browsing-layout.md#chrome-the-status-bar) shows progress. A page chosen from the opening index appears when the reader is ready.

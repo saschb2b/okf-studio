@@ -119,7 +119,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth xdotool dbus-x11 \
-            libegl1 libgl1-mesa-dri libgbm1 libx11-xcb1 libasound2-dev fonts-dejavu-core
+            libegl1 libgles2 libgl1-mesa-dri libgbm1 libx11-xcb1 libasound2-dev fonts-dejavu-core
           xvfb-run -a dbus-run-session -- bash scripts/check-appimage.sh "$RUNNER_TEMP"/*.AppImage
 
   manifest:

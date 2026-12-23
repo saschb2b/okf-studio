@@ -1,59 +1,77 @@
 // A tiny in-memory OKF bundle so the UI renders (and tests run) without the
-// Rust backend. Mirrors the shape the core produces; backlinks/degree derived.
+// Rust backend. An entry holds what a page declares. `finalize` derives the rest
+// by the rules of the core.
 
-import type { Bundle, BundleLoadEvent, BundleRoot, Concept, RecentBundle } from "@/shared/types.ts";
+import { assetPath } from "@/shared/links.ts";
+import type {
+  Bundle,
+  BundleLoadEvent,
+  BundleRoot,
+  Concept,
+  IndexNode,
+  RecentBundle,
+  Verification,
+} from "@/shared/types.ts";
 
 export const MOCK_FOLDER = "/mock/workspace";
 export const MOCK_UBUNTU_UPDATE = { kind: "available", version: "1.2.3", method: "deb" } as const;
 
-// The overview models a current concept, so its review date stays a year
-// ahead of the day the fixture loads instead of expiring on a fixed date.
+// A current concept keeps its review date a year ahead of the day the fixture
+// loads. A fixed date would expire.
 const CURRENT_REVIEW_AFTER = new Date(Date.now() + 365 * 86_400_000)
   .toISOString()
   .slice(0, 10);
 
-// The v0.2 provenance families are optional here and defaulted in `finalize`,
-// so a fixture entry stays about the knowledge it models. A fixture that is
-// exercising trust or staleness sets them explicitly.
-type RawConcept = Omit<
-  Concept,
-  | "citedBy"
-  | "degree"
+/** What the core derives from the files and not from one field. */
+type Derived = "citedBy" | "degree" | "changedAt" | "staleAt" | "pathFields" | "verified";
+/** The fields that most pages leave out. */
+type Optional =
   | "brokenLinks"
   | "sources"
   | "usageWindow"
   | "generated"
-  | "verified"
   | "status"
+  | "supersededBy"
   | "staleAfter"
-  | "computation"
-> &
-  Partial<
-    Pick<
-      Concept,
-      | "brokenLinks"
-      | "sources"
-      | "usageWindow"
-      | "generated"
-      | "verified"
-      | "status"
-      | "staleAfter"
-      | "computation"
-    >
-  >;
+  | "computation";
+type RawConcept = Omit<Concept, Derived | Optional> &
+  Partial<Pick<Concept, Optional>> & { verified?: Omit<Verification, "current">[] };
 
 const raw: RawConcept[] = [
-  // An OKF v0.2 Attested Computation that stores its computation in a file
-  // rather than inline, so the browser build and the story and integration
-  // suites exercise that path.
+  // An Attested Computation that stores its query in a file and not inline, so
+  // the browser build and the story and integration suites exercise that path.
+  // Its paths lead to a file, to concepts and to an address.
   {
     id: "metrics/recognized-revenue",
     type: "Attested Computation",
     title: "Recognized revenue",
     description: "Revenue recognized in a fiscal year, from the sanctioned query.",
     tags: ["metric", "finance"],
-    timestamp: "2026-07-02T00:00:00Z",
+    timestamp: null,
     resource: null,
+    generated: { by: "finance-docs/2.1", at: "2026-06-30T09:00:00Z" },
+    staleAfter: CURRENT_REVIEW_AFTER,
+    usageWindow: { from: "2026-06-01", to: "2026-06-30" },
+    sources: [
+      {
+        resource: "https://wiki.example/finance/revenue-recognition",
+        id: "policy",
+        title: "Revenue recognition policy",
+        author: "team:finance",
+        usageCount: 1250,
+        usageWindow: null,
+        lastModified: "2026-05-30",
+      },
+      {
+        resource: "/tables/orders.md",
+        id: "orders",
+        title: "Orders table",
+        author: null,
+        usageCount: null,
+        usageWindow: null,
+        lastModified: null,
+      },
+    ],
     extra: {},
     computation: {
       runtime: "bigquery",
@@ -61,12 +79,12 @@ const raw: RawConcept[] = [
         { name: "fiscal_year", type: "integer", required: true },
         { name: "region", type: "string", required: false },
       ],
-      computation: "computations/recognized-revenue.sql",
+      computation: "/computations/recognized-revenue.sql",
       executor: {
-        resource: "references/skills/run-on-bigquery.md",
+        resource: "../runbooks/run-on-bigquery.md",
         receipt: ["job_id", "executed_sql", "result"],
       },
-      attester: { resource: "references/attesters/sql-equality.py" },
+      attester: { resource: "https://example.com/attesters/sql-equality.py" },
     },
     verified: [{ by: "human:sascha", at: "2026-07-02T00:00:00Z" }],
     links: [],
@@ -74,8 +92,48 @@ const raw: RawConcept[] = [
     body: [
       "# Recognized revenue",
       "",
-      "Revenue recognized in a fiscal year, net of refunds and intercompany.",
-      "An agent may supply `fiscal_year` and `region`. It must not write the query.",
+      "Revenue recognized in a fiscal year, net of refunds and intercompany.[^policy]",
+      "An agent may supply `fiscal_year` and `region`. It must not write the",
+      "[query](../computations/recognized-revenue.sql).",
+    ].join("\n"),
+  },
+  // Retired, with a replacement that a reader can go to.
+  {
+    id: "metrics/booked-revenue",
+    type: "Metric",
+    title: "Booked revenue",
+    description: "Revenue by booking date, before the recognition policy.",
+    tags: ["metric", "finance"],
+    timestamp: "2025-11-04T00:00:00Z",
+    resource: null,
+    status: "deprecated",
+    supersededBy: "recognized-revenue.md",
+    extra: {},
+    links: [],
+    externalLinks: [],
+    body: "Counts an order on the day it was booked. Kept for the reports of 2025.",
+  },
+  // An agent rewrote this after a person had reviewed it, so the review no
+  // longer counts.
+  {
+    id: "runbooks/run-on-bigquery",
+    type: "Runbook",
+    title: "Run a stored query on BigQuery",
+    description: "How an agent runs a sanctioned query and returns its receipt.",
+    tags: ["runbook", "finance"],
+    timestamp: null,
+    resource: null,
+    generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-07-20T08:15:00Z" },
+    verified: [{ by: "human:sascha", at: "2026-06-25T09:00:00Z" }],
+    extra: {},
+    links: [],
+    externalLinks: [],
+    body: [
+      "# Steps",
+      "",
+      "1. Bind the parameters. Do not edit the query.",
+      "2. Start the job and wait for it.",
+      "3. Return `job_id`, `executed_sql` and `result`.",
     ].join("\n"),
   },
   {
@@ -108,8 +166,8 @@ const raw: RawConcept[] = [
       },
       provenance: {
         "okf-repository": {
-          title: "Google knowledge-catalog repository",
-          uri: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+          title: "Open Knowledge Format repository",
+          uri: "https://github.com/open-knowledge-format/open-knowledge-format",
           observed_at: "2026-07-23T00:00:00Z",
           source_digest: `sha256-${"8".repeat(64)}`,
           evidence_digest: `sha256-${"9".repeat(64)}`,
@@ -168,10 +226,10 @@ const raw: RawConcept[] = [
     timestamp: "2026-06-28T00:00:00Z",
     resource: null,
     extra: {},
-    body: "# What it does\n\nRenders a concept's markdown body alongside its frontmatter and its `Cited by` backlinks, so you always know what points here. Links show where they lead: an [in-bundle link](graph-view.md) opens in the reader, a [section link](../architecture/) opens that part of the bundle, an [external link](https://github.com/GoogleCloudPlatform/knowledge-catalog) opens in your browser, and a [broken link](does-not-exist.md) is marked unresolved. Code blocks and tables are styled to match the surrounding theme.\n\n# Math\n\nInline math like $e^{i\\pi} + 1 = 0$ sits in the prose, subscripts $x_1, x_2$ stay literal, and currency ($5 and $10) is left alone. Display math gets its own block:\n\n$$\n\\operatorname{softmax}(z)_i = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}\n$$\n\n# Diagrams\n\nA ```` ```mermaid ```` fence renders as a diagram, themed to match the app:\n\n```mermaid\nflowchart LR\n  Folder[Point at a folder] --> Scan[Rust core scans]\n  Scan --> Graph[Graph view]\n  Scan --> Reader[Concept reader]\n  Reader -->|links| Graph\n```\n\n# Embedded HTML\n\nRaw HTML works inline: press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search, <mark>highlight</mark> a phrase, abbreviate <abbr title=\"Open Knowledge Format\">OKF</abbr>, or write x<sup>2</sup> and H<sub>2</sub>O. Unsafe markup (scripts, iframes, handlers) is stripped on render.\n\n<details>\n<summary>Collapsible sections work too</summary>\n\nAnything inside renders as normal markdown — **bold**, `code`, [links](graph-view.md).\n\n</details>\n\n# Lists, terms, notes :sparkles:\n\nTask lists track progress:\n\n- [x] parse the bundle\n- [x] render the graph\n- [ ] read everything\n\nDefinition lists explain terms:\n\nBundle\n: A directory of OKF concept files sharing an index and a changelog.\nBacklink\n: The reverse of a cross-link, listed under *Cited by*.\n\nAnd claims can carry footnotes[^spec] that link both ways.\n\n[^spec]: See the [OKF spec summary](graph-view.md) for the full rules.",
+    body: "# What it does\n\nRenders a concept's markdown body alongside its frontmatter and its `Cited by` backlinks, so you always know what points here. Links show where they lead: an [in-bundle link](graph-view.md) opens in the reader, a [section link](../architecture/) opens that part of the bundle, an [external link](https://github.com/open-knowledge-format/open-knowledge-format) opens in your browser, and a [broken link](does-not-exist.md) is marked unresolved. Code blocks and tables are styled to match the surrounding theme.\n\n# Math\n\nInline math like $e^{i\\pi} + 1 = 0$ sits in the prose, subscripts $x_1, x_2$ stay literal, and currency ($5 and $10) is left alone. Display math gets its own block:\n\n$$\n\\operatorname{softmax}(z)_i = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}\n$$\n\n# Diagrams\n\nA ```` ```mermaid ```` fence renders as a diagram, themed to match the app:\n\n```mermaid\nflowchart LR\n  Folder[Point at a folder] --> Scan[Rust core scans]\n  Scan --> Graph[Graph view]\n  Scan --> Reader[Concept reader]\n  Reader -->|links| Graph\n```\n\n# Embedded HTML\n\nRaw HTML works inline: press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search, <mark>highlight</mark> a phrase, abbreviate <abbr title=\"Open Knowledge Format\">OKF</abbr>, or write x<sup>2</sup> and H<sub>2</sub>O. Unsafe markup (scripts, iframes, handlers) is stripped on render.\n\n<details>\n<summary>Collapsible sections work too</summary>\n\nAnything inside renders as normal markdown — **bold**, `code`, [links](graph-view.md).\n\n</details>\n\n# Lists, terms, notes :sparkles:\n\nTask lists track progress:\n\n- [x] parse the bundle\n- [x] render the graph\n- [ ] read everything\n\nDefinition lists explain terms:\n\nBundle\n: A directory of OKF concept files sharing an index and a changelog.\nBacklink\n: The reverse of a cross-link, listed under *Cited by*.\n\nAnd claims can carry footnotes[^spec] that link both ways.\n\n[^spec]: See the [OKF spec summary](graph-view.md) for the full rules.",
     links: ["features/graph-view"],
-    externalLinks: ["https://github.com/GoogleCloudPlatform/knowledge-catalog"],
-    brokenLinks: ["features/does-not-exist"],
+    externalLinks: ["https://github.com/open-knowledge-format/open-knowledge-format"],
+    brokenLinks: ["does-not-exist.md"],
   },
   {
     // Long enough to actually pace: the speed reader needs several substantial
@@ -226,37 +284,63 @@ const raw: RawConcept[] = [
     description: "Terms used across the bundle.",
     tags: ["reference"],
     timestamp: "2026-06-28T00:00:00Z",
-    resource: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+    resource: "https://github.com/open-knowledge-format/open-knowledge-format",
     extra: {},
     body: "# Terms\n\n- **Bundle** — a directory of OKF concept files that share an index and a changelog.\n- **Concept** — one `.md` file with YAML frontmatter and a markdown body.\n- **Backlink** — the reverse of a cross-link, listed under `Cited by` so you can navigate in both directions.\n- **Confidence** — whether a bundle is a confirmed OKF bundle or merely a candidate folder.",
     links: [],
-    externalLinks: ["https://github.com/GoogleCloudPlatform/knowledge-catalog"],
+    externalLinks: ["https://github.com/open-knowledge-format/open-knowledge-format"],
   },
 ];
 
+/** The values of a page that can be a path, by their key. */
+function pathValues({ resource, supersededBy, computation, sources }: RawConcept) {
+  const values: [field: string, value: string | null | undefined][] = [
+    ["resource", resource],
+    ["superseded_by", supersededBy],
+    ["computation", computation?.computation],
+    ["executor.resource", computation?.executor?.resource],
+    ["attester.resource", computation?.attester?.resource],
+    ...(sources ?? []).map(
+      (source, i): [string, string] => [`sources[${i}].resource`, source.resource],
+    ),
+  ];
+  return values.filter((entry): entry is [string, string] => typeof entry[1] === "string");
+}
+
 function finalize(items: RawConcept[]): Concept[] {
-  const citedBy = new Map<string, string[]>();
-  for (const c of items) {
-    for (const t of c.links) {
-      const list = citedBy.get(t) ?? [];
-      list.push(c.id);
-      citedBy.set(t, list);
-    }
-  }
-  return items.map((c) => {
-    const back = citedBy.get(c.id) ?? [];
+  const ids = new Set(items.map((item) => item.id));
+  const resolved = items.map((item) => {
+    const pathFields = pathValues(item).flatMap(([field, value]) => {
+      const path = assetPath(value, item.id);
+      const id = path?.replace(/\.md$/, "") ?? "";
+      const conceptId = path !== id && ids.has(id) ? id : null;
+      return path && (conceptId || path in MOCK_ASSETS) ? [{ field, path, conceptId }] : [];
+    });
+    const targets = pathFields.flatMap(({ conceptId }) => conceptId ?? []);
+    return { ...item, pathFields, links: [...new Set([...item.links, ...targets])] };
+  });
+
+  return resolved.map((item) => {
+    const citedBy = resolved.filter(({ links }) => links.includes(item.id)).map(({ id }) => id);
+    const changedAt = item.generated?.at ?? item.timestamp;
     return {
-      ...c,
-      brokenLinks: c.brokenLinks ?? [],
-      sources: c.sources ?? [],
-      usageWindow: c.usageWindow ?? null,
-      generated: c.generated ?? null,
-      verified: c.verified ?? [],
-      status: c.status ?? "stable",
-      staleAfter: c.staleAfter ?? null,
-      computation: c.computation ?? null,
-      citedBy: back,
-      degree: c.links.length + back.length,
+      ...item,
+      brokenLinks: item.brokenLinks ?? [],
+      sources: item.sources ?? [],
+      usageWindow: item.usageWindow ?? null,
+      generated: item.generated ?? null,
+      changedAt,
+      verified: (item.verified ?? []).map((event) => ({
+        ...event,
+        current: changedAt === null || Date.parse(event.at) >= Date.parse(changedAt),
+      })),
+      status: item.status ?? "stable",
+      supersededBy: item.supersededBy ?? null,
+      staleAfter: item.staleAfter ?? null,
+      staleAt: item.staleAfter ? Date.parse(item.staleAfter) : null,
+      computation: item.computation ?? null,
+      citedBy,
+      degree: item.links.length + citedBy.length,
     };
   });
 }
@@ -328,7 +412,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       tokens: {
         colors: {
           "fgColor-default": "#1f2328",
@@ -367,7 +450,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       tokens: {
         typography: {
           display: { fontSize: "40px", fontWeight: "400", lineHeight: "1.4" },
@@ -393,7 +475,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       tokens: {
         spacing: {
           "1": "4px",
@@ -421,7 +502,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       tokens: {
         radius: { small: "3px", medium: "6px", large: "12px", full: "999px" },
       },
@@ -438,8 +518,8 @@ const designSystem: RawConcept[] = [
     tags: ["foundations", "elevation", "tokens"],
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
+    status: "experimental",
     extra: {
-      status: "experimental",
       tokens: {
         elevation: {
           low: "0 1px 3px rgba(31,35,40,0.12)",
@@ -461,7 +541,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       tokens: {
         motion: {
           fast: "120ms",
@@ -483,7 +562,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       examples: ["color-not-alone.do.html", "color-not-alone.dont.html"],
     },
     body:
@@ -503,7 +581,6 @@ const designSystem: RawConcept[] = [
     timestamp: "2026-06-30T00:00:00Z",
     resource: null,
     extra: {
-      status: "stable",
       applies_to: ["web"],
       examples: ["button.example.html"],
       tokens: {
@@ -530,240 +607,6 @@ const designSystem: RawConcept[] = [
     externalLinks: [],
   },
 ];
-
-export const MOCK_BUNDLE: Bundle = {
-  root: `${MOCK_FOLDER}/docs`,
-  name: "OKF Studio (sample)",
-  okfVersion: "0.1",
-  odsfVersion: "0.1",
-  extra: {
-    profiles: {
-      "com.example.knowledge": {
-        version: "1.2.0",
-        descriptor: "profiles/com.example.knowledge.json",
-        mode: "advisory",
-      },
-    },
-    producer: { name: "OKF Studio fixture", channel: "development" },
-  },
-  concepts: finalize([...raw, ...designSystem, ...generated()]),
-  indexes: [
-    {
-      dir: "",
-      title: "OKF Studio (sample)",
-      intro:
-        "This is the built-in **sample bundle** — Studio dogfooding itself. " +
-        "It renders the [OKF](reference/glossary.md) concepts in this folder as a graph you can browse, " +
-        "search, and read. Start anywhere: the sidebar mirrors this index, and every folder is a door.",
-      synthesized: false,
-      sections: [
-        {
-          heading: "Product",
-          entries: [
-            {
-              title: "Overview",
-              target: "product/overview",
-              description: "What OKF Studio is and who it's for.",
-              kind: "concept",
-            },
-          ],
-        },
-        {
-          heading: "Features",
-          entries: [
-            {
-              title: "Graph View",
-              target: "features/graph-view",
-              description: "Force-directed graph of concepts.",
-              kind: "concept",
-            },
-            {
-              title: "Concept Reader",
-              target: "features/concept-reader",
-              description: "Rendered markdown with backlinks.",
-              kind: "concept",
-            },
-            {
-              title: "Speed Reading",
-              target: "features/speed-reading",
-              description: "Paces a concept word by word.",
-              kind: "concept",
-            },
-          ],
-        },
-        {
-          heading: "Design system",
-          entries: [
-            {
-              title: "design/",
-              target: "design",
-              description: "The ODSF sample: tokens, components, guidelines.",
-              kind: "directory",
-            },
-            {
-              title: "styles/",
-              target: "styles",
-              description: "Companion stylesheets (assets, not concepts).",
-              kind: "directory",
-            },
-          ],
-        },
-        {
-          // A hand-written "Subdirectories" listing whose only entry (product/)
-          // is already a clickable section heading — the renderer drops this whole
-          // section as redundant, without touching the source bundle.
-          heading: "Subdirectories",
-          entries: [
-            {
-              title: "product/",
-              target: "product",
-              description: "Vision, audience, principles, and scope.",
-              kind: "directory",
-            },
-          ],
-        },
-      ],
-    },
-    {
-      // A real subfolder index (docs/product/index.md) with its own prose, so
-      // the root "Product" section heading becomes a door to this folder home.
-      dir: "product",
-      title: "Product",
-      intro: "Vision, audience, principles, and scope for OKF Studio.",
-      synthesized: false,
-      sections: [
-        {
-          heading: "",
-          entries: [
-            {
-              title: "Overview",
-              target: "product/overview",
-              description: "What OKF Studio is and who it's for.",
-              kind: "concept",
-            },
-          ],
-        },
-      ],
-    },
-    {
-      dir: "features",
-      title: "Features",
-      intro: "Capabilities for exploring and improving connected knowledge.",
-      synthesized: false,
-      sections: [
-        {
-          heading: "Open and explore",
-          entries: [
-            {
-              title: "Graph View",
-              target: "features/graph-view",
-              description: "Force-directed graph of concepts.",
-              kind: "concept",
-            },
-            {
-              title: "Concept Reader",
-              target: "features/concept-reader",
-              description: "Rendered markdown with backlinks.",
-              kind: "concept",
-            },
-            {
-              title: "Speed Reading",
-              target: "features/speed-reading",
-              description: "Paces a concept word by word.",
-              kind: "concept",
-            },
-          ],
-        },
-      ],
-    },
-    {
-      // An asset-only directory (the Primer bundle's styles/ case): the core
-      // synthesizes an index for it, but it holds no concepts — the tree must
-      // explain the empty expansion instead of silently adding zero rows.
-      dir: "styles",
-      title: "Styles",
-      intro: "",
-      synthesized: true,
-      sections: [],
-    },
-    {
-      // A synthesized per-directory index (no index.md in design/), so the
-      // tree's expandable directory rows, concept counts, and the synthesized
-      // marker all render off-Tauri.
-      dir: "design",
-      title: "Design",
-      intro: "",
-      synthesized: true,
-      sections: [
-        {
-          heading: "",
-          entries: [
-            {
-              title: "Button",
-              target: "design/button",
-              description: "Default, primary, and danger variants.",
-              kind: "concept",
-            },
-            {
-              title: "Color",
-              target: "design/color",
-              description: "Functional color roles.",
-              kind: "concept",
-            },
-            {
-              title: "Typography",
-              target: "design/typography",
-              description: "Type scale and faces.",
-              kind: "concept",
-            },
-          ],
-        },
-        {
-          // The "Weiter" / "See also" tail every hand-written folder index
-          // grows: a link back up to the parent's index.md, which the core
-          // reads as a directory entry. Parent and child then point at each
-          // other, so the tree has a cycle to survive.
-          heading: "More",
-          entries: [
-            {
-              title: "OKF Studio (sample)",
-              target: "",
-              description: "Back to the bundle root.",
-              kind: "directory",
-            },
-          ],
-        },
-      ],
-    },
-  ],
-  log: [
-    {
-      date: "2026-06-28",
-      entries: [
-        "**Update**: Expanded the sample to 45 concepts across 20 types — foundations, components, and guidelines with live examples and design tokens.",
-        "**Fix**: The [Graph View](features/graph-view.md) sample now carries orphan and broken-link states, so defect surfacing renders off-Tauri.",
-      ],
-    },
-    {
-      date: "2026-06-27",
-      entries: [
-        "**Creation**: Sample bundle for Studio's empty-handed dev mode. Starts with the [Concept Reader](features/concept-reader.md) and the [OKF spec](https://github.com/GoogleCloudPlatform/knowledge-catalog).",
-      ],
-    },
-  ],
-  issues: [
-    // Mirrors what the core's validate() reports for this fixture's broken
-    // cross-link (see crates/okf-core/src/validate.rs), so the status bar's
-    // amber state and the validation panel render off-Tauri too.
-    {
-      conceptId: "features/concept-reader",
-      level: "warning",
-      message:
-        "features/concept-reader.md: link target not found -> features/does-not-exist",
-    },
-  ],
-  confidence: "confident",
-};
 
 /**
  * Companion assets (ODSF example HTML / CSS) keyed by bundle-relative path, so
@@ -847,6 +690,317 @@ export const MOCK_ASSETS: Record<string, string> = {
   ].join("\n"),
 };
 
+/** The index that the core builds for each directory without an `index.md`. */
+function withSynthesized(authored: IndexNode[], concepts: Concept[]): IndexNode[] {
+  const nodes = [...authored];
+  for (const path of [...concepts.map(({ id }) => id), ...Object.keys(MOCK_ASSETS)]) {
+    const dir = path.slice(0, path.lastIndexOf("/"));
+    if (nodes.some((node) => node.dir === dir)) continue;
+    const entries = concepts
+      .filter(({ id }) => id.slice(0, id.lastIndexOf("/")) === dir)
+      .map(({ id, title, description }) => ({
+        title,
+        target: id,
+        description,
+        kind: "concept" as const,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title));
+    nodes.push({
+      dir,
+      title: dir,
+      intro: "",
+      synthesized: true,
+      sections: entries.length > 0 ? [{ heading: "", entries }] : [],
+    });
+  }
+  return nodes;
+}
+
+const CONCEPTS = finalize([...raw, ...designSystem, ...generated()]);
+
+export const MOCK_BUNDLE: Bundle = {
+  root: `${MOCK_FOLDER}/docs`,
+  name: "OKF Studio (sample)",
+  description: "A sample of the OKF Studio specification, with a design system and a sales model.",
+  license: "MIT",
+  okfVersion: "0.3",
+  odsfVersion: "0.2",
+  extra: {
+    profiles: {
+      "com.example.knowledge": {
+        version: "1.2.0",
+        descriptor: "profiles/com.example.knowledge.json",
+        mode: "advisory",
+      },
+    },
+    producer: { name: "OKF Studio fixture", channel: "development" },
+  },
+  concepts: CONCEPTS,
+  indexes: withSynthesized([
+    {
+      dir: "",
+      title: "OKF Studio (sample)",
+      intro:
+        "This is the built-in **sample bundle** — Studio dogfooding itself. " +
+        "It renders the [OKF](reference/glossary.md) concepts in this folder as a graph you can browse, " +
+        "search, and read. Start anywhere: the sidebar mirrors this index, and every folder is a door.",
+      synthesized: false,
+      sections: [
+        {
+          heading: "Product",
+          entries: [
+            {
+              title: "Overview",
+              target: "product/overview",
+              description: "What OKF Studio is and who it's for.",
+              kind: "concept",
+            },
+          ],
+        },
+        {
+          heading: "Features",
+          entries: [
+            {
+              title: "Graph View",
+              target: "features/graph-view",
+              description: "Force-directed graph of concepts.",
+              kind: "concept",
+            },
+            {
+              title: "Concept Reader",
+              target: "features/concept-reader",
+              description: "Rendered markdown with backlinks.",
+              kind: "concept",
+            },
+            {
+              title: "Speed Reading",
+              target: "features/speed-reading",
+              description: "Paces a concept word by word.",
+              kind: "concept",
+            },
+          ],
+        },
+        {
+          heading: "Design system",
+          entries: [
+            {
+              title: "design/",
+              target: "design",
+              description: "The ODSF sample: tokens, components, guidelines.",
+              kind: "directory",
+            },
+            {
+              title: "styles/",
+              target: "styles",
+              description: "Companion stylesheets (assets, not concepts).",
+              kind: "directory",
+            },
+          ],
+        },
+        {
+          heading: "Data",
+          entries: [
+            {
+              title: "metrics/",
+              target: "metrics",
+              description: "The numbers that finance reports, and how to compute them.",
+              kind: "directory",
+            },
+          ],
+        },
+        {
+          // A hand-written "Subdirectories" listing whose only entry (product/)
+          // is already a clickable section heading — the renderer drops this whole
+          // section as redundant, without touching the source bundle.
+          heading: "Subdirectories",
+          entries: [
+            {
+              title: "product/",
+              target: "product",
+              description: "Vision, audience, principles, and scope.",
+              kind: "directory",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      // A real subfolder index (docs/product/index.md) with its own prose, so
+      // the root "Product" section heading becomes a door to this folder home.
+      dir: "product",
+      title: "Product",
+      intro: "Vision, audience, principles, and scope for OKF Studio.",
+      synthesized: false,
+      sections: [
+        {
+          heading: "",
+          entries: [
+            {
+              title: "Overview",
+              target: "product/overview",
+              description: "What OKF Studio is and who it's for.",
+              kind: "concept",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      dir: "features",
+      title: "Features",
+      intro: "Capabilities for exploring and improving connected knowledge.",
+      synthesized: false,
+      sections: [
+        {
+          heading: "Open and explore",
+          entries: [
+            {
+              title: "Graph View",
+              target: "features/graph-view",
+              description: "Force-directed graph of concepts.",
+              kind: "concept",
+            },
+            {
+              title: "Concept Reader",
+              target: "features/concept-reader",
+              description: "Rendered markdown with backlinks.",
+              kind: "concept",
+            },
+            {
+              title: "Speed Reading",
+              target: "features/speed-reading",
+              description: "Paces a concept word by word.",
+              kind: "concept",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      // An index can list a file next to its concepts. Studio does not open it.
+      dir: "metrics",
+      title: "Metrics",
+      intro: "Every number here comes from a stored query. Do not write your own.",
+      synthesized: false,
+      sections: [
+        {
+          heading: "Revenue",
+          entries: [
+            {
+              title: "Recognized revenue",
+              target: "metrics/recognized-revenue",
+              description: "Revenue recognized in a fiscal year.",
+              kind: "concept",
+            },
+            {
+              title: "Recognized revenue query",
+              target: "computations/recognized-revenue.sql",
+              description: "The stored query, for BigQuery.",
+              kind: "file",
+            },
+            {
+              title: "Booked revenue",
+              target: "metrics/booked-revenue",
+              description: "Retired. Revenue by booking date.",
+              kind: "concept",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      // A synthesized per-directory index (no index.md in design/), so the
+      // tree's expandable directory rows, concept counts, and the synthesized
+      // marker all render off-Tauri.
+      dir: "design",
+      title: "Design",
+      intro: "",
+      synthesized: true,
+      sections: [
+        {
+          heading: "",
+          entries: [
+            {
+              title: "Button",
+              target: "design/button",
+              description: "Default, primary, and danger variants.",
+              kind: "concept",
+            },
+            {
+              title: "Color",
+              target: "design/color",
+              description: "Functional color roles.",
+              kind: "concept",
+            },
+            {
+              title: "Typography",
+              target: "design/typography",
+              description: "Type scale and faces.",
+              kind: "concept",
+            },
+          ],
+        },
+        {
+          // The "Weiter" / "See also" tail every hand-written folder index
+          // grows: a link back up to the parent's index.md, which the core
+          // reads as a directory entry. Parent and child then point at each
+          // other, so the tree has a cycle to survive.
+          heading: "More",
+          entries: [
+            {
+              title: "OKF Studio (sample)",
+              target: "",
+              description: "Back to the bundle root.",
+              kind: "directory",
+            },
+          ],
+        },
+      ],
+    },
+  ], CONCEPTS),
+  log: [
+    {
+      date: "2026-06-28",
+      entries: [
+        "**Update**: Expanded the sample to 47 concepts across 20 types — foundations, components, and guidelines with live examples and design tokens.",
+        "**Fix**: The [Graph View](features/graph-view.md) sample now carries orphan and broken-link states, so defect surfacing renders off-Tauri.",
+      ],
+    },
+    {
+      date: "2026-06-27",
+      entries: [
+        "**Creation**: Sample bundle for Studio's empty-handed dev mode. Starts with the [Concept Reader](features/concept-reader.md) and the [OKF spec](https://github.com/open-knowledge-format/open-knowledge-format).",
+      ],
+    },
+  ],
+  // The files and directories that a text above links to.
+  linkedFiles: [
+    "architecture",
+    "computations/recognized-revenue.sql",
+    "design",
+    "design/button.example.html",
+    "design/color-not-alone.do.html",
+    "design/color-not-alone.dont.html",
+    "metrics",
+    "product",
+    "styles",
+    "styles/components.css",
+    "styles/tokens.css",
+  ],
+  issues: [
+    // What the core reports for the broken link above, so the amber state of the
+    // status bar and the validation panel render off-Tauri too.
+    {
+      code: "broken-link",
+      level: "warning",
+      path: "features/concept-reader.md",
+      conceptId: "features/concept-reader",
+      message: "The link target is not in the bundle: does-not-exist.md",
+    },
+  ],
+  confidence: "confident",
+};
+
 export const MOCK_OPENING = [
   { phase: "index", index: MOCK_BUNDLE.indexes[0] },
   { phase: "reading", done: 16, total: MOCK_BUNDLE.concepts.length },
@@ -859,7 +1013,7 @@ export const MOCK_ROOTS: BundleRoot[] = [
     root: MOCK_BUNDLE.root,
     name: MOCK_BUNDLE.name,
     relPath: "docs",
-    okfVersion: "0.1",
+    okfVersion: MOCK_BUNDLE.okfVersion,
     confidence: "confident",
     conceptCount: MOCK_BUNDLE.concepts.length,
     types: [...new Set(MOCK_BUNDLE.concepts.map((c) => c.type))].sort(),

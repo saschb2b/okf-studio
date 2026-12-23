@@ -2,8 +2,8 @@ use crate::access::{self, AccessHints};
 use crate::bundle_fingerprint;
 use crate::frontmatter;
 use crate::ignore;
-use crate::links;
 use crate::model::{Bundle, Concept};
+use crate::paths::{self, Reference};
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -426,7 +426,7 @@ pub fn render_concept(
     }
     let mut redactions = Vec::new();
     for term in terms {
-        let (next, occurrences) = redact_ascii_case_insensitive(&content, &term.value);
+        let (next, occurrences) = redact_page(&content, &term.value);
         if occurrences > 0 {
             redactions.push(ProjectionRedaction {
                 file: format!("{source_id}.md"),
@@ -661,14 +661,10 @@ fn rewrite_omitted_links(
 }
 
 fn resolved_target(href: &str, context_id: &str) -> Option<String> {
-    if links::is_external(href) {
+    let Reference::Path(path) = paths::resolve(href, context_id) else {
         return None;
-    }
-    let path = href.split('#').next().unwrap_or(href);
-    if !path.to_ascii_lowercase().ends_with(".md") {
-        return None;
-    }
-    links::resolve(path, context_id)
+    };
+    path.strip_suffix(".md").map(str::to_owned)
 }
 
 fn destination_span(body: &str, source_range: &Range<usize>, href: &str) -> Option<Range<usize>> {
@@ -708,7 +704,17 @@ fn push_term(terms: &mut Vec<AuditTerm>, category: &str, value: &str) {
     }
 }
 
-fn redact_ascii_case_insensitive(text: &str, term: &str) -> (String, usize) {
+/// In YAML a value that starts with a bracket is a list, so the frontmatter has a
+/// mark of its own.
+fn redact_page(page: &str, term: &str) -> (String, usize) {
+    let body = frontmatter::split(page).1;
+    let block = &page[..page.len() - body.len()];
+    let (block, in_block) = redact_ascii_case_insensitive(block, term, "(redacted)");
+    let (body, in_body) = redact_ascii_case_insensitive(body, term, "[redacted]");
+    (block + &body, in_block + in_body)
+}
+
+fn redact_ascii_case_insensitive(text: &str, term: &str, mark: &str) -> (String, usize) {
     if term.is_empty() {
         return (text.to_string(), 0);
     }
@@ -722,7 +728,7 @@ fn redact_ascii_case_insensitive(text: &str, term: &str) -> (String, usize) {
             break;
         };
         output.push_str(&remainder[..index]);
-        output.push_str("[redacted]");
+        output.push_str(mark);
         remainder = &remainder[index + term.len()..];
         count += 1;
     }
@@ -973,6 +979,30 @@ mod tests {
         assert!(rendered.content.contains(OMISSION_ANCHOR));
         assert!(rendered.content.contains("## Projection omissions"));
         assert!(!rendered.content.contains("private/secret.md"));
+    }
+
+    #[test]
+    fn a_redacted_value_leaves_the_frontmatter_readable() {
+        let rendered = render_concept(
+            "---\ntype: Note\ntitle: Secret plan, step two\n---\nSecret plan.\n",
+            "public",
+            &BTreeSet::new(),
+            &[AuditTerm {
+                category: "excluded-concept-title".to_string(),
+                value: "Secret plan".to_string(),
+            }],
+        )
+        .expect("render");
+
+        assert_eq!(
+            rendered.content,
+            "---\ntype: Note\ntitle: (redacted), step two\n---\n[redacted].\n"
+        );
+        assert_eq!(rendered.redactions[0].occurrences, 2);
+        let block = frontmatter::split(&rendered.content)
+            .0
+            .expect("frontmatter");
+        assert!(frontmatter::parse(block).problems.is_empty());
     }
 
     #[test]

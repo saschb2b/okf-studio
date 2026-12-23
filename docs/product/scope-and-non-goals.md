@@ -3,7 +3,7 @@ type: Reference
 title: Scope and Non-Goals
 description: The boundary between reading a bundle and explicitly creating, exporting or managing files.
 tags: [product, scope]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # Reading
@@ -16,4 +16,4 @@ A [form](../features/create-bundle.md) can create a starter bundle in a new dire
 
 # Outside the product
 
-Editing existing concepts belongs in a Markdown editor. Studio offers no chat, model hosting, generated answers, automatic repairs or scheduled content jobs. It does not execute calculations embedded in documents. A pasted receipt can be checked against the declared [computation](../reference/attested-computation-example.md).
+Editing existing concepts belongs in a Markdown editor. Studio offers no chat, model hosting, generated answers, automatic repairs or scheduled content jobs. A user who works with an agent can let it [ask Studio](../features/agent-connection.md) about the open bundle. The conversation, the model and any edits stay in the agent. Studio does not execute calculations embedded in documents. A pasted receipt can be checked against the declared [computation](../reference/attested-computation-example.md).

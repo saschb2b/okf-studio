@@ -1,3 +1,5 @@
+import type { Concept, Source } from "@/shared/types.ts";
+
 export const EVIDENCE_PROFILE_NAMESPACE = "io.okf.evidence";
 export const MAX_EVIDENCE_SOURCES = 128;
 export const MAX_CLAIM_CITATIONS = 1_024;
@@ -65,23 +67,35 @@ export interface ConceptEvidence {
   provenance: readonly DurableProvenance[];
   sources: readonly EvidenceSource[];
   citations: readonly ClaimCitation[];
+  /** The text of a footnote that the body cites and does not define. */
+  footnotes: readonly { id: string; text: string }[];
   diagnostics: readonly EvidenceDiagnostic[];
   truncated: boolean;
 }
 
+/**
+ * Join the claim markers of a body to what they cite: an entry of the evidence
+ * profile, or an OKF source with the same `id` (spec 5.1).
+ */
 export function inspectConceptEvidence(
   extra: Record<string, unknown>,
   body: string,
+  okf: Pick<Concept, "sources" | "pathFields"> = { sources: [], pathFields: [] },
 ): ConceptEvidence {
   const provenance = parseProvenance(extra.provenance);
   const provenanceById = new Map(provenance.map((source) => [source.id, source]));
   const parsed = parseEvidenceMap(extra.evidence, provenanceById);
   const sources = parsed.sources;
-  const sourceIds = new Set(sources.map((source) => source.id));
+  const texts = new Map(sources.map((source) => [source.id, evidenceText(source)]));
+  for (const [index, source] of okf.sources.entries()) {
+    if (!source.id || texts.has(source.id)) continue;
+    const target = okf.pathFields.find(({ field }) => field === `sources[${index}].resource`);
+    texts.set(source.id, sourceText(source, target?.path));
+  }
   const parsedCitations = citationReferences(body);
   const citations = parsedCitations.citations.map((citation) => ({
     ...citation,
-    resolved: sourceIds.has(citation.sourceId),
+    resolved: texts.has(citation.sourceId),
   }));
   const citedIds = new Set(citations.map((citation) => citation.sourceId));
   const diagnostics: EvidenceDiagnostic[] = [
@@ -115,6 +129,7 @@ export function inspectConceptEvidence(
     provenance,
     sources,
     citations,
+    footnotes: [...texts].filter(([id]) => citedIds.has(id)).map(([id, text]) => ({ id, text })),
     diagnostics,
     truncated: provenance.length >= MAX_EVIDENCE_SOURCES ||
       parsed.truncated || parsedCitations.truncated,
@@ -125,26 +140,30 @@ export function materializeEvidenceFootnotes(
   body: string,
   evidence: ConceptEvidence,
 ): string {
-  const citedIds = new Set(
-    evidence.citations
-      .filter((citation) => citation.resolved)
-      .map((citation) => citation.sourceId),
-  );
-  const definitions = evidence.sources
-    .filter((source) => citedIds.has(source.id))
-    .map((source) => {
-      const title = escapeMarkdown(source.title);
-      const locator = source.locator
-        ? `, ${escapeMarkdown(source.locator)}`
-        : "";
-      const label = source.uri
-        ? `[${title}](${source.uri})${locator}`
-        : `${title}${locator}`;
-      return `[^${source.id}]: ${label}`;
-    });
+  const definitions = evidence.footnotes.map(({ id, text }) => `[^${id}]: ${text}`);
   return definitions.length > 0
     ? `${body.trimEnd()}\n\n${definitions.join("\n")}\n`
     : body;
+}
+
+function evidenceText(source: EvidenceSource): string {
+  const title = escapeMarkdown(source.title);
+  const locator = source.locator ? `, ${escapeMarkdown(source.locator)}` : "";
+  return source.uri ? `[${title}](${source.uri})${locator}` : `${title}${locator}`;
+}
+
+/**
+ * An OKF source as a link, or as text when its resource only describes a scope.
+ * `path` is the file in the bundle that the resource leads to.
+ */
+function sourceText({ title, resource }: Source, path?: string): string {
+  const label = escapeMarkdown(boundedText(title ?? resource) ?? "Source");
+  if (path !== undefined) {
+    return `[${label}](</${path.split("/").map(encodeURIComponent).join("/")}>)`;
+  }
+  return /\s/u.test(resource)
+    ? label
+    : `[${label}](<${resource.replace(/[\\<>]/gu, "\\$&")}>)`;
 }
 
 function parseProvenance(value: unknown): DurableProvenance[] {
@@ -326,9 +345,11 @@ function normalizeDigest(value: string | null | undefined): string | null {
   return clean && /^[a-f0-9]{64}$/u.test(clean) ? `sha256-${clean}` : null;
 }
 
+/** A count or a version. The core passes every frontmatter scalar as text. */
 function safeInteger(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-    ? value
+  const number = typeof value === "string" && /^\d+$/u.test(value) ? Number(value) : value;
+  return typeof number === "number" && Number.isSafeInteger(number) && number >= 0
+    ? number
     : null;
 }
 

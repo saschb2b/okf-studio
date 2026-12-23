@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import type * as React from "react";
 import { useApp, paneClamp, visibleLayout, workspaceFloor } from "@/shared/store.tsx";
 import { useGlobalKeys } from "@/keys.ts";
+import { useAgentView } from "@/features/agents/useAgentView.ts";
 import { TopBar } from "@/features/shell/components/TopBar.tsx";
 import { ActivityBar } from "@/features/shell/components/ActivityBar.tsx";
 import { StatusBar } from "@/features/shell/components/StatusBar.tsx";
@@ -47,6 +48,7 @@ export function App() {
 
   const compact = windowWidth < COMPACT_WIDTH;
   useGlobalKeys(compact);
+  useAgentView(compact);
 
   // WebKitGTK can suspend animation frames while the native window is hidden.
   useLayoutEffect(() => {

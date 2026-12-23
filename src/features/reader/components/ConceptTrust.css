@@ -115,6 +115,17 @@
   color: var(--accent);
 }
 
+/* An event from before the last change is history. It stays readable, and the
+   line under it says why it does not count. */
+.concept-trust__verifiers [data-outdated="true"],
+.concept-trust__outdated {
+  color: var(--text-dim);
+}
+
+.concept-trust__outdated {
+  display: block;
+}
+
 .concept-trust__sources h4 {
   margin: 0 0 var(--space-4);
   font-size: var(--fs-xs);
@@ -151,15 +162,5 @@
   color: var(--text-dim);
   font-size: var(--fs-xs);
   line-height: var(--lh-normal);
-  overflow-wrap: anywhere;
-}
-
-/* Its own line rather than a link inside a sentence, so WCAG 2.5.8's inline-text
-   exemption does not apply and it has to reach the 24px floor by itself. */
-.concept-trust__open {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  text-align: left;
   overflow-wrap: anywhere;
 }

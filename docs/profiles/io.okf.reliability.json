@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "namespace": "io.okf.reliability",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Reliability and lifecycle",
   "description": "Advisory status, confidence, effective-time, review, contradiction, and replacement signals for maintained knowledge.",
   "fields": [
@@ -59,17 +59,6 @@
       "expectation": "recommended",
       "conceptTypes": [],
       "examples": ["2026-09-01"]
-    },
-    {
-      "id": "superseded-by",
-      "scope": "concept",
-      "key": "superseded_by",
-      "label": "Superseded by",
-      "description": "Bundle concept IDs that replace this concept.",
-      "valueType": "array",
-      "expectation": "recommended",
-      "conceptTypes": [],
-      "examples": [["policies/current"]]
     },
     {
       "id": "contradicts",

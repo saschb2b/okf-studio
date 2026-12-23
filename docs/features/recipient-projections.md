@@ -3,7 +3,7 @@ type: Feature
 title: Recipient Projections
 description: Choose knowledge, review what will travel, and save a separate shareable bundle without changing the source.
 tags: [feature, privacy, sharing, access, review]
-generated: { by: claude/unrecorded, at: 2026-07-23T17:29:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 audience: [maintainers, knowledge-owners]
 sensitivity: public
 ---
@@ -57,7 +57,7 @@ If the safeguards exclude every selected concept, the review says that Studio ca
 
 Saving starts only from **Choose save location** and a Rust-owned native folder picker. The user chooses the folder where Studio will create the named bundle. The interface never asks the user to understand a filesystem “parent.”
 
-Rust reauthorizes the exact source, recomputes the plan, and rejects a stale revision. It writes a temporary sibling directory, rewrites parser-confirmed links to omitted concepts, and applies exact case-insensitive redactions. It then generates a root index and log, validates the result, and runs the [Erasure Audit](erasure-audit.md).
+Rust reauthorizes the exact source, recomputes the plan, and rejects a stale revision. It writes a temporary sibling directory, rewrites parser-confirmed links to omitted concepts, and applies exact case-insensitive redactions. A removed term leaves `[redacted]` in the text and `(redacted)` in the frontmatter, where a value that starts with a square bracket would be a list. It then generates a root index and log, validates the result, and runs the [Erasure Audit](erasure-audit.md).
 
 The complete directory moves into place only after validation and audit pass and the source fingerprint still matches the reviewed source. A successful output receives its own local folder grant so Studio can open it.
 

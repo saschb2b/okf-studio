@@ -1,5 +1,7 @@
 ---
-okf_version: "0.2"
+okf_version: "0.3"
+title: OKF Studio product knowledge
+description: The specification of OKF Studio, a desktop reader for Open Knowledge Format bundles. Use it for questions about what the app does, how it is built and why.
 profiles:
   io.okf.access:
     version: "1.0.0"
@@ -8,14 +10,14 @@ profiles:
     version: "1.0.0"
     descriptor: "profiles/io.okf.evidence.json"
   io.okf.reliability:
-    version: "1.0.0"
+    version: "1.1.0"
     descriptor: "profiles/io.okf.reliability.json"
   io.okf.interop:
     version: "0.1.0"
     descriptor: "profiles/io.okf.interop.json"
 external_bundles:
   google-okf:
-    url: "https://github.com/GoogleCloudPlatform/knowledge-catalog"
+    url: "https://github.com/open-knowledge-format/open-knowledge-format"
 ---
 
 # OKF Studio product knowledge
@@ -59,6 +61,7 @@ This bundle describes the app. Start with [the overview](product/overview.md), [
 * [Command Palette](features/command-palette.md) - A global launcher (Ctrl/Cmd + K or /) that jumps to any concept, searches body text, and runs quick actions: keyboard-only, grouped results.
 * [Validation](features/validation.md) - Surface OKF conformance (errors and warnings) in the UI without ever refusing to render the bundle.
 * [Guarded External Entry Points](features/external-entry-points.md) - Review an incoming desktop link or command before opening, inspecting or validating a local bundle.
+* [Agent Connection](features/agent-connection.md) - Let an agent on this computer ask Studio about the open bundle, through a local MCP endpoint that is off until the user turns it on.
 * [Live Reload](features/live-reload.md) - Watch the opened folder and refresh the graph and reader in place as bundle files are added, changed, or removed.
 * [Log View](features/log-view.md) - Render a bundle's log.md as a dated, newest-first change timeline.
 
@@ -70,7 +73,7 @@ This bundle describes the app. Start with [the overview](product/overview.md), [
 * [Keyboard Shortcuts](ux/keyboard-shortcuts.md) - The default keybindings. Every primary action is reachable without a mouse.
 * [Theming](ux/theming.md) - Light/dark, the surface and state token layer, and the type-color palette.
 * [Accessibility](ux/accessibility.md) - The app's accessibility commitments: keyboard operability, focus, screen-reader semantics, contrast, and motion.
-* [Settings and preferences](ux/settings.md) - Search and adjust discovery, appearance, reading and update preferences.
+* [Settings and preferences](ux/settings.md) - Search and adjust discovery, appearance, reading and update preferences, and let agents connect.
 
 # Architecture
 
@@ -79,16 +82,16 @@ This bundle describes the app. Start with [the overview](product/overview.md), [
 * [OKF Parsing](architecture/okf-parsing.md) - How a bundle root is turned into concepts, resolved links, backlinks, and an index tree.
 * [Data Model](architecture/data-model.md) - Bundle, Concept, and Graph shapes shared across the IPC boundary.
 * [Frontend Architecture](architecture/frontend-architecture.md) - How the React and TypeScript frontend is organized as a thin client over the Rust command and event surface.
-* [IPC and Security](architecture/ipc-and-security.md) - Typed desktop commands, native folder grants, local rendering and explicit file operations.
+* [IPC and Security](architecture/ipc-and-security.md) - Typed desktop commands, native folder grants, the local agent endpoint and explicit file operations.
 * [Performance and Scale](architecture/performance.md) - How the app stays fast, from the bounded scan to graph rendering.
 * [Testing and Dogfooding](architecture/testing.md) - How the app checks parsing, reader behavior, accessibility and desktop integration.
 * [Build and Release](architecture/build-and-release.md) - How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.
 
 # Reference
 
-* [OKF Spec Summary](reference/okf-spec-summary.md) - The v0.1 rules Studio must honor.
+* [OKF Spec Summary](reference/okf-spec-summary.md) - The rules of Open Knowledge Format 0.3 that Studio follows when it finds, reads and checks a bundle.
 * [OKF Reference HTML Visualizer](reference/okf-reference-visualizer.md) - Google's single-file HTML consumer, the reference this app is the desktop counterpart to.
-* [OKF Sample Bundles](reference/okf-sample-bundles.md) - The GA4, Stack Overflow, and Bitcoin bundles used as additional fixtures.
+* [OKF Sample Bundles](reference/okf-sample-bundles.md) - The four sample bundles of the OKF project, used as fixtures that Studio did not write itself.
 * [Multilingual Variants Experiment](reference/multilingual-variants-experiment.md) - Source, hypothesis, tested conventions, and adoption gate for language variants.
 * [External Bundle References Experiment](reference/external-bundle-references-experiment.md) - Test explicit read-only resolution with namespaced identity.
 * [Semantic-Web Exchange Experiment](reference/semantic-web-exchange-experiment.md) - Source subset, round-trip evidence, loss accounting, and adoption gate for JSON-LD relationship exchange.

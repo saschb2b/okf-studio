@@ -96,6 +96,12 @@
 .fh-row:hover {
   background: var(--ghost-hover);
 }
+/* A file, or a page that is not in the bundle: listed, but not a door. */
+.fh-row.is-closed {
+  background: transparent;
+  color: var(--text-dim);
+  cursor: default;
+}
 .fh-row:focus-visible {
   outline: var(--focus-w) solid var(--accent);
   outline-offset: var(--focus-offset-inset);

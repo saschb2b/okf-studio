@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import linkCorpusJson from "@/test/fixtures/markdown-link-corpus.json?raw";
-import { plainExcerpt, renderMarkdown, resolveAssetHref, resolveHref } from "@/shared/render/markdown.ts";
+import { mockBundle, mockConcept } from "@/mock/conceptFixtures.ts";
+import { classifyLink } from "@/shared/links.ts";
+import { plainExcerpt, renderMarkdown } from "@/shared/render/markdown.ts";
 
 interface LinkCorpusCase {
   name: string;
@@ -17,18 +19,16 @@ describe("Markdown link compatibility corpus", () => {
   it.each(linkCorpus.cases)("matches Rust targets for $name", (testCase) => {
     const template = document.createElement("template");
     template.innerHTML = renderMarkdown(testCase.markdown);
+    const bundle = mockBundle({ concepts: testCase.conceptIds.map((id) => mockConcept({ id })) });
     const concepts = new Set<string>();
     const external = new Set<string>();
 
     for (const anchor of template.content.querySelectorAll("a")) {
       const href = anchor.getAttribute("href");
       if (!href) continue;
-      const resolved = resolveHref(href, testCase.sourceId);
-      if (resolved.kind === "concept" && testCase.conceptIds.includes(resolved.id)) {
-        concepts.add(resolved.id);
-      } else if (resolved.kind === "external") {
-        external.add(resolved.url);
-      }
+      const link = classifyLink(href, testCase.sourceId, bundle);
+      if (link.kind === "concept") concepts.add(link.id);
+      else if (link.kind === "external") external.add(link.url);
     }
 
     expect([...concepts]).toEqual(testCase.expectedConcepts);
@@ -68,40 +68,6 @@ describe("plainExcerpt", () => {
   it("returns short text unchanged", () => {
     expect(plainExcerpt("Just a line.")).toBe("Just a line.");
     expect(plainExcerpt("")).toBe("");
-  });
-});
-
-describe("resolveAssetHref", () => {
-  it("resolves a relative asset against the concept's directory", () => {
-    expect(resolveAssetHref("button.example.html", "components/button")).toBe(
-      "components/button.example.html",
-    );
-    expect(resolveAssetHref("../styles/tokens.css", "components/button.example.html")).toBe(
-      "styles/tokens.css",
-    );
-  });
-
-  it("resolves a bundle-absolute asset from the root", () => {
-    expect(resolveAssetHref("/styles/tokens.css", "components/button")).toBe(
-      "styles/tokens.css",
-    );
-  });
-
-  it("keeps the extension (unlike concept-id resolution)", () => {
-    expect(resolveAssetHref("x.css", "a/b")).toBe("a/x.css");
-  });
-
-  it("strips a trailing anchor or query", () => {
-    expect(resolveAssetHref("button.example.html#anchor", "components/button")).toBe(
-      "components/button.example.html",
-    );
-  });
-
-  it("rejects external, data, and root-escaping hrefs", () => {
-    expect(resolveAssetHref("https://example.com/x.css", "a/b")).toBeNull();
-    expect(resolveAssetHref("data:text/css,body{}", "a/b")).toBeNull();
-    expect(resolveAssetHref("../../etc/passwd", "a/b")).toBeNull();
-    expect(resolveAssetHref("", "a/b")).toBeNull();
   });
 });
 

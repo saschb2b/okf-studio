@@ -10,7 +10,7 @@ How OKF Studio looks and feels: the flows, workspace layout, shortcuts, theming,
 * [Keyboard Shortcuts](keyboard-shortcuts.md) - The default keybindings. Every primary action is reachable without a mouse.
 * [Theming](theming.md) - Apply light or dark presentation, the surface and state tokens beneath it, and the deterministic type-color palette.
 * [Accessibility](accessibility.md) - The app's accessibility commitments: keyboard operability, focus, screen-reader semantics, contrast, and motion.
-* [Settings and preferences](settings.md) - Search and adjust discovery, appearance, reading and update preferences.
+* [Settings and preferences](settings.md) - Search and adjust discovery, appearance, reading and update preferences, and let agents connect.
 
 # Repository workflows
 

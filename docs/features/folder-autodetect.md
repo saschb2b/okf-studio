@@ -3,7 +3,7 @@ type: Feature
 title: Folder Autodetect
 description: Point the app at a folder and it finds every OKF bundle nested inside, with no manifest or configuration.
 tags: [feature, discovery, core]
-generated: { by: claude/unrecorded, at: 2026-06-29T12:00:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -22,4 +22,4 @@ The user chooses a single folder. The app recursively scans it and discovers **a
 
 - **No bundles found:** show a clear empty state explaining what an OKF bundle looks like, with a link to the [spec summary](../reference/okf-spec-summary.md).
 - **Partial / non-conformant directories:** still offered if they look bundle-ish, with conformance reported by [Validation](validation.md). Tolerance is a [core principle](../product/principles.md).
-- **Symlinks:** followed once, with cycle protection.
+- **Symlinks:** not followed.

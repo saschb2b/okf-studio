@@ -1,9 +1,9 @@
 ---
 type: Feature
 title: Concept Reader
-description: A reading-first pane: a centered, comfortable prose column with a quiet right context rail of outline, relationships, and metadata.
+description: "A reading-first pane: a centered, comfortable prose column with a quiet right context rail of outline, relationships, and metadata."
 tags: [feature, reader, markdown, core, reading]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -35,8 +35,8 @@ The collapse threshold **tracks the chosen text width** ([settings](../ux/settin
 # Header
 
 - A clickable path leads to the [bundle and folder indexes](navigation.md).
-- A single quiet **meta line** above the title: `● Type · status · applies-to` as plain dim text with dot separators. The type carries its [palette color](../ux/theming.md) as a small dot, the same encoding the Filter lens and graph use. The meta line colors status **only when exceptional** (experimental / deprecated). Stable is the baseline and reads as plain text. An earlier revision rendered each of these as its own bordered pill. Three competing chip treatments read as noise, so the flat line replaced the pills. Tags render the same way beneath the description, as quiet `#tag` text. They are labels rather than buttons, so no pill chrome suggests a dead click. See [Design-System Rendering](design-system-rendering.md) for status/applies_to.
-- Technical metadata (Concept ID, timestamp, `resource`) lives in the rail's **Details** module rather than as a wall of labels above the prose.
+- A single quiet **meta line** above the title: `● Type · status · applies-to` as plain dim text with dot separators. The type carries its [palette color](../ux/theming.md) as a small dot, the same encoding the Filter lens and graph use. The meta line colors status **only when exceptional** (experimental, deprecated, or a value that OKF does not define, shown as its author wrote it). Stable is the baseline and reads as plain text. An earlier revision rendered each of these as its own bordered pill. Three competing chip treatments read as noise, so the flat line replaced the pills. Tags render the same way beneath the description, as quiet `#tag` text. They are labels rather than buttons, so no pill chrome suggests a dead click. See [Design-System Rendering](design-system-rendering.md) for status/applies_to.
+- Technical metadata (Concept ID, time of the last change, `resource`) lives in the rail's **Details** module rather than as a wall of labels above the prose.
 - A concept that carries design tokens renders them between the header and the body. The visualization is swatches, type specimens, scales, or a token table. See [Design-System Rendering](design-system-rendering.md).
 
 # Body: a polished Markdown renderer
@@ -123,7 +123,9 @@ Studio never auto-fetches a remote image. It becomes an "open in browser" contro
 
 Every link carries an underline, never color alone, per [WCAG 1.4.1](../ux/accessibility.md). A hover hint names the destination, so a click is predictable before it happens.
 
-An in-bundle link resolves the [path](../architecture/okf-parsing.md) and opens in the reader, and graph and reader stay in sync. A section link points at a directory (`reference/` or `reference/index.md`) and opens that part of the bundle rather than doing nothing. An external link carries an outbound arrow and a visually-hidden "opens in browser" cue, and opens in the system browser.
+An in-bundle link resolves the [path](../architecture/okf-parsing.md) and opens in the reader, and graph and reader stay in sync. A section link points at a directory (`reference/` or `reference/index.md`) and opens its [folder home](navigation.md). A link to an example page or a stylesheet jumps to its [preview](design-system-rendering.md) above the text. An external link carries an outbound arrow and a visually-hidden "opens in browser" cue, and opens in the system browser.
+
+Studio does not open other files, and it follows no link that leaves the bundle. Neither link is broken, so both read as text with a dotted underline, and a hover names the target.
 
 An unresolved link carries non-color affordances that mark it broken: a dashed underline and a prohibited marker, rather than a dimmed strikethrough alone. It names the missing target on hover. Studio surfaces broken links and never hides them, per the [tolerant-consumer principle](../product/principles.md). Studio bakes the classification into the rendered body, so the cues never disappear on re-render.
 
@@ -133,12 +135,14 @@ Stacked, titled modules hold quiet navigation context beside the prose instead o
 
 - **On this page**: an outline of the body's headings with **scroll-spy**. The current section highlights as you read, and the last section stays highlighted once you reach the end of the page. A click jumps to the anchored heading.
 - **Cited by**: the backlinks, meaning every concept that links *to* this one ([computed by the core](../architecture/data-model.md)). This is the reverse index that a flat file tree hides. It comes first because the file system cannot give that context.
-- **Links to**: the outbound references.
+- **Links to**: the concepts that the text and the [paths in the frontmatter](../reference/okf-spec-summary.md#links-and-paths) lead to.
 - **Typed relationships**: incoming and outgoing [profile annotations](typed-relationships.md) over portable Markdown links, with resolved labels, inverses, unknown types, and missing-target or missing-prose-link states kept visible.
 - **Handling guidance**: optional [audience, sensitivity, and handling hints](access-hints.md), visibly advisory and never treated as a filesystem permission.
 - **Lineage**: the status-bar panel traces [filtered multi-hop dependencies and downstream impact](lineage.md). It exposes cycles, hubs, missing targets, reliability states, and traversal limits, and explains the labelled shortest path to another concept.
 - **Related by tag**: other concepts sharing this one's tags (synthesized from frontmatter), a relationship dimension beyond explicit links.
-- **Details**: type, Concept ID, **Updated** timestamp, and the `resource` link.
+- **Details**: the time of the last change, the `resource` and the Concept ID.
+- **Trust and provenance**: what OKF [records](../reference/okf-spec-summary.md#trust-and-lifecycle) about the page. A warning about its lifecycle comes first, then its replacement, the trust tier, who wrote it, who confirmed it, and its sources. A confirmation from before the last change stays visible and says that it no longer counts. A page without such metadata has no module, because an empty one would read as an accusation.
+- **Computation contract**: how an [attested computation](../architecture/okf-parsing.md#attested-computations) runs, which values an agent may supply, and what turns a run into a verdict. **Check a run…** compares a receipt with the stored computation.
 - **Bundle and concept metadata**: the bounded, source-labelled [Metadata Inspector](metadata-inspector.md). ODSF-owned fields stay in their dedicated rendering rather than appearing twice.
 - **Broken links**: unresolved targets, de-emphasized, surfaced (never hidden) per the [tolerant-consumer principle](../product/principles.md) and [Validation](validation.md).
 

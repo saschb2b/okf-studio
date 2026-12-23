@@ -3,7 +3,7 @@ type: Feature
 title: Ignore Rules
 description: Exclude paths from bundle views, file watching and recipient copies.
 tags: [feature, privacy, ignore, filesystem]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -25,7 +25,7 @@ The syntax is a bounded Git-ignore-style subset:
 
 Patterns stay relative to the bundle root. The file is limited to 64 KiB, 512 applied rules, and 512 characters per pattern. Studio rejects controls, absolute paths, and parent traversal with visible diagnostics. Matching follows the host filesystem convention: case-sensitive on Linux and macOS, case-insensitive on Windows.
 
-Studio always excludes hidden directories and the common `.git`, `node_modules`, `target`, `dist`, `build`, and `.venv` directories. Studio never follows symbolic links. Authored rules may restore a child of an authored exclusion, so the core does not prune those directories before it has evaluated a later negation.
+Studio always excludes files and directories whose name starts with a dot, and the common directories `node_modules`, `target`, `dist` and `build`. A `.okf` directory holds a [bundle of its own](../architecture/bundle-detection.md), so its pages are not part of the bundle around it. Studio never follows symbolic links. Authored rules may restore a child of an authored exclusion, so the core does not prune those directories before it has evaluated a later negation.
 
 # Security boundary
 

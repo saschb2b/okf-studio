@@ -23,9 +23,10 @@ const shotDs = `${base}screenshot-ds.webp`;
           <span class="eyebrow">The format</span>
           <h1 class="page-head__title">Linked pages in a folder.</h1>
           <p class="page-head__lede">
-            The Open Knowledge Format is Google's open, vendor-neutral spec for
-            packaging knowledge as plain Markdown files with YAML frontmatter,
-            organized into a portable bundle. No SDK, no database, no lock-in.
+            The Open Knowledge Format is an open, vendor-neutral spec that
+            started at Google. It packages knowledge as plain Markdown files
+            with YAML frontmatter, organized into a portable bundle. No SDK, no
+            database, no lock-in.
           </p>
         </header>
 
@@ -62,7 +63,7 @@ const shotDs = `${base}screenshot-ds.webp`;
           {/* One line: JSX collapses whitespace around newline-separated
               inline children, which would glue the links to their neighbors. */}
           <p class="cap-group__lede cap-group__lede--after">
-            The details live in the specification: <a href={okfSpec}>read the OKF spec<span class="sr-only"> (external)</span></a>. Studio reads any conformant bundle from any producer; see <a href={routes.explore}>Explore knowledge</a> for how.
+            The details live in the specification: <a href={okfSpec}>read the OKF spec<span class="sr-only"> (external)</span></a>. Studio follows version 0.3, still opens older bundles, and reads any conformant bundle from any producer; see <a href={routes.explore}>Explore knowledge</a> for how.
           </p>
         </div>
 

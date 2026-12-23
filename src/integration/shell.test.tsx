@@ -294,7 +294,7 @@ describe("OKF Studio shell", () => {
     });
     await user.click(status);
     expect(
-      await screen.findByText(/link target not found/i),
+      await screen.findByText(/link target is not in the bundle/i),
     ).toBeInTheDocument();
   });
 });

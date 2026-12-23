@@ -1,7 +1,7 @@
 // Pure derivations over the parsed data model. With the React Compiler enabled,
 // components call these in render and the results are auto-memoized.
 
-import type { Bundle, Concept, GraphEdge, IndexNode } from "@/shared/types.ts";
+import type { Bundle, Concept, GraphEdge, IndexEntry, IndexNode } from "@/shared/types.ts";
 import { parseQuery, matchesCompiled, type CompiledQuery } from "@/shared/query.ts";
 
 // ---- Folder homes -------------------------------------------------------
@@ -30,6 +30,24 @@ export function indexNodeForId(bundle: Bundle | null, id: string | null): IndexN
   // The root node's dir may be "" or "." depending on how it was produced.
   if (dir === "") return bundle.indexes.find((n) => n.dir === "" || n.dir === ".") ?? null;
   return bundle.indexes.find((n) => n.dir === dir) ?? null;
+}
+
+/**
+ * What opening an index entry selects, or null when Studio has nothing to open:
+ * the entry names a file, or a page that is not in the bundle. While the bundle
+ * still loads, only the kind of the entry counts.
+ */
+export function entrySelection(bundle: Bundle | null, entry: IndexEntry): string | null {
+  if (entry.kind === "file") return null;
+  const id = entry.kind === "directory" ? indexIdForDir(entry.target) : entry.target;
+  if (!bundle) return id;
+  const target = entry.kind === "directory" ? indexNodeForId(bundle, id) : conceptById(bundle, id);
+  return target ? id : null;
+}
+
+/** Why an index entry does not open, for a tooltip or a screen reader. */
+export function closedEntryReason(entry: IndexEntry): string {
+  return entry.kind === "file" ? "File in this bundle" : "Not in this bundle";
 }
 
 /** Distinct concept types present in a bundle, sorted. */

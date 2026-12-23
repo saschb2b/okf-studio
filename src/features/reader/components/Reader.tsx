@@ -10,10 +10,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, FocusEvent, MouseEvent, ReactNode } from "react";
 import { FolderPath } from "@/features/bundle/components/FolderPath.tsx";
 import { useActiveConcept, useApp } from "@/shared/store.tsx";
-import { titleOf, conceptById, indexIdForDir, indexNodeForId } from "@/shared/selectors.ts";
+import { titleOf, indexNodeForId } from "@/shared/selectors.ts";
 import { FolderHome } from "@/features/bundle/components/FolderHome.tsx";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import { renderMarkdown, resolveAssetHref, resolveHref } from "@/shared/render/markdown.ts";
+import { assetPath, classifyLink, linkSelection } from "@/shared/links.ts";
+import { classifyBodyLinks } from "@/shared/render/bodyLinks.ts";
+import { renderMarkdown } from "@/shared/render/markdown.ts";
 import { readAssetDataUrl, readDeclaredComputation } from "@/shared/ipc.ts";
 import {
   declaredComputationPath,
@@ -25,7 +27,8 @@ import { renderMermaidBlocks } from "@/shared/render/mermaid.ts";
 import type { Bundle, Concept } from "@/shared/types.ts";
 import { useProfileReport } from "@/shared/useProfileReport.ts";
 import { useInteropReport } from "@/shared/useInteropReport.ts";
-import { buildTokenIndex, conceptAppliesTo, conceptStatus } from "@/shared/odsf.ts";
+import { buildTokenIndex, conceptAppliesTo } from "@/shared/odsf.ts";
+import { isKnownStatus } from "@/shared/trust.ts";
 import { ReaderPrefs } from "@/features/reader/components/ReaderPrefs.tsx";
 import { SpeedReader } from "@/features/reader/components/SpeedReader.tsx";
 import { ReadingPacer } from "@/features/reader/components/ReadingPacer.tsx";
@@ -45,6 +48,7 @@ import {
   ConceptTrust,
   hasTrustSignals,
 } from "@/features/reader/components/ConceptTrust.tsx";
+import { FieldLink } from "@/features/reader/components/FieldLink.tsx";
 import {
   ConceptComputation,
   hasComputation,
@@ -71,102 +75,11 @@ import "./Reader.css";
  *  that scanning prose doesn't flash cards, short enough to answer "worth
  *  opening?" without a click. Wikipedia's page previews use a similar dwell. */
 const PEEK_DELAY = 450;
-const SESSION_DAY = new Date().toISOString().slice(0, 10);
 
 interface OutlineItem {
   id: string;
   text: string;
   level: number;
-}
-
-/** True when an id is a real concept in the bundle. */
-function conceptExists(bundle: Bundle | null, id: string): boolean {
-  return conceptById(bundle, id) !== null;
-}
-
-/** Append a visually-hidden cue to a link. Idempotent so the cue is never
- *  duplicated across re-parses. */
-function appendSrOnly(a: HTMLAnchorElement, text: string): void {
-  if (a.querySelector(".sr-only")) return;
-  const span = document.createElement("span");
-  span.className = "sr-only";
-  span.textContent = text;
-  a.appendChild(span);
-}
-
-/** What a body link points at, so the reader can both style and route it. */
-export type LinkKind =
-  | { kind: "external"; url: string }
-  | { kind: "asset" }
-  | { kind: "concept"; id: string }
-  | { kind: "directory"; dir: string }
-  | { kind: "anchor"; id: string }
-  | { kind: "unresolved" };
-
-/** True when `dir` is a real directory in the bundle (a concept lives under it). */
-function dirHasConcepts(bundle: Bundle | null, dir: string): boolean {
-  return bundle?.concepts.some((x) => x.id.startsWith(`${dir}/`)) ?? false;
-}
-
-/** Classify a body link against the bundle: where does clicking it lead? */
-export function classifyLink(href: string, fromId: string, bundle: Bundle | null): LinkKind {
-  // A pure in-page anchor jumps to a section of this concept (heading ids are
-  // baked into the body by renderMarkdown).
-  if (href.startsWith("#")) return { kind: "anchor", id: href.slice(1) };
-  const r = resolveHref(href, fromId);
-  if (r.kind === "external") return { kind: "external", url: r.url };
-  // A companion asset (.html/.css/.svg) renders as a live preview, not a concept.
-  if (/\.(html|css|svg)(#|$)/i.test(href)) return { kind: "asset" };
-  if (r.kind === "concept" && conceptExists(bundle, r.id)) return { kind: "concept", id: r.id };
-  if (r.kind === "concept" && dirHasConcepts(bundle, r.id)) return { kind: "directory", dir: r.id };
-  return { kind: "unresolved" };
-}
-
-/** Classify every link in the body HTML *string* and bake the routing/styling
- *  attributes (data-link, title, rel, screen-reader cue) into it. Doing this in
- *  the string — not by mutating the live DOM after render — keeps the cues from
- *  being wiped when React re-applies `dangerouslySetInnerHTML`. */
-export function classifyBodyLinks(html: string, fromId: string, bundle: Bundle | null): string {
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  for (const a of Array.from(tpl.content.querySelectorAll("a"))) {
-    // Heading permalinks carry their own styling and label (renderMarkdown).
-    if (a.classList.contains("heading-anchor")) continue;
-    const href = a.getAttribute("href");
-    if (!href) continue;
-    const link = classifyLink(href, fromId, bundle);
-    switch (link.kind) {
-      case "external":
-        a.dataset.link = "external";
-        a.setAttribute("rel", "noopener noreferrer");
-        a.setAttribute("title", `Opens in your browser: ${link.url}`);
-        appendSrOnly(a, " (opens in browser)");
-        break;
-      case "asset":
-        a.dataset.link = "asset";
-        a.setAttribute("title", `Companion asset: ${href}`);
-        break;
-      case "concept":
-        // No title attribute: the peek card (hover/focus preview) supersedes
-        // the native tooltip, and the two would race each other.
-        a.dataset.link = "concept";
-        break;
-      case "directory":
-        a.dataset.link = "directory";
-        a.setAttribute("title", `Open section: ${link.dir}`);
-        break;
-      case "anchor":
-        a.dataset.link = "anchor";
-        a.setAttribute("title", "Jump to section");
-        break;
-      default:
-        a.dataset.link = "unresolved";
-        a.setAttribute("aria-disabled", "true");
-        a.setAttribute("title", `Broken link (target not found in this bundle): ${href}`);
-        appendSrOnly(a, " (broken link)");
-    }
-  }
-  return tpl.innerHTML;
 }
 
 /** Whether a raw image src is an external URL (vs a bundle-relative path). */
@@ -251,7 +164,7 @@ async function processBody(html: string, conceptId: string, bundle: Bundle): Pro
       }
       continue;
     }
-    const rel = resolveAssetHref(raw, conceptId);
+    const rel = assetPath(raw, conceptId);
     if (rel) {
       const url = await readAssetDataUrl(bundle.root, rel);
       if (url) {
@@ -327,7 +240,7 @@ export function Reader() {
   // the body's `{ref}` resolution and the TokenViz below.
   const tokenIndex = buildTokenIndex(bundle);
   const conceptEvidence = c
-    ? inspectConceptEvidence(c.extra, c.body)
+    ? inspectConceptEvidence(c.extra, c.body, c)
     : inspectConceptEvidence({}, "");
   // Classify links in the HTML string (not by post-render DOM mutation) so the
   // routing/styling cues survive React re-applying the body's innerHTML.
@@ -630,10 +543,9 @@ export function Reader() {
   const typeColor = palette.color(c.type);
   const related = relatedByTag(bundle, c);
   const hasRelationshipMetadata = Object.hasOwn(c.extra, "relationships");
-  // Design-system (ODSF) extras, feature-detected — null/empty on plain OKF.
-  const status = conceptStatus(c);
-  const reliability = assessReliability(c, profileReport.report, SESSION_DAY);
+  const reliability = assessReliability(c, profileReport.report);
   const accessHints = assessAccessHints(c);
+  // A design-system (ODSF) extra, empty on plain OKF.
   const appliesTo = conceptAppliesTo(c);
   // Side rail in reader-only mode; otherwise (split / narrow) it falls below.
   const railSide = state.layout === "reader";
@@ -651,13 +563,14 @@ export function Reader() {
   };
 
   // Event delegation for body anchor clicks: route concept links in-app,
-  // external links to the OS browser, and keep unresolved links inert.
+  // external links to the OS browser, and keep every other link inert.
   // Declared before onBodyClick (which calls it): the React Compiler cannot
   // yet rewrite hoisted function references.
   function jumpTo(id: string) {
-    const el = bodyRef.current?.querySelector(`#${CSS.escape(id)}`) as HTMLElement | null;
-    el?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-    setActiveId(id);
+    const el = id ? bodyRef.current?.querySelector(`#${CSS.escape(id)}`) : bodyRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    if (id) setActiveId(id);
   }
 
   function onBodyClick(e: MouseEvent<HTMLDivElement>) {
@@ -709,14 +622,12 @@ export function Reader() {
     if (!href) return;
     // Route by the same classification baked into the link's styling.
     const link = classifyLink(href, c.id, bundle);
+    const selection = linkSelection(link);
     e.preventDefault();
-    if (link.kind === "external") {
+    if (selection !== null) {
+      select(selection, e);
+    } else if (link.kind === "external") {
       actions.openExternal(link.url);
-    } else if (link.kind === "concept") {
-      select(link.id, e);
-    } else if (link.kind === "directory") {
-      // Enter the section: open its folder home (index.md landing).
-      select(indexIdForDir(link.dir), e);
     } else if (link.kind === "asset") {
       // Scroll to the asset's rendered preview above the body, if one exists.
       bodyRef.current
@@ -727,7 +638,7 @@ export function Reader() {
       // In-page section jump — heading permalinks and authored #anchors alike.
       jumpTo(link.id);
     }
-    // "unresolved": inert (already de-emphasized and marked broken).
+    // Everything else is inert, and its title says why.
   }
 
   // Middle-click on a concept link opens it in a background tab (the browser
@@ -742,10 +653,10 @@ export function Reader() {
     if (!c || e.button !== 1) return;
     const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
     if (!href) return;
-    const link = classifyLink(href, c.id, bundle);
-    if (link.kind === "concept") {
+    const selection = linkSelection(classifyLink(href, c.id, bundle));
+    if (selection !== null) {
       e.preventDefault();
-      actions.openInNewTab(link.id, { background: true });
+      actions.openInNewTab(selection, { background: true });
     }
   }
 
@@ -815,11 +726,13 @@ export function Reader() {
               />
               {c.type}
             </span>
-            {status && (
-              <span className="status-label" data-status={status}>
-                {status}
-              </span>
-            )}
+            <span
+              className="status-label"
+              data-status={isKnownStatus(c.status) ? c.status : "unknown"}
+              title={isKnownStatus(c.status) ? undefined : "OKF does not define this status."}
+            >
+              {c.status}
+            </span>
             {appliesTo.length > 0 && (
               <span className="applies-label">{appliesTo.join(" · ")}</span>
             )}
@@ -946,11 +859,11 @@ export function Reader() {
 
         <RailModule title="Details">
           <dl className="reader-meta">
-            {c.timestamp && (
+            {c.changedAt && (
               <div className="meta-row">
                 <dt>Updated</dt>
                 <dd>
-                  <time dateTime={c.timestamp}>{c.timestamp}</time>
+                  <time dateTime={c.changedAt}>{c.changedAt}</time>
                 </dd>
               </div>
             )}
@@ -958,17 +871,13 @@ export function Reader() {
               <div className="meta-row">
                 <dt>Resource</dt>
                 <dd>
-                  <span className="reader-resource-actions">
-                    <button
-                      type="button"
-                      className="link-btn"
-                      onClick={() => {
-                        if (c.resource) actions.openExternal(c.resource);
-                      }}
-                    >
-                      {c.resource}
-                    </button>
-                  </span>
+                  <FieldLink
+                    concept={c}
+                    field="resource"
+                    value={c.resource}
+                    onOpenConcept={select}
+                    onOpenAddress={(url) => actions.openExternal(url)}
+                  />
                 </dd>
               </div>
             )}
@@ -983,13 +892,13 @@ export function Reader() {
 
         {/* Above the metadata panels on purpose: whether to believe a concept
             and whether it is still current outrank the producer keys it
-            happens to carry. Renders nothing on a concept that declares none of
-            it, so a v0.1 bundle does not grow an empty panel per concept. */}
+            happens to carry. */}
         {hasTrustSignals(c) && (
           <RailModule title="Trust and provenance">
             <ConceptTrust
               concept={c}
-              onOpenResource={(resource) => actions.openExternal(resource)}
+              onOpenConcept={select}
+              onOpenAddress={(url) => actions.openExternal(url)}
             />
           </RailModule>
         )}
@@ -999,7 +908,12 @@ export function Reader() {
             metadata it happens to carry. */}
         {hasComputation(c) && (
           <RailModule title="Computation contract">
-            <ConceptComputation concept={c} bundleRoot={bundle?.root} />
+            <ConceptComputation
+              concept={c}
+              bundleRoot={bundle?.root}
+              onOpenConcept={select}
+              onOpenAddress={(url) => actions.openExternal(url)}
+            />
           </RailModule>
         )}
 

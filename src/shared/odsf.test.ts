@@ -1,4 +1,4 @@
-import { mockConcept, NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
+import { NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
 import { describe, it, expect } from "vitest";
 import type { Bundle, Concept } from "@/shared/types.ts";
 import {
@@ -6,7 +6,6 @@ import {
   colorLuminance,
   conceptAppliesTo,
   conceptExamples,
-  conceptStatus,
   conceptTokens,
   exampleKind,
   hasDesignArtifacts,
@@ -51,7 +50,7 @@ describe("conceptTokens", () => {
   });
 });
 
-describe("conceptExamples / status / appliesTo", () => {
+describe("conceptExamples / appliesTo", () => {
   it("reads example asset lists, tolerating a scalar", () => {
     expect(conceptExamples(concept({ examples: ["/a.html", "/b.html"] }))).toEqual([
       "/a.html",
@@ -61,13 +60,7 @@ describe("conceptExamples / status / appliesTo", () => {
     expect(conceptExamples(concept({}))).toEqual([]);
   });
 
-  it("reads status and applies_to", () => {
-    // `status` is a promoted OKF v0.2 field now, not a producer extra, so it is
-    // set on the concept rather than passed through `extra` — and absent means
-    // `stable` in both OKF and ODSF, so there is no null case any more.
-    expect(conceptStatus(mockConcept({ status: "stable" }))).toBe("stable");
-    expect(conceptStatus(mockConcept({ status: "experimental" }))).toBe("experimental");
-    expect(conceptStatus(mockConcept())).toBe("stable");
+  it("reads applies_to, tolerating a scalar", () => {
     expect(conceptAppliesTo(concept({ applies_to: ["web", "ios"] }))).toEqual(["web", "ios"]);
     expect(conceptAppliesTo(concept({ applies_to: "web" }))).toEqual(["web"]);
   });

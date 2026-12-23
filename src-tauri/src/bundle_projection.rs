@@ -29,8 +29,8 @@ pub enum ProjectionExportStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectionValidationIssue {
-    pub level: &'static str,
-    pub path: Option<String>,
+    pub level: okf_core::IssueLevel,
+    pub path: String,
     pub message: String,
 }
 
@@ -217,7 +217,7 @@ fn prepare_projection(
     }
     write_new_file(
         &temporary.join("index.md"),
-        generated_index(plan).as_bytes(),
+        generated_index(source_bundle, plan).as_bytes(),
     )?;
     write_new_file(&temporary.join("log.md"), generated_log(plan)?.as_bytes())?;
     write_new_file(
@@ -227,11 +227,19 @@ fn prepare_projection(
     Ok(())
 }
 
-fn generated_index(plan: &ProjectionPlan) -> String {
+/// The copied files keep the form of the source, so the copy declares the version
+/// and the license of the source.
+fn generated_index(source: &okf_core::Bundle, plan: &ProjectionPlan) -> String {
+    let version = yaml_string(source.okf_version.as_deref().unwrap_or("0.1"));
+    let license = source
+        .license
+        .as_deref()
+        .map(|license| format!("license: {}\n", yaml_string(license)))
+        .unwrap_or_default();
     let recipient = yaml_string(&plan.recipient);
     let title = markdown_text(&plan.recipient);
     let mut output = format!(
-        "---\nokf_version: \"0.1\"\nprojection_recipient: {recipient}\nprojection_policy: reviewed-least-disclosure\n---\n\n# Knowledge for {title}\n\nThis recipient bundle was created from an explicit, reviewed projection in OKF Studio. Audience and sensitivity values remain advisory; this copy does not grant access to its source.\n\n# Included concepts\n"
+        "---\nokf_version: {version}\n{license}projection_recipient: {recipient}\nprojection_policy: reviewed-least-disclosure\n---\n\n# Knowledge for {title}\n\nThis recipient bundle was created from an explicit, reviewed projection in OKF Studio. Audience and sensitivity values remain advisory; this copy does not grant access to its source.\n\n# Included concepts\n"
     );
     for concept in &plan.included {
         output.push_str(&format!(
@@ -298,14 +306,8 @@ fn projection_validation(bundle: &okf_core::Bundle) -> ProjectionValidation {
         .iter()
         .take(MAX_VALIDATION_ISSUES)
         .map(|issue| ProjectionValidationIssue {
-            level: match issue.level {
-                okf_core::IssueLevel::Error => "error",
-                okf_core::IssueLevel::Warning => "warning",
-            },
-            path: issue
-                .message
-                .split_once(':')
-                .map(|(path, _)| path.to_string()),
+            level: issue.level,
+            path: issue.path.clone(),
             message: issue.message.clone(),
         })
         .collect();
@@ -422,7 +424,7 @@ fn markdown_text(value: &str) -> String {
         .to_string()
 }
 
-fn markdown_link_label(value: &str) -> String {
+pub(crate) fn markdown_link_label(value: &str) -> String {
     value
         .replace('\\', "\\\\")
         .replace('[', "\\[")
@@ -489,7 +491,7 @@ mod tests {
         let parent = temp_dir("parent");
         fs::write(
             source.join("index.md"),
-            "---\nokf_version: \"0.1\"\n---\n# Source\n",
+            "---\nokf_version: \"0.3\"\nlicense: CC-BY-4.0\n---\n# Source\n",
         )
         .expect("index");
         fs::write(
@@ -534,6 +536,9 @@ mod tests {
         );
         let output = fs::read_to_string(parent.join("partner-okf/public.md")).expect("output");
         assert!(!output.to_ascii_lowercase().contains("secret"));
+        let copy = okf_core::read_bundle(&parent.join("partner-okf"));
+        assert_eq!(copy.okf_version.as_deref(), Some("0.3"));
+        assert_eq!(copy.license.as_deref(), Some("CC-BY-4.0"));
         assert!(Path::new(&result.audit_report).is_file());
         let _ = fs::remove_dir_all(source);
         let _ = fs::remove_dir_all(parent);

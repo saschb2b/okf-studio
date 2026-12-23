@@ -7,7 +7,7 @@
 
 use crate::{Bundle, Concept};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path};
@@ -125,11 +125,12 @@ pub struct ProfileRelationship {
     pub description: String,
 }
 
-/// One `relationships.<namespace>.<type>` annotation over an ordinary
-/// Markdown link.
+/// One `relationships.<namespace>.<type>` annotation over an edge that the bundle
+/// already has.
 ///
-/// An annotation never creates a core OKF edge. `portable_link` records
-/// whether the same source-target connection exists in the concept body.
+/// An annotation never creates a core OKF edge. `portable_link` records whether a
+/// link or a path field makes the same connection, so that other consumers see it
+/// too.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileRelationshipEdge {
@@ -894,21 +895,29 @@ fn evaluate_check(
     }
 }
 
+/// The value of a frontmatter key. The keys that OKF defines are fields of the
+/// model, and every other key is in `extra`.
 fn concept_value(concept: &Concept, field: &str) -> Option<Value> {
-    if field.contains('.') {
-        return value_at(&concept.extra, field).cloned();
-    }
-    match field {
-        "type" => Some(Value::String(concept.concept_type.clone())),
-        "title" => Some(Value::String(concept.title.clone())),
-        "description" => Some(Value::String(concept.description.clone())),
-        "tags" => Some(Value::Array(
-            concept.tags.iter().cloned().map(Value::String).collect(),
-        )),
-        "timestamp" => concept.timestamp.clone().map(Value::String),
-        "resource" => concept.resource.clone().map(Value::String),
-        _ => concept.extra.get(field).cloned(),
-    }
+    let value = match field.split('.').next()? {
+        "type" => json!(concept.concept_type),
+        "title" => json!(concept.title),
+        "description" => json!(concept.description),
+        "tags" => json!(concept.tags),
+        "timestamp" => json!(concept.timestamp),
+        "resource" => json!(concept.resource),
+        "sources" => json!(concept.sources),
+        "generated" => json!(concept.generated),
+        "verified" => json!(concept.verified),
+        "status" => json!(concept.status),
+        "stale_after" => json!(concept.stale_after),
+        // The reliability profile wrote a list here before OKF defined the key.
+        "superseded_by" if concept.superseded_by.is_some() => json!(concept.superseded_by),
+        _ => return value_at(&concept.extra, field).cloned(),
+    };
+    field
+        .split('.')
+        .skip(1)
+        .try_fold(value, |value, key| value.get(key).cloned())
 }
 
 fn value_at<'a>(root: &'a BTreeMap<String, Value>, path: &str) -> Option<&'a Value> {
@@ -944,7 +953,7 @@ mod tests {
 
         assert!(report.profiles.iter().any(|profile| {
             profile.namespace == "io.okf.reliability"
-                && profile.version.as_deref() == Some("1.0.0")
+                && profile.version.as_deref() == Some("1.1.0")
                 && profile.status == ProfileStatus::Active
         }));
         assert!(report.profiles.iter().any(|profile| {

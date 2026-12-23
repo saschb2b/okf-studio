@@ -14,13 +14,13 @@ okf-studio/
   docs/            # the OKF product spec bundle — source of truth AND built-in sample
   design-system/   # ODSF bundle: the marketing site's visual language
   site/            # marketing/landing page (Astro) — see site/README.md
-  scripts/         # okf-validate.mjs (vendored conformance checker), gen-icon.mjs
+  scripts/         # okf-validate.mjs (checks a bundle with the core), gen-icon.mjs
 ```
 
 **The spec in [`docs/`](docs/) is the source of truth.** Read it before changing behavior, and keep it in sync when you do. Start at [`docs/index.md`](docs/index.md):
 
 - **What it is / why:** [`docs/product/overview.md`](docs/product/overview.md), [`docs/product/principles.md`](docs/product/principles.md), [`docs/product/scope-and-non-goals.md`](docs/product/scope-and-non-goals.md)
-- **What it does:** the [`docs/features/`](docs/features/) concepts — folder autodetect, bundle browser, graph view, concept reader, search & filter, navigation, validation, live reload.
+- **What it does:** the [`docs/features/`](docs/features/) concepts — folder autodetect, bundle browser, graph view, concept reader, search & filter, navigation, validation, live reload, agent connection.
 - **How it feels:** [`docs/ux/`](docs/ux/) — first run, browsing layout, keyboard shortcuts, theming.
 - **How it's built:** [`docs/architecture/`](docs/architecture/) — tech stack, bundle detection, OKF parsing, data model, IPC & security.
 - **External specs:** [`docs/reference/`](docs/reference/) — OKF spec summary, Tauri 2.0 notes, glossary.
@@ -39,12 +39,13 @@ Features are organized **domain-first**: the domain is the top-level unit, and n
 - `bundle/` — Bundle Home, bundle details and sharing, bundle browsing, and open-from-URL (`remoteSource` parser)
 - `navigation/` — sidebar, index tree, tag browser, type filters
 - `shell/` — window frame and global overlays (top/status/activity bar, tabs, command palette, settings, validation/log panels)
+- `agents/` — the Agents settings with the setup text per agent, and the bridge that reports what a window shows and follows an agent's request
 
-Cross-cutting code lives in `src/shared/`: `ipc`, `store`, `types`, `query`, `selectors`, `odsf`, `theme`, `render/` (markdown/math/mermaid/highlight), `platform/` (native/window/updater/platform), and `styles/` (`baseui.css`, `chrome.css`). Only the composition root stays at the `src/` top level — `App`, `main`, `keys` — plus `mock/` and `test/` infrastructure and the `integration/` lane. Full-app journeys live in `src/integration/`, named for the surface they cover (`navigation.test.tsx`, `shell.test.tsx`), because they belong to no single domain; the directory, not a filename infix, is what puts them in that lane. A component's own `.css` and `.test` file sit beside it.
+Cross-cutting code lives in `src/shared/`: `ipc`, `store`, `types`, `query`, `selectors`, `links`, `trust`, `odsf`, `theme`, `render/` (markdown/math/mermaid/highlight), `platform/` (native/window/updater/platform), and `styles/` (`baseui.css`, `chrome.css`). Only the composition root stays at the `src/` top level — `App`, `main`, `keys` — plus `mock/` and `test/` infrastructure and the `integration/` lane. Full-app journeys live in `src/integration/`, named for the surface they cover (`navigation.test.tsx`, `shell.test.tsx`), because they belong to no single domain; the directory, not a filename infix, is what puts them in that lane. A component's own `.css` and `.test` file sit beside it.
 
 **Imports use the `@/` alias** (`@/*` → `src/*`, set in `tsconfig.json` `paths` + Vite `resolve.alias`), never relative `../../` chains. Alias paths are location-independent, so moving a file only repoints references instead of rewriting relative paths — new code should import via `@/…`. Per-component `.css` imports stay relative (`./Name.css`) so they follow the component.
 
-**Backend (`src-tauri/src/`).** Typed commands and events live in `lib.rs`. Folder grants, Git, remote downloads, external entry, bundle creation, diagnostics and projection each have a native module. The portable parser and validator live in `crates/okf-core`.
+**Backend (`src-tauri/src/`).** Typed commands and events live in `lib.rs`. Folder grants, Git, remote downloads, external entry, bundle creation, diagnostics, projection and the agent connection each have a native module. The portable parser and validator live in `crates/okf-core`.
 
 The layout is documented in [`docs/architecture/frontend-architecture.md`](docs/architecture/frontend-architecture.md); keep it in sync when the structure changes.
 
@@ -79,7 +80,7 @@ A feature that exists only in code is invisible to the spec and unsold to visito
 1. **Read the relevant concept(s) before you change behavior.** The reasoning for features, flows, and architecture lives in `docs/`, not in code comments. Start at [`docs/index.md`](docs/index.md) and follow the map above.
 2. **Update the spec in the same change.** Any new or changed feature, flow, or decision updates the matching concept(s) so the spec never drifts from the code. On conflict, the bundle wins — change the code or the bundle so they agree.
 3. **Record decisions in the bundle, not just the commit message.** A notable choice (a stack decision, a non-goal, a tradeoff) belongs in the relevant concept and a dated [`docs/log.md`](docs/log.md) entry.
-4. **Leave it conformant.** Follow the checklist in [Keep the `docs/` bundle in sync](#keep-the-docs-bundle-in-sync-it-is-an-okf-v01-bundle) below and run `node scripts/okf-validate.mjs docs` (0 errors) before finishing.
+4. **Leave it conformant.** Follow the checklist in [Keep the `docs/` bundle in sync](#keep-the-docs-bundle-in-sync-it-is-an-okf-03-bundle) below and run `node scripts/okf-validate.mjs docs --strict` before finishing.
 
 ## Keep the marketing site in sync (it is the product's shop window)
 
@@ -147,6 +148,7 @@ pnpm build       # tsc --noEmit && vite build
 cargo fmt --all -- --check   # CI gates this before clippy; nothing else catches it
 cargo clippy -p okf-core --all-targets -- -D warnings
 cargo test -p okf-core
+node scripts/okf-validate.mjs docs --strict   # the spec bundle, read by the app's own parser
 cargo clippy -p okf-viewer --all-targets -- -D warnings
 cargo test -p okf-viewer --no-fail-fast
 ```
@@ -157,22 +159,22 @@ Separate sub-projects carry their own gate — see [the marketing-site section](
 
 ## Dogfood / test fixture
 
-`docs/` is a real, conformant OKF bundle. Use it as the **primary test fixture**: a correct build, pointed at the repo root or at `docs/`, must detect this bundle and render the very spec it was built from. The OKF reference repo's sample bundles (GA4, Stack Overflow, Bitcoin) are good additional fixtures. For fast UI iteration, `pnpm dev` in a browser serves a mock bundle (`src/mock/fixture.ts`) — keep it exercising new reader features so they stay visually verifiable.
+`docs/` is a real, conformant OKF bundle. Use it as the **primary test fixture**: a correct build, pointed at the repo root or at `docs/`, must detect this bundle and render the very spec it was built from. The [sample bundles of the OKF project](docs/reference/okf-sample-bundles.md) (GA4, Stack Overflow, Bitcoin, Acme Retail) are good additional fixtures. For fast UI iteration, `pnpm dev` in a browser serves a mock bundle (`src/mock/fixture.ts`) — keep it exercising new reader features so they stay visually verifiable.
 
-## Keep the `docs/` bundle in sync (it is an OKF v0.2 bundle)
+## Keep the `docs/` bundle in sync (it is an OKF 0.3 bundle)
 
 When you add or change a feature, decision, or flow, update the bundle **in the same change** so the spec never drifts from the code:
 
-- Every concept needs frontmatter with a non-empty `type` (the one hard OKF rule).
+- Every concept needs frontmatter with a non-empty `type`. A file without one is not a concept, and Studio does not show it.
 - Refresh the concept’s `generated` record on meaningful edits.
 - Append a dated entry to [`docs/log.md`](docs/log.md) (newest first, `## YYYY-MM-DD`, lead with **Creation**/**Update**/**Deprecation**).
 - Regenerate the affected `index.md` when you add, rename, remove, or re-describe a concept.
 - Link related concepts with bundle-relative markdown links, naming the relationship in prose; keep one fact in one place.
-- **Validate before finishing:** `node scripts/okf-validate.mjs docs` must report **0 errors** (warnings are advisory).
+- **Validate before finishing:** `node scripts/okf-validate.mjs docs --strict` must pass, as it does in CI. It fails on errors, on warnings and on a concept without a link.
 
 ## Conventions
 
 - **Rust owns the filesystem; the frontend owns rendering.** The webview gets no direct fs/network access — only [commands/events](docs/architecture/ipc-and-security.md).
 - **Read-only folder opening and explicit external activity** (see [principles](docs/product/principles.md)). Reading an untrusted bundle must leave its files unchanged. Folder grants, explicit exports, Git commands and starter creation have separate boundaries.
 - **Tolerant consumer.** Render bundles with missing fields, unknown types, broken links or missing indexes. Surface issues through [Validation](docs/features/validation.md).
-- **Capabilities stay least-privilege** (`src-tauri/capabilities/`). Rust owns remote downloads, updater and Git operations. A new network path requires a principle-level decision and a bounded user action.
+- **Capabilities stay least-privilege** (`src-tauri/capabilities/`). Rust owns remote downloads, updater, Git operations and the agent endpoint. A new network path requires a principle-level decision and a bounded user action.

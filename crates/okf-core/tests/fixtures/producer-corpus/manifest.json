@@ -1,20 +1,29 @@
 {
-  "source": {
-    "repository": "https://github.com/GoogleCloudPlatform/knowledge-catalog",
-    "commit": "d44368c15e38e7c92481c5992e4f9b5b421a801d",
-    "retrievedOn": "2026-07-23",
-    "license": "Apache-2.0"
+  "sources": {
+    "knowledge-catalog": {
+      "repository": "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+      "commit": "d44368c15e38e7c92481c5992e4f9b5b421a801d",
+      "retrievedOn": "2026-07-23",
+      "license": "Apache-2.0"
+    },
+    "open-knowledge-format": {
+      "repository": "https://github.com/open-knowledge-format/open-knowledge-format",
+      "commit": "dfef2d1572aba0f9a1b7d305f6cf02836b62cce1",
+      "retrievedOn": "2026-12-23",
+      "license": "Apache-2.0"
+    }
   },
   "bundles": [
     {
       "id": "google-ga4-reduced",
       "path": "google-ga4",
+      "source": "knowledge-catalog",
       "expected": {
         "conceptCount": 3,
         "edgeCount": 2,
         "brokenLinkCount": 6,
         "errorCount": 0,
-        "warningCount": 6,
+        "warningCount": 7,
         "types": ["BigQuery Table", "Reference"],
         "extras": {}
       }
@@ -22,12 +31,13 @@
     {
       "id": "google-bitcoin-reduced",
       "path": "google-bitcoin",
+      "source": "knowledge-catalog",
       "expected": {
         "conceptCount": 3,
         "edgeCount": 4,
         "brokenLinkCount": 4,
         "errorCount": 0,
-        "warningCount": 4,
+        "warningCount": 5,
         "types": ["BigQuery Dataset", "BigQuery Table"],
         "extras": {}
       }
@@ -35,14 +45,39 @@
     {
       "id": "google-stackoverflow-reduced",
       "path": "google-stackoverflow",
+      "source": "knowledge-catalog",
       "expected": {
         "conceptCount": 2,
         "edgeCount": 2,
         "brokenLinkCount": 7,
         "errorCount": 0,
-        "warningCount": 7,
+        "warningCount": 9,
         "types": ["BigQuery Dataset", "BigQuery Table"],
         "extras": {}
+      }
+    },
+    {
+      "id": "okf-acme-retail",
+      "path": "okf-acme-retail",
+      "source": "open-knowledge-format",
+      "expected": {
+        "conceptCount": 9,
+        "edgeCount": 24,
+        "brokenLinkCount": 0,
+        "errorCount": 0,
+        "warningCount": 0,
+        "types": ["Attested Computation", "BigQuery Table", "Metric", "Policy", "Skill"],
+        "extras": {
+          "metrics/gross-margin": {
+            "x-acme-not": [
+              {
+                "term": "revenue minus product cost only",
+                "why": "that is the pre-FY2026 definition (see gross-margin-legacy). It excluded fulfillment, shipping, and payment fees, and could not be reconciled to the general ledger.",
+                "instead": "revenue minus full COGS (product cost + inbound fulfillment + outbound shipping + payment fees)"
+              }
+            ]
+          }
+        }
       }
     },
     {

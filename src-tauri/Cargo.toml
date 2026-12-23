@@ -27,9 +27,20 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 okf-core = { path = "../crates/okf-core" }
 notify = "8"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
 url = "2"
+
+# The local MCP endpoint of the agent connection (see src/agent_connection/).
+# rmcp speaks the protocol and hyper serves it on a loopback socket. `chrono` is
+# one of rmcp's default features and has no use here.
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+subtle = "2"
+tokio-util = "0.7"
+
 # ISO dates for generated bundle log entries and concept timestamps
 # (see src/bundle_create.rs).
 time = { version = "0.3", features = ["formatting"] }

@@ -3,7 +3,7 @@ type: Feature
 title: Evidence and Provenance
 description: Inspect authored source records, follow claim markers and open public HTTPS references.
 tags: [feature, provenance, evidence, citations, freshness, security]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -16,6 +16,12 @@ The optional `io.okf.evidence` profile gives a concept two related maps:
 The [Concept Reader](concept-reader.md) renders claim markers as sanitized Markdown footnotes. Its Evidence section lists source identity, locator, digest and authored observations. A credential-free public HTTPS link can open in the system browser.
 
 This is an advisory profile. Missing provenance or evidence does not make a concept invalid, and producer-defined fields remain preserved.
+
+# OKF sources
+
+A concept can list its `sources` without the profile, because OKF [defines them](../reference/okf-spec-summary.md#trust-and-lifecycle). The reader shows the list under Trust and provenance, together with what the author recorded about each source: who wrote it, how often it was used in which period, and when it last changed.
+
+A footnote marker whose label is the `id` of a source cites that source. Studio creates the footnote from the title and the address of the source. When the evidence map has an entry with the same ID, the footnote uses that entry, which can also hold a locator.
 
 # Durable provenance
 
@@ -59,7 +65,7 @@ The body can then write:
 The measured result increased by 12 percent.[^report]
 ```
 
-Structured markers deliberately omit a Markdown footnote definition. Studio creates the rendered footnote from the evidence map. A normal authored footnote that already has a `[^report]:` definition stays ordinary Markdown, and Studio does not reinterpret it as structured evidence.
+Structured markers deliberately omit a Markdown footnote definition. Studio creates the rendered footnote from the evidence map or from the matching OKF source. A normal authored footnote that already has a `[^report]:` definition stays ordinary Markdown, and Studio does not reinterpret it as structured evidence.
 
 Studio accepts at most 128 evidence sources and 1,024 structured claim markers per concept for dedicated interpretation. IDs are ASCII letters, numbers, dots, underscores, or hyphens and are at most 128 characters. Studio bounds displayed values and renders them as text. Unknown or excess producer data remains available in the preserved metadata instead of becoming executable markup.
 

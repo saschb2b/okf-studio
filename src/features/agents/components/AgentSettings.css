@@ -1,0 +1,56 @@
+.agent-port {
+  width: 8ch;
+}
+
+.agent-setup {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16) 0;
+}
+
+.agent-setup p,
+.agent-setup__outdated {
+  max-width: 64ch;
+  margin: 0;
+  color: var(--text-dim);
+  line-height: var(--lh-normal);
+}
+
+.agent-setup__outdated {
+  padding-top: var(--space-16);
+  color: var(--warn);
+}
+
+.agent-setup code,
+.agent-setup__outdated code {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.agent-setup__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+
+.agent-setup__text pre {
+  margin: 0;
+  line-height: var(--lh-normal);
+  white-space: pre-wrap;
+}
+
+@container (max-width: 480px) {
+  .agent-setup__text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .agent-setup__text .btn {
+    justify-self: start;
+  }
+}

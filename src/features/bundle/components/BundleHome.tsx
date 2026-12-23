@@ -15,11 +15,9 @@ import { useApp } from "@/shared/store.tsx";
 import { orphanIds } from "@/shared/selectors.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
 import type { Concept } from "@/shared/types.ts";
+import { classifyLink, linkSelection } from "@/shared/links.ts";
+import { classifyBodyLinks } from "@/shared/render/bodyLinks.ts";
 import { renderMarkdown } from "@/shared/render/markdown.ts";
-import {
-  classifyBodyLinks,
-  classifyLink,
-} from "@/features/reader/components/Reader.tsx";
 import {
   changeLogBody,
   changeLogKind,
@@ -34,8 +32,13 @@ const RESUME_LIMIT = 5;
 const ATTENTION_LIMIT = 3;
 const CHANGE_LIMIT = 6;
 
-function day(timestamp: string | null): string {
-  return timestamp ? timestamp.slice(0, 10) : "";
+function day(timestamp: string): string {
+  return timestamp.slice(0, 10);
+}
+
+/** When a concept changed, for sorting. A value that is not a date comes last. */
+function moment(timestamp: string | null): number {
+  return Date.parse(timestamp ?? "") || 0;
 }
 
 function uniqueConcepts(ids: (string | null)[], concepts: Concept[]): Concept[] {
@@ -81,8 +84,8 @@ export function BundleHome() {
   );
 
   const dated = concepts
-    .filter((concept) => concept.timestamp)
-    .sort((a, b) => (day(a.timestamp) < day(b.timestamp) ? 1 : -1));
+    .filter((concept) => concept.changedAt)
+    .sort((a, b) => moment(b.changedAt) - moment(a.changedAt));
   const resumeIds = [
     state.activeConceptId,
     ...state.tabs.map((tab) => tab.conceptId),
@@ -133,16 +136,9 @@ export function BundleHome() {
     if (!href) return;
     event.preventDefault();
     const link = classifyLink(href, "", bundle);
-    if (link.kind === "external") {
-      actions.openExternal(link.url);
-    } else if (link.kind === "concept") {
-      actions.selectConcept(link.id);
-    } else if (link.kind === "directory") {
-      const first = concepts.find((concept) =>
-        concept.id.startsWith(`${link.dir}/`),
-      );
-      if (first) actions.selectConcept(first.id);
-    }
+    const selection = linkSelection(link);
+    if (selection !== null) actions.selectConcept(selection);
+    else if (link.kind === "external") actions.openExternal(link.url);
   }
 
   return (
@@ -219,8 +215,8 @@ export function BundleHome() {
                   dot={dot}
                   onOpen={openConcept}
                   meta={(concept) =>
-                    concept.timestamp
-                      ? `${concept.type} · ${day(concept.timestamp)}`
+                    concept.changedAt
+                      ? `${concept.type} · ${day(concept.changedAt)}`
                       : concept.type
                   }
                 />

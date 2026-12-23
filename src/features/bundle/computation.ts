@@ -1,4 +1,4 @@
-// Rendering the computation of an OKF v0.2 Attested Computation concept.
+// Rendering the computation of an Attested Computation concept.
 //
 // The spec allows two forms: inline under a `# Computation` heading in the
 // body, or stored in a file that `computation:` names. A reader should not be

@@ -176,8 +176,30 @@ export const families: Family[] = [
             body: "Read the recorded source behind a claim. A review date, replacement or contradiction can explain why a page needs another look.",
           },
           {
+            title: "Who confirmed a page",
+            body: "The reader shows who wrote a page and who confirmed it. A confirmation that is older than the last change no longer counts, and Studio says so.",
+          },
+          {
             title: "Sharing",
             body: "Choose which concepts to include, inspect the omitted links and export a separate copy. The original bundle stays in place.",
+          },
+        ],
+      },
+      {
+        title: "Work with an agent",
+        lede: "Off until you turn it on in Settings.",
+        items: [
+          {
+            title: "Findings and impact",
+            body: "An agent such as Claude Code or Codex can ask Studio what validation reports and which pages depend on the one it is about to change. After an edit it asks again.",
+          },
+          {
+            title: "The page in front of you",
+            body: "The agent knows which page you have open, so a question like “what depends on this?” needs no path. It can also open a page or the graph around it in Studio.",
+          },
+          {
+            title: "Your computer only",
+            body: "Studio takes requests from programs on this computer that carry a token. No tool changes a file. What an agent reads can reach its AI provider, as with any file it opens.",
           },
         ],
       },
@@ -186,6 +208,7 @@ export const families: Family[] = [
       { label: "Validation", href: doc("features/validation.md"), external: true },
       { label: "Compatibility", href: doc("features/compatibility-clinic.md"), external: true },
       { label: "Sharing", href: doc("features/recipient-projections.md"), external: true },
+      { label: "Agent connection", href: doc("features/agent-connection.md"), external: true },
     ],
     workflows: ["trace", "ship"],
   },

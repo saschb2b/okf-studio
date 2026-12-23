@@ -1,12 +1,12 @@
 ---
 type: Reference
 title: OKF Sample Bundles
-description: The three browsable OKF sample bundles, covering GA4 e-commerce, Stack Overflow, and Bitcoin. They are real-world fixtures for exercising OKF Studio beyond this self-describing docs bundle.
-resource: https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf/bundles
+description: The four sample bundles of the OKF project, which cover GA4 e-commerce, Stack Overflow, Bitcoin and a fictional retailer. Studio uses them as fixtures that it did not write itself.
+resource: https://github.com/open-knowledge-format/open-knowledge-format/tree/main/bundles
 tags: [reference, okf, samples, fixtures, external]
-generated: { by: claude/unrecorded, at: 2026-07-22T23:58:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T03:25:00Z }
 sources:
-  - resource: "https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf/bundles"
+  - resource: "https://github.com/open-knowledge-format/open-knowledge-format/tree/main/bundles"
     title: OKF sample bundles directory
   - resource: okf-spec-summary.md
     title: OKF Spec Summary
@@ -14,22 +14,30 @@ sources:
 
 # Summary
 
-The OKF reference repository ships three browsable sample bundles under `bundles/`, each paired with a `samples/` recipe that reproduces it from source data. Google's own producer authored them, and they stand as the canonical examples of conformant OKF. This is a dated snapshot for implementers. The canonical bundles are in the `resource` above.
+The OKF project keeps four sample bundles under `bundles/`. All of them declare version 0.3. A reference agent wrote three of them from public datasets, and a recipe under `samples/` reproduces each one. People wrote the fourth by hand.
 
 # The bundles
 
-- GA4 e-commerce: a Google Analytics 4 e-commerce dataset, modeled as concepts for tables, columns, and metrics.
-- Stack Overflow: the public Stack Overflow dataset as interlinked concepts.
-- Bitcoin: the Bitcoin blockchain dataset, including web-pass [reference concepts](okf-reference-visualizer.md) minted from seed URLs.
-
-Each bundle carries a `samples/` recipe, the reproducible procedure that regenerates it. The examples are therefore re-derivable rather than frozen.
+| Bundle | What it covers | Made by |
+|---|---|---|
+| `ga4` | The Google Merchandise Store dataset of Google Analytics 4, with its events table and metrics | Reference agent |
+| `stackoverflow` | The public Stack Overflow dataset as linked tables | Reference agent |
+| `crypto_bitcoin` | The Bitcoin blockchain dataset, with reference concepts from web pages | Reference agent |
+| `acme_retail` | Revenue and margin of a fictional retailer, with policies, attested computations and an attester | Hand-written |
 
 # Value to OKF Studio
 
-This `docs/` bundle is self-describing: it documents Studio using Studio's own format. That makes it a good first fixture but a narrow one. The sample bundles add real-world fixtures that exercise paths the self-describing bundle does not:
+This `docs/` bundle documents Studio in Studio's own format, so it cannot show how a bundle from someone else reads. The samples add three things:
 
-- Diverse `type` values: table, column, metric, and reference types beyond this bundle's vocabulary, stressing type-colored nodes and [filters](../features/search-and-filter.md).
-- Larger graphs: more nodes and denser link structure, exercising layout and rendering at scale.
-- Tolerant-consumer paths: independently authored bundles surface the soft issues (unknown types, missing optional fields, broken links) that [Validation](../features/validation.md) must tolerate rather than reject.
+- Types that this bundle does not use, which exercise node colors and [filters](../features/search-and-filter.md).
+- Larger graphs with more links, which exercise layout and rendering.
+- Verification dates, replaced concepts and computation contracts from the authors of the format. Acme Retail uses every field that version 0.3 defines for trust, lifecycle and attestation.
 
-For that reason [Testing](../architecture/testing.md) keeps reduced, licensed excerpts from all three bundles in the pure parser corpus. The excerpts pin to Google commit `d44368c15e38e7c92481c5992e4f9b5b421a801d`. Their manifest freezes graph, validation, type, and extension expectations without making test execution depend on GitHub. Testing also validates [Folder Autodetect](../features/folder-autodetect.md) against a folder holding several bundles at once. Together these checks keep Studio honest against bundles it did not author. See the [OKF Spec Summary](okf-spec-summary.md) for the rules these bundles conform to.
+# Fixtures
+
+The [test suite](../architecture/testing.md) keeps copies that it reads without a network connection:
+
+- Reduced excerpts of the first three bundles, from commit `d44368c15e38e7c92481c5992e4f9b5b421a801d` of the older repository. They have the form of version 0.1, so they also prove that older bundles stay readable.
+- The whole Acme Retail bundle, from commit `dfef2d1572aba0f9a1b7d305f6cf02836b62cce1` of the current repository. Studio reports nothing for it, and neither does the official validator.
+
+A manifest records the expected graph, findings, types and extension keys of each one. [Folder Autodetect](../features/folder-autodetect.md) is also tested against a folder that holds several bundles.

@@ -1,9 +1,9 @@
 ---
 type: Feature
 title: Navigation
-description: Move through a bundle by progressive disclosure: the index tree, link following, and back/forward history.
+description: "Move through a bundle by progressive disclosure: the index tree, link following, and back/forward history."
 tags: [feature, navigation]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -18,6 +18,7 @@ Provides the ways to move through a bundle that complement the [graph](graph-vie
 - A directory that holds **no concepts at all** (companion assets like `styles/*.css`, or genuinely empty) still expands. It opens into a one-line note, "No concepts in this folder", per the [report-never-refuse stance](../ux/empty-and-error-states.md). Silently adding zero rows read as a dead click.
 - **The tree reveals the active concept.** Select from anywhere, a graph node, the [launcher](command-palette.md), or a [reader](concept-reader.md) link. The tree expands the directory chain that leads to that concept, then scrolls its row into view. It always answers "where does this live in the bundle?". It only ever expands. It never re-folds what the user collapsed.
 - **An index that links back up does not open a second copy of itself.** Folder indexes routinely end with a "See also" tail pointing at the parent's `index.md`. Studio reads a link to a reserved `index.md` as a directory entry, so parent and child point at each other. A directory row whose folder is already an ancestor of that row keeps its label and still opens the folder home. It loses only its twisty, instead of nesting the ancestor beneath itself. Following those entries blindly made the reveal walk bounce parent to child to parent. The stack overflowed and the window came up blank.
+- **A row that does not open says why.** An index can list a file, such as a script, or a page that is not in the bundle. Studio keeps the row, dims it, and names the reason in its tooltip and for screen readers.
 - **Directory rows carry a concept count**, right-aligned and dim. It shows how much bundle lives behind each fold, before descending. The count owns the row's right column alone, so counts line up down the tree whatever the folder names are. The *auto* marker sits beside the folder's name instead, because it describes that name. Studio inferred this index rather than reading an authored one, so the marker does not belong in the numeric column. Sharing the right edge ran the two together as one token, `auto 8`. It also moved the marker between adjacent rows depending on whether that row happened to have a count.
 - **Rows that open a folder home all look the same when current.** The bundle root, a folder-door section heading, and a directory row are three ways to reach the same kind of destination. So they share one accent wash. A selected *concept* is a different state and keeps the solid accent fill. A folder location reads as "you are here", and a document reads as "selected". Every row also opens with a fixed-width glyph slot: a twisty, a type dot, or a house. Labels then start at the same x whatever kind of row it is.
 - **The search field says what it does, not how.** The full field syntax (`type:Table`, `tag:revenue`, `degree>5`, `is:orphan`, `has:broken`) lives in the field's tooltip and in [search and filter](search-and-filter.md). A placeholder that spelled it out did not fit the sidebar's default width, so it always rendered clipped mid-word and taught a fragment.

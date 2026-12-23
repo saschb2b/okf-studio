@@ -47,10 +47,8 @@ jobs:
       - run: pnpm check:version
       - run: node --test scripts/update-manifest.test.mjs
 
-      # Both knowledge bundles are conformance-checked. docs/ is the product
-      # spec AND the app's built-in sample, so a malformed concept ships as
-      # content; design-system/ is what the site's styles are generated from.
-      - run: node scripts/okf-validate.mjs docs
+      # design-system/ is what the site's styles are generated from. The Rust
+      # core job checks docs/, because that check runs the app's own parser.
       - run: node .claude/skills/odsf/odsf-validate.mjs design-system
 
       - run: pnpm test
@@ -119,6 +117,9 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy -p okf-core --all-targets -- -D warnings
       - run: cargo test -p okf-core
+      # docs/ is the product spec AND the app's built-in sample, so a malformed
+      # concept ships as content.
+      - run: node scripts/okf-validate.mjs docs --strict
 
   native-host:
     name: Native host — clippy · test

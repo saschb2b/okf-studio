@@ -1,5 +1,5 @@
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useCopy } from "@/shared/useCopy.ts";
 import "./MetadataInspector.css";
 
 const MAX_DEPTH = 5;
@@ -8,7 +8,7 @@ const MAX_CHILDREN = 64;
 const MAX_SCALAR_CHARS = 2_048;
 const MAX_COPY_CHARS = 65_536;
 
-export const ODSF_METADATA_KEYS = ["tokens", "examples", "status", "applies_to"] as const;
+export const ODSF_METADATA_KEYS = ["tokens", "examples", "applies_to"] as const;
 const NO_EXCLUDED_KEYS: ReadonlySet<string> = new Set();
 
 type MetadataNode =
@@ -220,19 +220,7 @@ export function inspectMetadata(
 }
 
 function CopyValue({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    const clipboard = navigator.clipboard as Clipboard | undefined;
-    if (!clipboard) return;
-    try {
-      await clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_200);
-    } catch {
-      setCopied(false);
-    }
-  }
+  const { copied, copy } = useCopy();
 
   return (
     <button
@@ -240,7 +228,7 @@ function CopyValue({ text, label }: { text: string; label: string }) {
       className="metadata-copy"
       aria-label={`Copy ${label}`}
       title={`Copy ${label}`}
-      onClick={() => void copy()}
+      onClick={() => void copy(text)}
     >
       {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
     </button>

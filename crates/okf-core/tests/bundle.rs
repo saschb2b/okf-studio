@@ -41,7 +41,7 @@ fn scan_detects_docs_as_confident_root() {
         .expect("docs/ should be detected as a bundle root");
 
     assert_eq!(docs_root.confidence, Confidence::Confident);
-    assert_eq!(docs_root.okf_version.as_deref(), Some("0.2"));
+    assert_eq!(docs_root.okf_version.as_deref(), Some("0.3"));
     assert_eq!(
         docs_root.concept_count as usize,
         concept_file_count(&docs),
@@ -80,20 +80,11 @@ fn read_bundle_docs_full_shape() {
         concept_file_count(&docs),
         "every non-reserved Markdown file should parse as a concept"
     );
-    assert_eq!(bundle.okf_version.as_deref(), Some("0.2"));
+    assert_eq!(bundle.okf_version.as_deref(), Some("0.3"));
     assert_eq!(bundle.confidence, Confidence::Confident);
 
-    // Zero error-level issues: the bundle is conformant.
-    let errors: Vec<_> = bundle
-        .issues
-        .iter()
-        .filter(|i| i.level == IssueLevel::Error)
-        .collect();
-    assert!(
-        errors.is_empty(),
-        "expected no error issues, got: {:?}",
-        errors
-    );
+    // Studio's own spec is the example of a bundle that needs no advice.
+    assert_eq!(bundle.issues, []);
 
     // Every concept has a non-empty type and id.
     for c in &bundle.concepts {
@@ -239,6 +230,24 @@ fn root_index_versions_are_read() {
 }
 
 #[test]
+fn an_older_bundle_opens_without_advice_to_migrate() {
+    let dir = temp_bundle("older");
+    write(
+        &dir,
+        "index.md",
+        "---\nokf_version: \"0.1\"\n---\n# Old\n* [A](a.md)\n",
+    );
+    write(
+        &dir,
+        "a.md",
+        "---\ntype: Table\ntitle: A\ntimestamp: 2026-01-15T10:00:00Z\n---\n\n# Citations\n\n- [Policy](https://wiki.example/policy)\n",
+    );
+    assert_eq!(read_bundle(&dir).issues, []);
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn root_extensions_survive_parse_and_ipc_without_affecting_conformance() {
     let dir = temp_bundle("root-extensions");
     write(
@@ -261,10 +270,8 @@ fn root_extensions_survive_parse_and_ipc_without_affecting_conformance() {
     write(&dir, "note.md", "---\ntype: Note\n---\nBody.\n");
 
     let bundle = read_bundle(&dir);
-    assert_eq!(
-        bundle.extra.get("title"),
-        Some(&serde_json::Value::String("Producer title".to_string()))
-    );
+    assert_eq!(bundle.name, "Producer title");
+    assert!(!bundle.extra.contains_key("title"));
     assert_eq!(
         bundle.extra["profile"]["namespace"],
         serde_json::Value::String("com.example.knowledge".to_string())
@@ -284,40 +291,6 @@ fn root_extensions_survive_parse_and_ipc_without_affecting_conformance() {
     let round_trip: okf_core::Bundle =
         serde_json::from_str(&serialized).expect("deserialize IPC bundle");
     assert_eq!(round_trip.extra, bundle.extra);
-
-    fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn concept_missing_type_yields_error_not_panic() {
-    let dir = temp_bundle("missing-type");
-    write(&dir, "index.md", "---\nokf_version: \"0.1\"\n---\n# Tiny\n");
-    // Frontmatter present but no type -> error.
-    write(&dir, "a.md", "---\ntitle: A\n---\n# A\n");
-    // No frontmatter at all -> error.
-    write(&dir, "b.md", "# B has no frontmatter\n");
-    // A good concept so the bundle is non-empty.
-    write(&dir, "c.md", "---\ntype: Note\ntitle: C\n---\n# C\n");
-
-    let bundle = read_bundle(&dir);
-    assert_eq!(bundle.concepts.len(), 3);
-
-    let a = bundle.concepts.iter().find(|c| c.id == "a").unwrap();
-    assert_eq!(a.concept_type, "", "missing type stays empty, not a panic");
-
-    let errors: Vec<_> = bundle
-        .issues
-        .iter()
-        .filter(|i| i.level == IssueLevel::Error)
-        .collect();
-    assert!(
-        errors.iter().any(|i| i.concept_id.as_deref() == Some("a")),
-        "a.md (no type) should produce an error"
-    );
-    assert!(
-        errors.iter().any(|i| i.concept_id.as_deref() == Some("b")),
-        "b.md (no frontmatter) should produce an error"
-    );
 
     fs::remove_dir_all(&dir).ok();
 }
@@ -445,13 +418,16 @@ fn empty_or_garbage_dir_never_panics() {
         "binary.md",
         "\x00\x01\x02 not utf clean? still text\n",
     );
-    // Should not panic and should produce a Bundle.
+    // Neither file has a type, so nothing is a concept and each file has a finding.
     let bundle = read_bundle(&dir);
-    assert!(!bundle.concepts.is_empty());
-
-    // Scanning a candidate (no okf_version) tree should not panic either.
-    let roots = scan_bundles(&dir);
-    let _ = roots; // may be empty or candidate, both fine
+    assert!(bundle.concepts.is_empty());
+    for path in ["weird.md", "binary.md"] {
+        assert!(
+            bundle.issues.iter().any(|issue| issue.path == path),
+            "{path} should have a finding"
+        );
+    }
+    assert!(scan_bundles(&dir).is_empty());
 
     fs::remove_dir_all(&dir).ok();
 }
@@ -490,8 +466,8 @@ fn detects_bundles_inside_dot_okf_directory() {
 fn container_of_index_bundles_splits_into_one_root_each() {
     // A plain container folder (no index.md of its own) holding several bundle
     // directories that each carry their own index.md but no okf_version — like
-    // GoogleCloudPlatform/knowledge-catalog's okf/bundles. Detection must yield
-    // one candidate PER bundle, not a single merged root over all their concepts.
+    // `bundles/` in the OKF repository. Detection must yield one candidate PER
+    // bundle, not a single merged root over all their concepts.
     let dir = temp_bundle("container");
     for b in ["alpha", "beta", "gamma"] {
         write(&dir, &format!("{b}/index.md"), "# Bundle\n* [x](x.md)\n");
@@ -609,27 +585,6 @@ fn opening_reports_a_bounded_index_then_real_file_and_link_counts() {
     assert!(matches!(updates.last(), Some(BundleProgress::Finishing)));
     assert_eq!(bundle.concepts.len(), 70);
     assert!(bundle.concepts.iter().all(|c| c.links == ["p0"]));
-    fs::remove_dir_all(&root).unwrap();
-}
-
-#[test]
-fn single_pass_validation_matches_the_standalone_report_in_concept_order() {
-    let root = temp_bundle("validation");
-    write(&root, "z.md", "no frontmatter\n[Missing](gone.md)");
-    write(&root, "b.md", "---\ntype: \n---\n");
-    write(
-        &root,
-        "a.md",
-        "---\ntype: Note\ngenerated: { at: 2020 }\n---\n[Missing](none.md)",
-    );
-    write(&root, "log.md", "## bad date");
-    let bundle = read_bundle(&root);
-    let expected = okf_core::validate::validate(&root, &bundle.concepts);
-    assert!(!expected.is_empty());
-    assert_eq!(
-        serde_json::to_value(bundle.issues).unwrap(),
-        serde_json::to_value(expected).unwrap()
-    );
     fs::remove_dir_all(&root).unwrap();
 }
 

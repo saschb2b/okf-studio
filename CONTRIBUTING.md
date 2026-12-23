@@ -25,7 +25,7 @@ A change that exists only in code is unfinished. Internal refactors and fixes wi
 
 ## Before opening a pull request
 
-Set up and run the app with [Develop and run](README.md#develop-and-run) in the README, then run the local gate documented in the same section. It mirrors CI, including `pnpm lint`, `pnpm typecheck`, `pnpm check:theme`, the three test lanes, the Rust clippy and test passes, and `node scripts/okf-validate.mjs docs`, which must report 0 errors.
+Set up and run the app with [Develop and run](README.md#develop-and-run) in the README, then run the local gate documented in the same section. It mirrors CI, including `pnpm lint`, `pnpm typecheck`, `pnpm check:theme`, the three test lanes, the Rust clippy and test passes, and `node scripts/okf-validate.mjs docs --strict`.
 
 Run it locally rather than letting CI find the failures. `pnpm lint` is the check that most often breaks on newly added files.
 

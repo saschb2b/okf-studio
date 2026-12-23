@@ -3,7 +3,7 @@ type: Feature
 title: Compatibility Clinic
 description: Explain how a bundle will travel across OKF consumers without confusing portability advice with conformance.
 tags: [feature, compatibility, validation, portability, diagnostics]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -22,7 +22,8 @@ Export writes a bounded JSON report through the native save dialog. It includes 
 
 # Suggested changes
 
-A portability finding can show a suggested destination alongside the authored link. The report leaves files unchanged. Saving a correction in a Markdown editor triggers [live reload](live-reload.md).
+A portability finding can show a suggested destination alongside the authored link. The report leaves files unchanged. Saving a correction in a Markdown editor triggers [live reload](live-reload.md). An agent can get the same suggestions through the [agent connection](agent-connection.md).
+
 # Bounds
 
 The report orders findings by category, level, file and rule. Studio displays at most 4,096 findings and indicates when the report reaches that bound. The bundle stays readable if the report fails.

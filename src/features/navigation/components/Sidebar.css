@@ -415,7 +415,9 @@
 .sb-tree-dir {
   font-weight: 500;
 }
-.sb-tree-dir.is-missing {
+/* A file, or a target that is not in the bundle: listed, but not a door. */
+.sb-tree-item.is-closed {
+  background: transparent;
   color: var(--text-dim);
   cursor: default;
 }

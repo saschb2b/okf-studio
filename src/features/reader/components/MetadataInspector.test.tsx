@@ -39,7 +39,6 @@ describe("MetadataInspector", () => {
     const values = {
       tokens: { colors: { accent: "#fff" } },
       examples: ["button.example.html"],
-      status: "stable",
       applies_to: ["web"],
       owner: { team: "Knowledge" },
     };

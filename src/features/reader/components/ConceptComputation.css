@@ -35,6 +35,27 @@
   text-wrap: pretty;
 }
 
+/* The same tinted well as the freshness notice of the trust panel: both say what
+   a reader must not assume. */
+.concept-computation__gap {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  margin: 0;
+  padding: var(--space-6) var(--space-8);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  text-wrap: pretty;
+}
+
+.concept-computation__gap > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 .concept-computation__section {
   display: flex;
   flex-direction: column;
@@ -90,7 +111,7 @@
 
 .concept-computation__where {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-6);
   margin: 0;
   color: var(--text-dim);
@@ -101,16 +122,19 @@
 
 .concept-computation__where > svg {
   flex: none;
-  margin-top: 2px;
 }
 
 .concept-computation__where code {
-  color: var(--text);
   font-size: var(--fs-xs);
 }
 
-/* An absent piece of the contract is a real finding — the validator reports it —
-   so it is stated plainly rather than left blank. */
+/* A path that leads nowhere in Studio is content. A link keeps the accent. */
+.concept-computation__where .field-text {
+  color: var(--text);
+}
+
+/* What a part of the contract means. An absent part is a finding of its own, so it
+   is stated and not left blank. */
 .concept-computation__empty {
   margin: 0;
   color: var(--text-dim);

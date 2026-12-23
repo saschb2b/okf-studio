@@ -5,6 +5,8 @@ use std::path::{Component, Path, PathBuf};
 use walkdir::WalkDir;
 
 const IGNORE_FILE: &str = ".okfignore";
+/// A bundle kept out of sight inside another project.
+pub(crate) const BUNDLE_DIRECTORY: &str = ".okf";
 const MAX_IGNORE_BYTES: u64 = 64 * 1024;
 const MAX_RULES: usize = 512;
 const MAX_PATTERN_CHARS: usize = 512;
@@ -295,14 +297,17 @@ fn portable_relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// Hidden entries and the directories that hold the output of other tools.
+pub(crate) fn is_skipped(name: &str) -> bool {
+    DEFAULT_IGNORED_DIRS.contains(&name) || (name.starts_with('.') && name.len() > 1)
+}
+
+/// A rule file and a `.okf` directory are hidden but still matter to a scan and
+/// a watch. The directory holds a bundle of its own.
 fn default_ignored(relative: &str) -> bool {
-    relative.split('/').any(|segment| {
-        DEFAULT_IGNORED_DIRS.contains(&segment)
-            || (segment.starts_with('.')
-                && segment.len() > 1
-                && segment != IGNORE_FILE
-                && segment != ".okf")
-    })
+    relative
+        .split('/')
+        .any(|name| is_skipped(name) && name != IGNORE_FILE && name != BUNDLE_DIRECTORY)
 }
 
 #[cfg(test)]

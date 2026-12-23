@@ -1,9 +1,9 @@
-import { Check, ChevronDown, ChevronRight, BookOpenText, Download, Palette, Settings2 } from "lucide-react";
+import { BookOpenText, Bot, ChevronRight, Download, Palette, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Select } from "@base-ui/react/select";
-import { Checkbox } from "@base-ui/react/checkbox";
 import { NumberField } from "@base-ui/react/number-field";
+import { AgentSettings } from "@/features/agents/components/AgentSettings.tsx";
+import { useAgentConnection } from "@/features/agents/useAgentConnection.ts";
 import { hasUnseenUpdate, useApp } from "@/shared/store.tsx";
 import { DEFAULT_SETTINGS, type VizLabelSize } from "@/shared/types.ts";
 import type { Settings as SettingsModel, ThemeMode } from "@/shared/types.ts";
@@ -15,6 +15,8 @@ import {
   SettingRow,
   SettingsEmptyState,
   SettingsGroup,
+  SettingsSelect,
+  SettingsToggle,
   SettingsWorkspace,
 } from "./SettingsWorkspace.tsx";
 import type {
@@ -25,16 +27,24 @@ import "@/shared/styles/chrome.css";
 import "@/shared/styles/baseui.css";
 import "./Settings.css";
 
+const THEMES: readonly ThemeMode[] = ["system", "light", "dark"];
 const THEME_LABELS: Record<ThemeMode, string> = {
   system: "System",
   light: "Light",
   dark: "Dark",
 };
 
+const LABEL_SIZES: readonly VizLabelSize[] = ["smaller", "default", "larger"];
+const LABEL_SIZE_LABELS: Record<VizLabelSize, string> = {
+  smaller: "Smaller",
+  default: "Default",
+  larger: "Larger",
+};
+
 const READER_SCALE_MIN = 0.8;
 const READER_SCALE_MAX = 1.6;
 const READER_SCALE_STEP = 0.1;
-const SCALE_OPTIONS = [0.9, 1.0, 1.15, 1.3] as const;
+const SCALE_OPTIONS: readonly number[] = [0.9, 1, 1.15, 1.3];
 const SCALE_LABELS: Record<string, string> = {
   "0.9": "Small",
   "1": "Default",
@@ -60,6 +70,12 @@ const SETTINGS_SECTIONS = [
     label: "Reading",
     description: "Tune the concept reader without scaling the rest of the app.",
     icon: BookOpenText,
+  },
+  {
+    id: "agents",
+    label: "Agents",
+    description: "Let an agent on this computer ask Studio about the open bundle.",
+    icon: Bot,
   },
   {
     id: "updates",
@@ -112,6 +128,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: "Reader text size",
     description: "Scale concept prose without changing the graph or app chrome.",
     keywords: "font zoom text scale concept reader",
+  },
+  {
+    id: "agent-connection",
+    section: "agents",
+    title: "Agent connection",
+    description: "Let an agent such as Claude Code or Codex ask Studio about the open bundle.",
+    keywords: "mcp server ai assistant claude codex opencode grok port token connect",
   },
   {
     id: "application-updates",
@@ -175,145 +198,6 @@ function sectionLabel(sectionId: SettingsSectionId): string {
   return SETTINGS_SECTIONS.find((section) => section.id === sectionId)?.label ?? sectionId;
 }
 
-function SettingsToggle({
-  label,
-  checked,
-  disabled = false,
-  onCheckedChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <Checkbox.Root
-      className="settings-toggle"
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={onCheckedChange}
-    >
-      <span className="settings-toggle__thumb" aria-hidden="true" />
-    </Checkbox.Root>
-  );
-}
-
-function ThemeSelect({
-  value,
-  onChange,
-}: {
-  value: ThemeMode;
-  onChange: (value: ThemeMode) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => { if (next) onChange(next); }}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Theme">
-        <Select.Value>
-          {(selected) => THEME_LABELS[(selected as ThemeMode | null) ?? "system"]}
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {(Object.keys(THEME_LABELS) as ThemeMode[]).map((mode) => (
-              <Select.Item key={mode} value={mode} className="ui-select-item">
-                <Select.ItemText>{THEME_LABELS[mode]}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
-const LABEL_SIZE_OPTIONS: readonly { value: VizLabelSize; label: string }[] = [
-  { value: "smaller", label: "Smaller" },
-  { value: "default", label: "Default" },
-  { value: "larger", label: "Larger" },
-];
-
-function LabelSizeSelect({
-  value,
-  onChange,
-}: {
-  value: VizLabelSize;
-  onChange: (value: VizLabelSize) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => {
-        if (next) onChange(next);
-      }}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Chart label size">
-        <Select.Value>
-          {(selected) =>
-            LABEL_SIZE_OPTIONS.find((o) => o.value === selected)?.label ?? "Default"
-          }
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {LABEL_SIZE_OPTIONS.map((option) => (
-              <Select.Item key={option.value} value={option.value} className="ui-select-item">
-                <Select.ItemText>{option.label}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
-function ReaderScaleSelect({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => onChange(roundScale(Number(next)))}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Reader text size">
-        <Select.Value>
-          {(selected) => scaleLabel((selected as number | null) ?? 1)}
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {SCALE_OPTIONS.map((scale) => (
-              <Select.Item key={scale} value={scale} className="ui-select-item">
-                <Select.ItemText>{scaleLabel(scale)}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
 function GeneralSettings({
   settings,
   onUpdate,
@@ -371,7 +255,15 @@ function AppearanceSettings({
         id="setting-theme"
         title="Theme"
         description="Follow the operating system or keep Studio light or dark."
-        control={<ThemeSelect value={settings.theme} onChange={(theme) => onUpdate({ theme })} />}
+        control={(
+          <SettingsSelect
+            label="Theme"
+            value={settings.theme}
+            options={THEMES}
+            optionLabel={(theme) => THEME_LABELS[theme]}
+            onChange={(theme) => onUpdate({ theme })}
+          />
+        )}
       />
       <SettingRow
         id="setting-reduce-motion"
@@ -390,8 +282,11 @@ function AppearanceSettings({
         title="Chart label size"
         description="Smaller labels fit more names in the treemap, sunburst, and circle packing. Larger labels are easier to read and leave more shapes unlabeled."
         control={(
-          <LabelSizeSelect
+          <SettingsSelect
+            label="Chart label size"
             value={settings.vizLabelSize}
+            options={LABEL_SIZES}
+            optionLabel={(size) => LABEL_SIZE_LABELS[size]}
             onChange={(vizLabelSize) => onUpdate({ vizLabelSize })}
           />
         )}
@@ -417,8 +312,11 @@ function ReadingSettings({
         title="Reader text size"
         description="Ctrl/Cmd +, -, and 0 adjust the same setting when focus is outside the graph."
         control={(
-          <ReaderScaleSelect
+          <SettingsSelect
+            label="Reader text size"
             value={settings.readerScale}
+            options={SCALE_OPTIONS}
+            optionLabel={scaleLabel}
             onChange={(readerScale) => onUpdate({ readerScale })}
           />
         )}
@@ -550,6 +448,7 @@ export function Settings({
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
   const [query, setQuery] = useState(initialQuery);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const agents = useAgentConnection(state.settingsOpen);
   // Updater state lives in the store (fed by the quiet launch check too), so
   // this dialog and the activity-bar badge always tell the same story.
   const update = state.updateStatus;
@@ -616,6 +515,13 @@ export function Settings({
     setQuery("");
   }
 
+  function reset() {
+    actions.updateSettings(DEFAULT_SETTINGS);
+    // The port and the token stay, so the agents work again when the user turns the
+    // connection on again.
+    if (agents.connection?.enabled) void agents.setEnabled(false);
+  }
+
   let content;
   if (normalizedQuery.length > 0) {
     content = <SettingsSearchResults results={searchResults} onSelect={selectSearchResult} />;
@@ -629,6 +535,9 @@ export function Settings({
         break;
       case "reading":
         content = <ReadingSettings settings={settings} onUpdate={(patch) => actions.updateSettings(patch)} />;
+        break;
+      case "agents":
+        content = <AgentSettings agents={agents} />;
         break;
       case "updates":
         content = <UpdateSettings />;
@@ -648,7 +557,7 @@ export function Settings({
             resultCount={searchResults.length}
             onQueryChange={setQuery}
             onSectionChange={changeSection}
-            onReset={() => actions.updateSettings(DEFAULT_SETTINGS)}
+            onReset={reset}
           >
             {content}
           </SettingsWorkspace>

@@ -35,7 +35,8 @@ describe("durable evidence", () => {
           observed_at: "2026-07-23T18:00:00Z",
           source_digest: `sha256-${"a".repeat(64)}`,
           evidence_digest: `sha256-${"b".repeat(64)}`,
-          adapter: { id: "html", version: 1 },
+          // The core passes every frontmatter scalar as text.
+          adapter: { id: "html", version: "1" },
           discovery: "url",
           media_type: "text/html",
         },
@@ -57,6 +58,7 @@ describe("durable evidence", () => {
       title: "API spec",
       uri: "https://example.com/spec",
       locator: "Operation GET /items",
+      adapterVersion: 1,
       lastStatus: "available",
     });
     expect(evidence.citations).toEqual([
@@ -100,6 +102,55 @@ describe("durable evidence", () => {
       "Claim.[^spec]\n\n" +
       "[^spec]: [Spec \\[primary\\]](https://example.com/spec), Section \\*4\\*\n",
     );
+  });
+
+  it("defines a footnote from the OKF source with the same id", () => {
+    const source = {
+      title: null,
+      author: null,
+      usageCount: null,
+      usageWindow: null,
+      lastModified: null,
+    };
+    const body = "Net of refunds.[^policy] Seen in reports.[^queries] Old.[^written]\n\n[^written]: By hand.";
+    const evidence = inspectConceptEvidence({}, body, {
+      sources: [
+        { ...source, id: "policy", title: "Revenue policy", resource: "/policies/revenue.md" },
+        { ...source, id: "queries", resource: "all queries in project X" },
+        { ...source, id: "written", resource: "https://example.com" },
+        { ...source, id: "unused", resource: "https://example.com" },
+      ],
+      pathFields: [],
+    });
+    expect(evidence.diagnostics).toEqual([]);
+    expect(materializeEvidenceFootnotes(body, evidence)).toBe(
+      `${body}\n\n[^policy]: [Revenue policy](</policies/revenue.md>)\n` +
+      "[^queries]: all queries in project X\n",
+    );
+  });
+
+  it("links a footnote to the file that the core found for its source", () => {
+    const source = {
+      id: "policy",
+      title: "Policy",
+      // A bundle from before OKF 0.3 writes this path from its root.
+      resource: "policies/net%20revenue.md",
+      author: null,
+      usageCount: null,
+      usageWindow: null,
+      lastModified: null,
+    };
+    const evidence = inspectConceptEvidence({}, "Net.[^policy]", {
+      sources: [source],
+      pathFields: [{
+        field: "sources[0].resource",
+        path: "policies/net revenue.md",
+        conceptId: "policies/net revenue",
+      }],
+    });
+    expect(evidence.footnotes).toEqual([
+      { id: "policy", text: "[Policy](</policies/net%20revenue.md>)" },
+    ]);
   });
 
   it("bounds hostile evidence maps without invoking object values", () => {

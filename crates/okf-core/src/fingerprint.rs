@@ -1,7 +1,11 @@
-use crate::{Bundle, IssueLevel};
+use crate::Bundle;
+use serde_json::json;
 
 /// Stable revision shared by projections and semantic exports. The prefix is
 /// part of the serialized format.
+///
+/// It covers what the authors wrote and leaves out the findings, because the
+/// wording of a check says nothing about the content.
 pub fn bundle_fingerprint(bundle: &Bundle) -> String {
     let mut state = String::new();
     push_part(&mut state, &bundle.name);
@@ -32,10 +36,15 @@ pub fn bundle_fingerprint(bundle: &Bundle) -> String {
         {
             push_part(&mut state, value);
         }
-        push_part(
-            &mut state,
-            &serde_json::to_string(&concept.extra).unwrap_or_default(),
-        );
+        for value in [
+            json!(concept.extra),
+            json!([concept.sources, concept.usage_window]),
+            json!([concept.generated, concept.verified]),
+            json!([concept.status, concept.superseded_by, concept.stale_after]),
+            json!(concept.computation),
+        ] {
+            push_part(&mut state, &value.to_string());
+        }
     }
     for index in &bundle.indexes {
         push_part(&mut state, &index.dir);
@@ -51,18 +60,6 @@ pub fn bundle_fingerprint(bundle: &Bundle) -> String {
             push_part(&mut state, &entry.target);
             push_part(&mut state, &entry.title);
         }
-    }
-    for issue in &bundle.issues {
-        push_part(&mut state, issue.concept_id.as_deref().unwrap_or_default());
-        push_part(
-            &mut state,
-            if issue.level == IssueLevel::Error {
-                "error"
-            } else {
-                "warning"
-            },
-        );
-        push_part(&mut state, &issue.message);
     }
     format!("okf-health-revision-{:016x}", fnv1a(state.as_bytes()))
 }

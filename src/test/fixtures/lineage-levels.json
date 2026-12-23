@@ -1,0 +1,80 @@
+[
+  {
+    "name": "follows a chain of links",
+    "links": { "a": ["b"], "b": ["c"], "c": ["d"] },
+    "root": "a",
+    "direction": "up",
+    "depth": 6,
+    "levels": { "b": 1, "c": 2, "d": 3 }
+  },
+  {
+    "name": "follows citations the other way",
+    "links": { "a": ["b"], "b": ["c"], "c": ["d"], "x": ["c"] },
+    "root": "d",
+    "direction": "down",
+    "depth": 6,
+    "levels": { "c": 1, "b": 2, "x": 2, "a": 3 }
+  },
+  {
+    "name": "stops at the depth limit",
+    "links": { "a": ["b"], "b": ["c"], "c": ["d"] },
+    "root": "a",
+    "direction": "up",
+    "depth": 2,
+    "levels": { "b": 1, "c": 2 }
+  },
+  {
+    "name": "counts the shortest route when a longer one comes first",
+    "links": {
+      "root": ["a", "z"],
+      "a": ["b"],
+      "b": ["shared"],
+      "z": ["shared"],
+      "shared": ["near"],
+      "near": ["far"]
+    },
+    "root": "root",
+    "direction": "up",
+    "depth": 4,
+    "levels": { "a": 1, "z": 1, "b": 2, "shared": 2, "near": 3, "far": 4 }
+  },
+  {
+    "name": "counts the shortest route when a longer one comes first, the other way",
+    "links": {
+      "a": ["root"],
+      "z": ["root"],
+      "b": ["a"],
+      "shared": ["b", "z"],
+      "near": ["shared"],
+      "far": ["near"]
+    },
+    "root": "root",
+    "direction": "down",
+    "depth": 4,
+    "levels": { "a": 1, "z": 1, "b": 2, "shared": 2, "near": 3, "far": 4 }
+  },
+  {
+    "name": "ends at a cycle",
+    "links": { "a": ["b"], "b": ["c"], "c": ["a", "b"] },
+    "root": "a",
+    "direction": "up",
+    "depth": 6,
+    "levels": { "b": 1, "c": 2 }
+  },
+  {
+    "name": "leaves out the start when it links to itself",
+    "links": { "a": ["a", "b"] },
+    "root": "a",
+    "direction": "down",
+    "depth": 6,
+    "levels": {}
+  },
+  {
+    "name": "finds nothing for a concept without relatives",
+    "links": { "a": ["b"], "alone": [] },
+    "root": "alone",
+    "direction": "down",
+    "depth": 6,
+    "levels": {}
+  }
+]

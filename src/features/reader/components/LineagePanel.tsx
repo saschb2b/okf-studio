@@ -16,6 +16,7 @@ import type {
   LineageRelation,
   LineageValidity,
 } from "@/features/reader/lineage.ts";
+import { RELIABILITY_LABEL } from "@/shared/reliability.ts";
 import { conceptById, distinctTypes } from "@/shared/selectors.ts";
 import { useActiveConcept, useApp } from "@/shared/store.tsx";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
@@ -25,7 +26,6 @@ import "@/shared/styles/baseui.css";
 import "@/shared/styles/chrome.css";
 import "./LineagePanel.css";
 
-const SESSION_DAY = new Date().toISOString().slice(0, 10);
 type Palette = ReturnType<typeof buildTypePalette>;
 
 function Dot({ type, palette }: { type: string; palette: Palette }) {
@@ -33,18 +33,7 @@ function Dot({ type, palette }: { type: string; palette: Palette }) {
 }
 
 function stateLabel(state: LineageNode["state"]): string {
-  return {
-    current: "Current",
-    uncertain: "Uncertain",
-    contradicted: "Contradicted",
-    "review-overdue": "Review overdue",
-    "not-yet-effective": "Not yet effective",
-    expired: "Outside effective period",
-    deprecated: "Deprecated",
-    superseded: "Superseded",
-    retired: "Retired",
-    missing: "Missing target",
-  }[state];
+  return state === "missing" ? "Missing target" : RELIABILITY_LABEL[state];
 }
 
 function relationLabel(relations: readonly LineageRelation[], direction: "up" | "down"): string {
@@ -224,7 +213,6 @@ export function LineagePanel() {
     report,
     relation: effectiveRelation,
     validity,
-    asOfDay: SESSION_DAY,
   };
   const palette = buildTypePalette(distinctTypes(bundle), resolveDark(state.settings.theme));
   const select = (id: string) => actions.selectConcept(id);

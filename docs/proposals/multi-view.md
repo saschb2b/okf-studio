@@ -1,7 +1,7 @@
 ---
 type: Proposal
-title: Multi-View: Tabs and Windows
-description: Break the one-concept-at-a-time limit: reader tabs with per-tab history, browser-standard modifier clicks, and undocking a tab into its own OS window.
+title: "Multi-View: Tabs and Windows"
+description: "Break the one-concept-at-a-time limit: reader tabs with per-tab history, browser-standard modifier clicks, and undocking a tab into its own OS window."
 tags: [proposal, ux, navigation, tabs, windows]
 generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---

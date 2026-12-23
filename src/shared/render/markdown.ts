@@ -1,11 +1,10 @@
-// Markdown rendering, sanitization, and intra-bundle link resolution.
+// Markdown rendering and sanitization.
 //
 // Concept bodies and log entries are raw markdown authored inside a bundle. We
 // render them with `marked`, then ALWAYS pass the result through DOMPurify so no
-// untrusted HTML reaches the DOM. Links between concepts are plain markdown
-// links (e.g. `../tables/x.md`); `resolveHref` turns such an href into either a
-// concept id (a bundle path minus `.md`), an external URL, or a broken marker.
-// See docs/features/concept-reader.md and docs/architecture/okf-parsing.md.
+// untrusted HTML reaches the DOM. Links keep the target the author wrote.
+// `bodyLinks.ts` marks each one with what it leads to.
+// See docs/features/concept-reader.md.
 
 import { marked } from "marked";
 import type { Token, TokenizerAndRendererExtension, Tokens } from "marked";
@@ -679,134 +678,4 @@ export function renderMarkdown(md: string, tokenIndex?: Record<string, string>):
   // Decorate after sanitizing: the chip is fully constructed here from a
   // strictly-validated color, so it adds no untrusted markup.
   return decorateColorValues(clean, tokenIndex);
-}
-
-/** Outcome of resolving a markdown link href found inside a concept body. */
-export type ResolvedHref =
-  | { kind: "concept"; id: string }
-  | { kind: "external"; url: string }
-  | { kind: "broken"; href: string };
-
-const PERCENT_BYTE_RUN = /(?:%[0-9a-f]{2})+/gi;
-
-/** Decode valid percent-byte runs while leaving malformed sequences literal. */
-function percentDecodePath(value: string): string {
-  return value.replace(PERCENT_BYTE_RUN, (run) => {
-    try {
-      return decodeURIComponent(run);
-    } catch {
-      const bytes = run.match(/[0-9a-f]{2}/gi)?.map((pair) => Number.parseInt(pair, 16)) ?? [];
-      return new TextDecoder().decode(Uint8Array.from(bytes));
-    }
-  });
-}
-
-/** The directory portion of a concept id (path), or "" for a root-level id. */
-function dirOf(conceptId: string): string {
-  const slash = conceptId.lastIndexOf("/");
-  return slash === -1 ? "" : conceptId.slice(0, slash);
-}
-
-/** Normalize a POSIX-style path, collapsing "." and ".." segments. */
-function normalizePath(path: string): string {
-  const out: string[] = [];
-  for (const seg of path.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") {
-      // Pop a real segment if we have one; otherwise the "../" escapes the
-      // bundle root and we keep it so the caller can treat it as broken.
-      if (out.length && out[out.length - 1] !== "..") out.pop();
-      else out.push("..");
-    } else {
-      out.push(seg);
-    }
-  }
-  return out.join("/");
-}
-
-/**
- * Resolve a markdown link href, relative to the concept it was found in.
- *
- * - http(s):// and mailto: → external (opened in the system browser).
- * - bundle-absolute `/a/b.md` → resolved from the bundle root.
- * - relative `x.md` / `../d/x.md` → resolved from the linking concept's dir.
- * - trailing `#anchor` is stripped; a trailing `.md` is dropped to yield the id.
- *
- * Returns `kind: "concept"` with the resolved id; the caller verifies that id
- * exists in the bundle and renders unknown ids with broken styling. An href
- * that resolves to nothing usable (empty, or escaping the root) is "broken".
- */
-export function resolveHref(href: string, fromConceptId: string): ResolvedHref {
-  const raw = href.trim();
-  if (!raw) return { kind: "broken", href };
-
-  // External schemes and protocol-relative URLs open in the system browser.
-  if (/^(https?:|mailto:|tel:)/i.test(raw) || raw.startsWith("//")) {
-    return { kind: "external", url: raw };
-  }
-
-  // A pure in-page anchor has no concept target.
-  if (raw.startsWith("#")) return { kind: "broken", href };
-
-  // Strip any query/fragment; concept targets are file paths, not anchors.
-  const authoredPath = raw.split("#")[0].split("?")[0];
-  if (!authoredPath) return { kind: "broken", href };
-  const path = percentDecodePath(authoredPath);
-
-  if (/^(https?:|mailto:|tel:)/i.test(path) || path.startsWith("//")) {
-    return { kind: "external", url: raw };
-  }
-
-  // Resolve against the bundle root (absolute) or the linking concept's dir.
-  let combined: string;
-  if (path.startsWith("/")) {
-    combined = path.slice(1);
-  } else {
-    const dir = dirOf(fromConceptId);
-    combined = dir ? `${dir}/${path}` : path;
-  }
-
-  const normalized = normalizePath(combined);
-  // Escaped the bundle root, or normalized to nothing → unresolvable.
-  if (!normalized || normalized.startsWith("..")) {
-    return { kind: "broken", href };
-  }
-
-  // Drop the conventional .md extension to get the concept id.
-  const id = normalized.endsWith(".md") ? normalized.slice(0, -3) : normalized;
-  if (!id) return { kind: "broken", href };
-
-  return { kind: "concept", id };
-}
-
-/**
- * Resolve a companion-asset href (an ODSF `*.example.html` or a `styles/*.css`
- * it links) to a normalized **bundle-relative path**, keeping the extension —
- * the form `read_asset` expects. Like {@link resolveHref} but for assets, not
- * concepts. Returns null for external/data hrefs or anything escaping the root.
- *
- * `fromId` is the path the href is relative to: a concept id for an `examples`
- * entry or a body link, or an asset's own bundle path when resolving the
- * stylesheets that asset links.
- */
-export function resolveAssetHref(href: string, fromId: string): string | null {
-  const raw = href.trim();
-  if (!raw) return null;
-  if (/^(https?:|mailto:|tel:|data:)/i.test(raw) || raw.startsWith("//")) return null;
-
-  const authoredPath = raw.split("#")[0].split("?")[0];
-  if (!authoredPath) return null;
-  const path = percentDecodePath(authoredPath);
-
-  let combined: string;
-  if (path.startsWith("/")) {
-    combined = path.slice(1);
-  } else {
-    const dir = dirOf(fromId);
-    combined = dir ? `${dir}/${path}` : path;
-  }
-
-  const normalized = normalizePath(combined);
-  if (!normalized || normalized.startsWith("..")) return null;
-  return normalized;
 }

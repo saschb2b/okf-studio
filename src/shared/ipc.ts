@@ -31,13 +31,10 @@ import type {
   InteropReport,
   SemanticImportPreview,
 } from "@/features/bundle/interop.ts";
+import type { AgentConnection, ShowRequest, StudioView } from "@/features/agents/types.ts";
 import { DEFAULT_SETTINGS } from "@/shared/types.ts";
 import { assessAccessHints } from "@/shared/access.ts";
-import { today } from "@/features/bundle/trust.ts";
-import {
-  inlineComputation,
-  mockAttestationFor,
-} from "@/features/bundle/mockAttestation.ts";
+import { mockAttestationFor } from "@/features/bundle/mockAttestation.ts";
 import {
   MOCK_ASSETS,
   MOCK_BUNDLE,
@@ -273,13 +270,13 @@ export async function readBundle(
 
 function mockCompatibilityReport(): CompatibilityReport {
   const findings: CompatibilityFinding[] = MOCK_BUNDLE.issues.map((issue) => ({
-    ruleId: issue.message.includes("link target not found")
+    ruleId: issue.code === "broken-link"
       ? "okf.conformance.link-target"
       : "okf.conformance.parser",
-    category: issue.message.includes("link target not found") ? "link" : "parser",
+    category: issue.code === "broken-link" ? "link" : "parser",
     level: issue.level,
     basis: "okf-conformance",
-    file: issue.message.split(":", 1)[0] || `${issue.conceptId ?? "bundle"}.md`,
+    file: issue.path,
     conceptId: issue.conceptId,
     message: issue.message,
     repair: null,
@@ -291,7 +288,7 @@ function mockCompatibilityReport(): CompatibilityReport {
     basis: "portability",
     file: "product/overview.md",
     conceptId: "product/overview",
-    message: "Bundle-absolute link /features/graph-view.md resolves in Studio but a relative target travels more reliably between OKF consumers.",
+    message: "OKF reads /features/graph-view.md from the bundle root. GitHub and most Markdown viewers read it from the root of the repository, so a relative link works in more places.",
     repair: {
       kind: "replace-markdown-target",
       authored: "/features/graph-view.md",
@@ -657,7 +654,7 @@ function mockInteropReport(): InteropReport {
     },
     externalBundles: [{
       alias: "upstream",
-      url: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+      url: "https://github.com/open-knowledge-format/open-knowledge-format",
       expectedDigest: null,
       cachePath: null,
       status: "not-resolved",
@@ -969,21 +966,20 @@ export async function readDeclaredComputation(
 ): Promise<string | null> {
   if (!isTauri()) {
     const concept = MOCK_BUNDLE.concepts.find((item) => item.id === conceptId);
-    const declared = concept?.computation?.computation;
-    return declared ? MOCK_ASSETS[declared.replace(/^\/+/, "")] ?? null : null;
+    const declared = concept?.pathFields.find((entry) => entry.field === "computation");
+    return declared ? MOCK_ASSETS[declared.path] ?? null : null;
   }
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string | null>("read_declared_computation", { bundleRoot, conceptId });
 }
 
-/** Resolve the sanctioned computation the same way the backend does, then
- *  attest against it. Both halves live in mockAttestation.ts; this only finds
- *  the concept and its stored text. */
-function mockAttestation(
+/** Attest against the mock bundle. The rules live in mockAttestation.ts; this
+ *  only finds the concept and its stored text. */
+async function mockAttestation(
+  bundleRoot: string,
   conceptId: string,
   receipt: Record<string, string>,
-  on: string,
-): AttestationReport {
+): Promise<AttestationReport> {
   const concept = MOCK_BUNDLE.concepts.find((item) => item.id === conceptId);
   if (!concept) {
     return {
@@ -996,11 +992,8 @@ function mockAttestation(
       verdict: "contract-unreadable",
     };
   }
-  const path = concept.computation?.computation ?? null;
-  const stored = path
-    ? MOCK_ASSETS[path.replace(/^\/+/, "")] ?? null
-    : inlineComputation(concept.body);
-  return mockAttestationFor(concept, stored, path, receipt, on);
+  const fileText = await readDeclaredComputation(bundleRoot, conceptId);
+  return mockAttestationFor(concept, fileText, receipt);
 }
 
 /**
@@ -1019,15 +1012,13 @@ export async function attestComputationRun(
   bundleRoot: string,
   conceptId: string,
   receipt: Record<string, string>,
-  on = today(),
 ): Promise<AttestationReport> {
-  if (!isTauri()) return mockAttestation(conceptId, receipt, on);
+  if (!isTauri()) return mockAttestation(bundleRoot, conceptId, receipt);
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<AttestationReport>("attest_computation_run", {
     bundleRoot,
     conceptId,
     receipt,
-    today: on,
   });
 }
 
@@ -1097,6 +1088,7 @@ let mockRecents: RecentBundle[] | null = null;
 export function resetBrowserMockForTests(): void {
   mockRecents = null;
   MOCK_GIT_SNAPSHOT = INITIAL_GIT_SNAPSHOT;
+  mockAgentConnection = INITIAL_AGENT_CONNECTION;
 }
 
 async function readRecents(): Promise<RecentBundle[]> {
@@ -1152,6 +1144,79 @@ export async function forgetBundle(root: string): Promise<RecentBundle[]> {
   const next = prev.filter((r) => r.root !== root);
   await writeRecents(next);
   return next;
+}
+
+// --- Agent connection: a local endpoint that the user can turn on ---
+
+const INITIAL_AGENT_CONNECTION: AgentConnection = {
+  enabled: false,
+  port: 47_653,
+  url: "http://127.0.0.1:47653/mcp",
+  token: "3f6c1a9e5b7d4c0288e1f4a2b6d9c753",
+  error: null,
+};
+
+let mockAgentConnection = INITIAL_AGENT_CONNECTION;
+
+export async function readAgentConnection(): Promise<AgentConnection> {
+  if (!isTauri()) return mockAgentConnection;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("agent_connection");
+}
+
+/** Turn the connection on or off, or move it to another port. */
+export async function setAgentConnection(
+  change: { enabled?: boolean; port?: number },
+): Promise<AgentConnection> {
+  if (!isTauri()) {
+    const { enabled, port } = { ...mockAgentConnection, ...change };
+    const url = `http://127.0.0.1:${port}/mcp`;
+    mockAgentConnection = { ...mockAgentConnection, enabled, port, url };
+    return mockAgentConnection;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("set_agent_connection", change);
+}
+
+/** Replace the token. Agents that have the old one lose access. */
+export async function renewAgentToken(): Promise<AgentConnection> {
+  if (!isTauri()) {
+    const token = crypto.randomUUID().replaceAll("-", "");
+    mockAgentConnection = { ...mockAgentConnection, token };
+    return mockAgentConnection;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("renew_agent_token");
+}
+
+let viewReports: Promise<void> = Promise.resolve();
+
+/**
+ * Tell Rust what this window shows. Reports go out one after the other, because the
+ * last one counts.
+ */
+export function reportView(view: StudioView): void {
+  if (!isTauri()) return;
+  viewReports = viewReports
+    .then(async () => {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("report_view", { view });
+    })
+    .catch(() => {
+      /* the next change of the view reports again */
+    });
+}
+
+/** Hear what an agent asks this window to show. */
+export async function onAgentShow(
+  handler: (request: ShowRequest) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  // The event is for one window. The global `listen` hears it in all of them.
+  const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  return getCurrentWebviewWindow().listen<ShowRequest>("agent-show", (event) => {
+    handler(event.payload);
+  });
 }
 
 // --- Live reload: watch the open folder ---

@@ -1,4 +1,4 @@
-// The v0.2 trust panel across the states a real bundle produces. Each story is a
+// The trust panel across the states a real bundle produces. Each story is a
 // decision a reader makes differently, not a variation on a theme.
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -7,7 +7,7 @@ import { mockConcept } from "@/mock/conceptFixtures.ts";
 import { ConceptTrust } from "./ConceptTrust.tsx";
 
 // Pinned so a staleness story does not change verdict as the calendar moves.
-const TODAY = "2026-07-27";
+const NOW = Date.parse("2026-07-27T12:00:00Z");
 
 function Rail({ children }: { children: React.ReactNode }) {
   // Approximates the Reader's rail, which is where this renders and the width
@@ -22,9 +22,8 @@ function Rail({ children }: { children: React.ReactNode }) {
 const meta = {
   title: "Reader/ConceptTrust",
   component: ConceptTrust,
-  // Supplied so the openable-source path renders; the Reader passes the
-  // app's external opener here.
-  args: { today: TODAY, onOpenResource: fn() },
+  // The Reader passes its own openers here. Without them a value is text.
+  args: { now: NOW, onOpenConcept: fn(), onOpenAddress: fn() },
   render: (args) => (
     <Rail>
       <ConceptTrust {...args} />
@@ -43,6 +42,7 @@ export const Unverified: Story = {
   args: {
     concept: mockConcept({
       generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-06-20T22:53:05Z" },
+      changedAt: "2026-06-20T22:53:05Z",
     }),
   },
   play: async ({ canvas }) => {
@@ -57,7 +57,8 @@ export const MachineConfirmed: Story = {
   args: {
     concept: mockConcept({
       generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-06-20T22:53:05Z" },
-      verified: [{ by: "process:finance-nightly", at: "2026-06-26T02:00:00Z" }],
+      changedAt: "2026-06-20T22:53:05Z",
+      verified: [{ by: "process:finance-nightly", at: "2026-06-26T02:00:00Z", current: true }],
     }),
   },
   play: async ({ canvas }) => {
@@ -73,9 +74,10 @@ export const HumanReviewedWithSources: Story = {
   args: {
     concept: mockConcept({
       generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-06-20T22:53:05Z" },
+      changedAt: "2026-06-20T22:53:05Z",
       verified: [
-        { by: "process:finance-nightly", at: "2026-06-26T02:00:00Z" },
-        { by: "human:ahormati", at: "2026-06-25T09:00:00Z" },
+        { by: "process:finance-nightly", at: "2026-06-26T02:00:00Z", current: true },
+        { by: "human:ahormati", at: "2026-06-25T09:00:00Z", current: true },
       ],
       usageWindow: { from: "2026-06-01", to: "2026-06-30" },
       sources: [
@@ -85,7 +87,18 @@ export const HumanReviewedWithSources: Story = {
           title: "Revenue recognition policy",
           author: "human:ahormati",
           usageCount: 5000,
+          usageWindow: null,
           lastModified: "2026-05-30",
+        },
+        // A source inside the bundle, with a period of its own.
+        {
+          resource: "/tables/orders.md",
+          id: "orders",
+          title: "Orders table",
+          author: null,
+          usageCount: 320,
+          usageWindow: { from: "2026-07-01", to: "2026-07-07" },
+          lastModified: null,
         },
         // A population the reader cannot follow, which is a legitimate resource
         // and must not be rendered as a link.
@@ -95,12 +108,16 @@ export const HumanReviewedWithSources: Story = {
           title: null,
           author: null,
           usageCount: null,
+          usageWindow: null,
           lastModified: null,
         },
       ],
+      pathFields: [
+        { field: "sources[1].resource", path: "tables/orders.md", conceptId: "tables/orders" },
+      ],
     }),
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText("Human-reviewed")).toBeVisible();
     await expect(canvas.getByText("Revenue recognition policy")).toBeVisible();
     await expect(
@@ -108,13 +125,36 @@ export const HumanReviewedWithSources: Story = {
     ).toBeVisible();
     // A followable source gets a button, because an anchor would navigate the
     // webview away from the app.
-    await expect(
-      canvas.getByRole("button", { name: /wiki.example\/finance/ }),
-    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /wiki.example\/finance/ }));
+    await expect(args.onOpenAddress).toHaveBeenCalledWith(
+      "https://wiki.example/finance/revenue-recognition",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "/tables/orders.md" }));
+    await expect(args.onOpenConcept).toHaveBeenCalledWith("tables/orders", expect.anything());
     // The scope descriptor is neither: nothing to open.
     await expect(
       canvas.queryByRole("button", { name: /all queries in BigQuery/ }),
     ).toBeNull();
+  },
+};
+
+/**
+ * An agent rewrote the text after a person had reviewed it. The review is
+ * history: it stays in the list, and it does not count.
+ */
+export const ChangedAfterReview: Story = {
+  args: {
+    concept: mockConcept({
+      generated: { by: "reference_agent/gemini-2.5-pro", at: "2026-07-20T08:15:00Z" },
+      changedAt: "2026-07-20T08:15:00Z",
+      verified: [{ by: "human:ahormati", at: "2026-06-25T09:00:00Z", current: false }],
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Unverified")).toBeVisible();
+    await expect(canvas.getByText(/No confirmation is as new as the content/)).toBeVisible();
+    await expect(canvas.getByText("human:ahormati")).toBeVisible();
+    await expect(canvas.getByText("Not as new as the content")).toBeVisible();
   },
 };
 
@@ -123,7 +163,8 @@ export const Stale: Story = {
   args: {
     concept: mockConcept({
       staleAfter: "2026-05-01",
-      verified: [{ by: "human:ahormati", at: "2026-01-25T09:00:00Z" }],
+      staleAt: Date.parse("2026-05-01"),
+      verified: [{ by: "human:ahormati", at: "2026-01-25T09:00:00Z", current: true }],
     }),
   },
   play: async ({ canvas }) => {
@@ -133,20 +174,48 @@ export const Stale: Story = {
   },
 };
 
+/** A review date that nobody can read. It must not pass for a fresh concept. */
+export const UnreadableReviewDate: Story = {
+  args: { concept: mockConcept({ staleAfter: "after the audit" }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/“after the audit” is not a date/)).toBeVisible();
+  },
+};
+
 /**
  * Deprecated and stale. Deprecation wins the notice: it is not coming back,
- * where a stale concept may simply be awaiting review.
+ * where a stale concept may simply be awaiting review. The replacement is one
+ * click away.
  */
 export const Deprecated: Story = {
   args: {
     concept: mockConcept({
       status: "deprecated",
       staleAfter: "2026-05-01",
+      staleAt: Date.parse("2026-05-01"),
+      supersededBy: "/metrics/net-revenue.md",
+      pathFields: [
+        {
+          field: "superseded_by",
+          path: "metrics/net-revenue.md",
+          conceptId: "metrics/net-revenue",
+        },
+      ],
     }),
   },
-  play: async ({ canvas }) => {
+  play: async ({ args, canvas, userEvent }) => {
     await expect(canvas.getByText(/Deprecated/)).toBeVisible();
     await expect(canvas.queryByText(/Stale since/)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "/metrics/net-revenue.md" }));
+    await expect(args.onOpenConcept).toHaveBeenCalledWith("metrics/net-revenue", expect.anything());
+  },
+};
+
+/** A status from outside OKF. The panel shows it as written and does not guess. */
+export const UnknownStatus: Story = {
+  args: { concept: mockConcept({ status: "Approved" }) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/does not define the status “Approved”/)).toBeVisible();
   },
 };
 
@@ -156,11 +225,16 @@ export const Draft: Story = {
 };
 
 /**
- * A v0.1 concept declares none of this, and the panel renders nothing rather
- * than an empty well that would read as an accusation.
+ * A concept that declares none of this gets nothing, and not an empty well that
+ * would read as an accusation.
  */
 export const NothingDeclared: Story = {
-  args: { concept: mockConcept({ timestamp: "2026-01-15T10:00:00Z" }) },
+  args: {
+    concept: mockConcept({
+      timestamp: "2026-01-15T10:00:00Z",
+      changedAt: "2026-01-15T10:00:00Z",
+    }),
+  },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector(".concept-trust")).toBeNull();
   },
@@ -174,6 +248,7 @@ export const LongValues: Story = {
         by: "internal_platform_reference_agent/gemini-2.5-pro-preview-0827",
         at: "2026-06-20T22:53:05Z",
       },
+      changedAt: "2026-06-20T22:53:05Z",
       sources: [{
         resource:
           "https://wiki.example.internal/finance/policies/revenue-recognition-and-deferral-guidance-2026",
@@ -182,6 +257,7 @@ export const LongValues: Story = {
           "Revenue recognition and deferral guidance for the 2026 fiscal year, finance policy handbook",
         author: "process:finance-policy-sync",
         usageCount: 1234567,
+        usageWindow: null,
         lastModified: "2026-05-30",
       }],
       usageWindow: { from: "2026-06-01", to: "2026-06-30" },

@@ -1,7 +1,7 @@
 {
   "name": "okf-viewer",
   "private": true,
-  "version": "0.13.3",
+  "version": "0.14.0",
   "type": "module",
   "description": "Read and explore connected Open Knowledge Format bundles.",
   "packageManager": "pnpm@11.20.0",

@@ -94,7 +94,7 @@ function FindingGroup({
                 <button
                   type="button"
                   className="vp-issue-body clickable"
-                  aria-label={`${finding.level}: ${finding.message}. Open ${target}.`}
+                  aria-label={`${finding.level}: ${finding.message.replace(/\.$/, "")}. Open ${target}.`}
                   onClick={() => onJump(target)}
                 >
                   {body}

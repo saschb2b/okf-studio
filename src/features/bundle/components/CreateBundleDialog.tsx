@@ -194,7 +194,7 @@ export function CreateBundleDialog() {
               <p className="create-hint muted" aria-live="polite">
                 {busy
                   ? "Creating…"
-                  : "Studio writes a conformant OKF v0.1 starter (index, log, concepts) and opens it."}
+                  : "Studio writes a conformant OKF 0.3 starter (index, log, concepts) and opens it."}
               </p>
               <Dialog.Close className="btn ghost" disabled={busy}>Cancel</Dialog.Close>
               <button type="submit" className="btn primary" disabled={!canCreate}>

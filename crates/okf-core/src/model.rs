@@ -1,6 +1,7 @@
 //! The data model shared across the IPC boundary, serialized to camelCase JSON
 //! for the React + TypeScript frontend. Mirrors `docs/architecture/data-model.md`.
 
+use crate::timestamp::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -10,7 +11,7 @@ use std::collections::BTreeMap;
 pub struct BundleRoot {
     /// Absolute path of the bundle root.
     pub root: String,
-    /// Display name (root index.md H1, else directory name).
+    /// Display name. See [`Bundle::name`].
     pub name: String,
     /// Path relative to the chosen folder (for display).
     pub rel_path: String,
@@ -26,7 +27,15 @@ pub struct BundleRoot {
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
     pub root: String,
+    /// The `title` of the root `index.md`, else its first heading, else the name
+    /// of the directory.
     pub name: String,
+    /// What the bundle covers and when to use it (spec 8.1).
+    #[serde(default)]
+    pub description: Option<String>,
+    /// An SPDX expression, or a path to a license file in the bundle (spec 8.1).
+    #[serde(default)]
+    pub license: Option<String>,
     pub okf_version: Option<String>,
     /// The ODSF profile version a design-system bundle's root `index.md` declares
     /// (`odsf_version`), if any. A property of the data, surfaced read-only.
@@ -38,18 +47,20 @@ pub struct Bundle {
     pub concepts: Vec<Concept>,
     pub indexes: Vec<IndexNode>,
     pub log: Vec<LogEntry>,
+    /// Paths of the files and directories that a concept, an index or a log links
+    /// to and that are not concepts, sorted. They tell a link to a file apart from
+    /// a broken one.
+    #[serde(default)]
+    pub linked_files: Vec<String>,
     pub issues: Vec<Issue>,
     pub confidence: Confidence,
 }
 
-// --- OKF v0.2 provenance, trust and lifecycle (spec sections 5 and 7) --------
+// --- Provenance, trust and lifecycle (spec section 5) ------------------------
 //
-// v0.1 answered "what does an agent need to know?". v0.2 adds "should the agent
-// believe it, and is it still true?", by making provenance, confirmation and
-// freshness frontmatter rather than prose. These types carry that, and the two
-// breaking changes both keep a v0.1 fallback: `timestamp` still reads as
-// `generated.at` when `generated` is absent, and a legacy `# Citations` body
-// section still reads as sources when `sources` is absent.
+// These fields let a reader decide whether to believe a concept and whether it
+// still holds. Two v0.1 forms are still read: `timestamp` when `generated.at` is
+// absent, and a `# Citations` section when `sources` is absent.
 
 /// Where a claim came from, and how credible that origin is (spec 5.1).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,14 +74,16 @@ pub struct Source {
     pub title: Option<String>,
     /// Authority: who or what produced the source, in the actor convention.
     pub author: Option<String>,
-    /// Adoption and liveness, over the concept's `usage_window`.
+    /// Adoption and liveness, over the usage window.
     pub usage_count: Option<u64>,
+    /// The period of this `usage_count`. It replaces the concept's own window.
+    #[serde(default)]
+    pub usage_window: Option<UsageWindow>,
     /// Recency of the *source*, distinct from when the concept was written.
     pub last_modified: Option<String>,
 }
 
-/// The `{ from, to }` range framing every `usage_count`, written once as a
-/// sibling of `sources`.
+/// The `{ from, to }` period of a `usage_count`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
@@ -78,69 +91,107 @@ pub struct UsageWindow {
     pub to: Option<String>,
 }
 
-/// An identity in the actor convention (spec 7): `<producer>/<version>` for
-/// agents and tools, `human:<id>` for a person, `process:<id>` for automation.
+/// Who wrote the content, and when it last changed in a meaningful way (spec
+/// 5.2). The actor convention (spec 7) is `<producer>/<version>` for a tool and
+/// `<scheme>:<id>` for anyone else, such as `human:ahormati`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Attribution {
-    /// REQUIRED within `generated`; the actor.
     pub by: String,
-    /// ISO 8601 datetime.
     pub at: Option<String>,
 }
 
-impl Attribution {
-    /// Whether this actor is a person. Trust classification keys off the
-    /// `human:` prefix, which is exactly why producers must not write it for
-    /// content an agent generated.
+/// One event in which someone confirmed the content (spec 5.2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Verification {
+    pub by: String,
+    pub at: String,
+    /// Whether the event is as new as the content it confirms (spec 5.3). A
+    /// verification from before the last change says nothing about the text a
+    /// reader now sees.
+    pub current: bool,
+}
+
+impl Verification {
+    /// Whether a person confirmed it. Only the `human:` scheme says so.
     pub fn is_human(&self) -> bool {
         self.by.starts_with("human:")
     }
 }
 
 /// Lifecycle (spec 5.4). Absent means `Stable`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
 pub enum ConceptStatus {
     /// Not yet reviewed, possibly incomplete.
     Draft,
     #[default]
     Stable,
-    /// Shipped and usable, but the API may still move.
-    ///
-    /// Not OKF's. ODSF v0.1 defined `status` as stable/experimental/deprecated,
-    /// OKF v0.2 then claimed the key with draft/stable/deprecated, and ODSF v0.2
-    /// resolves it by making OKF's set normative while keeping `experimental` as
-    /// a profile extension — design systems genuinely ship components that are
-    /// neither drafts nor stable. Studio reads ODSF tokens, so it is a
-    /// design-aware consumer and recognizes it rather than treating it as junk.
+    /// Shipped and usable, but it may still change. ODSF adds this value to the
+    /// ones OKF defines, because a design system has components that are neither
+    /// drafts nor stable.
     Experimental,
     /// Kept for links and history, no longer current.
     Deprecated,
+    /// A value that OKF does not define, as the author wrote it. It is not
+    /// `Stable`, so nothing that filters to current knowledge may include it.
+    Other(String),
 }
 
 impl ConceptStatus {
-    /// Parsed tolerantly: an unrecognized value is not an error at the model
-    /// layer, it reads as the default and the validator reports it.
-    pub fn parse(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "draft" => Self::Draft,
-            "experimental" => Self::Experimental,
-            "deprecated" => Self::Deprecated,
-            _ => Self::Stable,
-        }
-    }
-
-    /// The spec's spelling, matching how this serializes. Round-trips through
-    /// `parse`.
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             Self::Draft => "draft",
             Self::Stable => "stable",
             Self::Experimental => "experimental",
             Self::Deprecated => "deprecated",
+            Self::Other(value) => value,
         }
     }
+
+    /// Whether the content is meant to be used now.
+    pub fn is_current(&self) -> bool {
+        matches!(self, Self::Draft | Self::Stable | Self::Experimental)
+    }
+}
+
+impl From<&str> for ConceptStatus {
+    fn from(value: &str) -> Self {
+        match value.trim() {
+            "" | "stable" => Self::Stable,
+            "draft" => Self::Draft,
+            "experimental" => Self::Experimental,
+            "deprecated" => Self::Deprecated,
+            other => Self::Other(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for ConceptStatus {
+    fn from(value: String) -> Self {
+        Self::from(value.as_str())
+    }
+}
+
+impl From<ConceptStatus> for String {
+    fn from(status: ConceptStatus) -> Self {
+        status.as_str().to_string()
+    }
+}
+
+/// A frontmatter value that leads to something inside the bundle (spec 6.2).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathField {
+    /// The key, such as `superseded_by`, `executor.resource` or
+    /// `sources[0].resource`.
+    pub field: String,
+    /// What the value resolves to, relative to the bundle root.
+    pub path: String,
+    /// Present when the target is a concept. The field is then an edge of the
+    /// bundle graph (spec 6.4).
+    pub concept_id: Option<String>,
 }
 
 /// How much a consumer should believe a concept, derived from `verified`
@@ -148,11 +199,11 @@ impl ConceptStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TrustTier {
-    /// No `verified` entries.
+    /// No current verification.
     Unverified,
-    /// Verified, but by non-`human:` actors only.
+    /// Current verifications, none of them by a person.
     MachineConfirmed,
-    /// At least one `human:` verifier.
+    /// A person confirmed the content as it is now.
     HumanReviewed,
 }
 
@@ -167,7 +218,7 @@ impl TrustTier {
     }
 }
 
-/// One typed, named hole in a computation (spec 10.1).
+/// One typed, named hole in a computation (spec 10.2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputationParameter {
@@ -177,7 +228,7 @@ pub struct ComputationParameter {
     pub required: bool,
 }
 
-/// Run instructions, and the evidence shape a run must return (spec 10.1).
+/// Run instructions, and the evidence shape a run must return (spec 10.2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputationExecutor {
@@ -187,7 +238,7 @@ pub struct ComputationExecutor {
     pub receipt: Vec<String>,
 }
 
-/// The deterministic check over a receipt. Code, never an LLM (spec 10.1).
+/// The deterministic check over a receipt. Code, never an LLM (spec 10.2).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputationAttester {
@@ -216,27 +267,28 @@ pub struct ComputationContract {
 /// The concept type that carries a [`ComputationContract`].
 pub const ATTESTED_COMPUTATION_TYPE: &str = "Attested Computation";
 
-/// One unit of knowledge: a non-reserved `.md` file.
+/// One unit of knowledge: a `.md` file with a `type` (spec 3.2).
 ///
 /// `Default` is derived so a fixture can name the fields it cares about and
-/// spread the rest. The default is the shape a wholly non-conformant file
-/// already parses to — empty type, no provenance — which the model tolerates by
-/// design, so it describes something real rather than an impossible concept.
+/// spread the rest.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Concept {
     /// Path minus `.md`, relative to root, e.g. `tables/orders`.
     pub id: String,
-    /// Required by OKF; empty only on a non-conformant concept.
+    /// Required by OKF. Without one the file is not a concept.
     #[serde(rename = "type")]
     pub concept_type: String,
     pub title: String,
     pub description: String,
     pub tags: Vec<String>,
-    /// v0.1's authored-at. Kept because v0.2 consumers MAY fall back to it when
-    /// `generated` is absent; read it through [`Concept::authored_at`] rather
-    /// than directly, so the fallback applies.
+    /// v0.1's field for when the content was written. [`Concept::changed_at`]
+    /// already falls back to it.
     pub timestamp: Option<String>,
+    /// When the content last changed in a meaningful way: `generated.at`, else
+    /// v0.1's `timestamp`. The text is as written and may not parse.
+    #[serde(default)]
+    pub changed_at: Option<String>,
     pub resource: Option<String>,
     /// Provenance (spec 5.1). Empty when the concept declares none.
     pub sources: Vec<Source>,
@@ -244,24 +296,36 @@ pub struct Concept {
     pub usage_window: Option<UsageWindow>,
     /// Who wrote it (spec 5.2).
     pub generated: Option<Attribution>,
-    /// Who has since confirmed it. A bare mapping counts as one entry.
-    pub verified: Vec<Attribution>,
+    /// Who confirmed it, whether or not the event is still current.
+    pub verified: Vec<Verification>,
     /// Lifecycle (spec 5.4).
     pub status: ConceptStatus,
-    /// Absolute date; stale on or after this day.
+    /// The concept that replaces a deprecated one, as written. The path field of
+    /// the same name says where it leads.
+    #[serde(default)]
+    pub superseded_by: Option<String>,
+    /// When the content must be checked again (spec 5.5), as written.
     pub stale_after: Option<String>,
+    /// `stale_after` in milliseconds since 1970. Absent when the text is not a
+    /// timestamp, and then the concept counts as stale.
+    #[serde(default)]
+    pub stale_at: Option<i64>,
     /// Present on a `type: Attested Computation` concept (spec 10).
     pub computation: Option<ComputationContract>,
     /// Any other frontmatter keys, preserved (the OKF extension contract).
     pub extra: BTreeMap<String, serde_json::Value>,
     /// Raw markdown body (rendered in the frontend).
     pub body: String,
-    /// Resolved intra-bundle target Concept IDs.
+    /// Concepts this one leads to, from the links in its body and then from its
+    /// path fields (spec 6.4).
     pub links: Vec<String>,
-    /// http(s)/mailto targets.
+    /// Links to an absolute URL, as written.
     pub external_links: Vec<String>,
-    /// Intra-bundle hrefs that resolve to no concept.
+    /// Links to something that is not in the bundle, as written.
     pub broken_links: Vec<String>,
+    /// Frontmatter values that lead to something in the bundle.
+    #[serde(default)]
+    pub path_fields: Vec<PathField>,
     /// Reverse of links (backlinks).
     pub cited_by: Vec<String>,
     /// links.len() + cited_by.len(), for node sizing.
@@ -269,49 +333,37 @@ pub struct Concept {
 }
 
 impl Concept {
-    /// When the content last meaningfully changed.
-    ///
-    /// `generated.at` is v0.2's field; a v0.1 concept only has `timestamp`. The
-    /// spec permits the fallback, so every caller that wants "when was this
-    /// written" reads it here rather than picking one field and being wrong on
-    /// half the bundles.
-    pub fn authored_at(&self) -> Option<&str> {
-        self.generated
-            .as_ref()
-            .and_then(|generated| generated.at.as_deref())
-            .or(self.timestamp.as_deref())
-    }
-
-    /// How much to believe this, from `verified` (spec 5.3).
-    ///
-    /// Deliberately derived rather than stored: a bundle cannot declare itself
-    /// trusted, it can only record who confirmed it and let a consumer compute
-    /// the tier.
+    /// How much to believe this, from the verifications that are still current
+    /// (spec 5.3). A bundle records who confirmed a concept; it cannot declare
+    /// the tier itself.
     pub fn trust_tier(&self) -> TrustTier {
-        if self.verified.is_empty() {
-            TrustTier::Unverified
-        } else if self.verified.iter().any(Attribution::is_human) {
+        let mut current = self.verified.iter().filter(|event| event.current);
+        if current.clone().any(Verification::is_human) {
             TrustTier::HumanReviewed
-        } else {
+        } else if current.next().is_some() {
             TrustTier::MachineConfirmed
+        } else {
+            TrustTier::Unverified
         }
     }
 
-    /// Whether `today` is on or after `stale_after`.
-    ///
-    /// `today` is passed in rather than read from the clock so staleness stays a
-    /// pure date comparison, which is also what makes it testable. Both dates
-    /// are ISO `YYYY-MM-DD`, so a lexicographic compare is the date compare.
-    pub fn is_stale_on(&self, today: &str) -> bool {
+    /// Whether the content must be checked again at `now` (spec 5.5). A
+    /// `stale_after` that does not parse is never fresh.
+    pub fn is_stale(&self, now: Timestamp) -> bool {
         self.stale_after
             .as_deref()
-            .is_some_and(|stale_after| today >= stale_after)
+            .is_some_and(|text| Timestamp::parse(text).is_none_or(|moment| now >= moment))
     }
 
-    /// Whether this concept is still meant to be used: not deprecated, not past
-    /// its staleness date.
-    pub fn is_current_on(&self, today: &str) -> bool {
-        self.status != ConceptStatus::Deprecated && !self.is_stale_on(today)
+    /// Whether this concept is still meant to be used: not retired, and not past
+    /// the date on which someone must check it again.
+    pub fn is_current(&self, now: Timestamp) -> bool {
+        self.status.is_current() && !self.is_stale(now)
+    }
+
+    /// What a frontmatter value leads to, by its key.
+    pub fn path_field(&self, field: &str) -> Option<&PathField> {
+        self.path_fields.iter().find(|entry| entry.field == field)
     }
 
     /// The source whose `id` a body footnote label refers to.
@@ -364,7 +416,7 @@ pub struct IndexSection {
 #[serde(rename_all = "camelCase")]
 pub struct IndexEntry {
     pub title: String,
-    /// Concept ID, or a subdirectory path for a directory entry.
+    /// Concept ID, or the path of a directory or file.
     pub target: String,
     pub description: String,
     pub kind: EntryKind,
@@ -375,6 +427,8 @@ pub struct IndexEntry {
 pub enum EntryKind {
     Concept,
     Directory,
+    /// A file that is not a concept, such as a script or a query.
+    File,
 }
 
 /// One date-grouped block of a parsed log.md, in file order (newest first).
@@ -386,17 +440,75 @@ pub struct LogEntry {
     pub entries: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
-    pub concept_id: Option<String>,
+    pub code: IssueCode,
     pub level: IssueLevel,
+    /// The file, relative to the bundle root.
+    pub path: String,
+    /// Present when the file is a concept.
+    pub concept_id: Option<String>,
     pub message: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IssueLevel {
+    /// The bundle does not conform to OKF.
     Error,
+    /// A value that readers ignore or can misread.
     Warning,
+}
+
+/// The rule behind an [`Issue`]. The names are stable, so a filter or an agent
+/// can match on them while the wording of a message changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum IssueCode {
+    InvalidFrontmatter,
+    DuplicateKey,
+    IndexFrontmatter,
+    LogFrontmatter,
+    LogHeading,
+    UnreadableFile,
+    NotAConcept,
+    MissingVersion,
+    NeedsQuotes,
+    TagsNotAList,
+    BrokenLink,
+    BrokenPath,
+    PathFromRoot,
+    InvalidTimestamp,
+    DateWithoutTime,
+    UnknownActor,
+    IncompleteAttribution,
+    IncompleteVerification,
+    IncompleteSource,
+    DuplicateSource,
+    IncompleteUsageWindow,
+    UnknownFootnote,
+    UnknownStatus,
+    ReplacementWithoutStatus,
+    MissingRuntime,
+    MissingComputation,
+    AmbiguousComputation,
+    IncompleteParameter,
+    IncompleteExecutor,
+    IncompleteAttester,
+    LogOrder,
+}
+
+impl IssueCode {
+    /// Only the rules of spec 11.1 decide whether a bundle conforms.
+    pub fn level(self) -> IssueLevel {
+        match self {
+            Self::InvalidFrontmatter
+            | Self::DuplicateKey
+            | Self::IndexFrontmatter
+            | Self::LogFrontmatter
+            | Self::LogHeading => IssueLevel::Error,
+            _ => IssueLevel::Warning,
+        }
+    }
 }

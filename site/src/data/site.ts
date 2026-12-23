@@ -1,8 +1,8 @@
 // site.ts: the one owner of release metadata and external destinations.
 // Pages import from here; no page repeats a URL or version literal.
 
-export const version = "v0.13.3";
-export const softwareVersion = "0.13.3";
+export const version = "v0.14.0";
+export const softwareVersion = "0.14.0";
 
 export const repo = "https://github.com/saschb2b/okf-studio";
 export const releasesLatest = `${repo}/releases/latest`;
@@ -16,7 +16,7 @@ export const migrationNotes = `${repo}/blob/main/docs/product/migration-notes.md
 export const doc = (path: string) => `${repo}/blob/main/docs/${path}`;
 
 export const okfSpec =
-  "https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf";
+  "https://github.com/open-knowledge-format/open-knowledge-format";
 export const odsfSpec = "https://saschb2b.github.io/Open-Design-System-Format/";
 
 export interface DownloadTarget {

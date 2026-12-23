@@ -15,13 +15,17 @@ pub mod graph;
 pub mod ignore;
 pub mod index_tree;
 pub mod interop;
+pub mod lineage;
 pub mod links;
 pub mod logfile;
+mod metadata;
 pub mod model;
 pub mod parse;
+pub mod paths;
 pub mod profile;
 pub mod projection;
-pub mod validate;
+pub mod timestamp;
+mod validate;
 
 pub use fingerprint::bundle_fingerprint;
 pub use model::*;

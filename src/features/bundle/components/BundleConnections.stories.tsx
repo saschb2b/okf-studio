@@ -45,7 +45,7 @@ const report: InteropReport = {
   },
   externalBundles: [{
     alias: "upstream",
-    url: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+    url: "https://github.com/open-knowledge-format/open-knowledge-format",
     expectedDigest: null,
     cachePath: null,
     status: "not-resolved",

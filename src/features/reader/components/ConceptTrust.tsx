@@ -1,27 +1,33 @@
-// OKF v0.2's answer to "should I believe this, and is it still true?", in the
-// Reader's rail.
+// "Should I believe this, and is it still true?", in the Reader's rail.
 //
-// The ordering is the argument. Freshness comes first, because a deprecated or
+// The order is the argument. The lifecycle comes first, because a retired or
 // stale concept should stop a reader before they weigh how well-sourced it is.
 // Then the trust tier, then who wrote it and who confirmed it, then the sources
 // those confirmations rest on. A reader who stops after the first line has still
 // learned the thing most likely to change their mind.
 //
-// Nothing here is rendered when a concept declares none of it. A v0.1 bundle is
-// consumable, and an empty "Trust" panel on every concept would read as an
-// accusation rather than an absence.
+// A concept that declares none of it gets no panel. An empty one would read as
+// an accusation and not as an absence.
 
-import { BadgeCheck, CircleSlash, Clock, ShieldQuestion, UserCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  CircleSlash,
+  Clock,
+  ShieldQuestion,
+  UserCheck,
+} from "lucide-react";
 import type { Concept } from "@/shared/types.ts";
 import {
-  authoredAt,
   freshnessNotice,
   isHuman,
+  isStale,
   sourceSignals,
   TIER_LABEL,
-  TIER_MEANING,
+  tierMeaning,
   trustTier,
-} from "@/features/bundle/trust.ts";
+} from "@/shared/trust.ts";
+import { FieldLink, type FieldLinkHandlers } from "@/features/reader/components/FieldLink.tsx";
 import "@/shared/styles/chrome.css";
 import "./ConceptTrust.css";
 
@@ -31,18 +37,10 @@ const TIER_ICON = {
   "human-reviewed": UserCheck,
 } as const;
 
-interface ConceptTrustProps {
+interface ConceptTrustProps extends FieldLinkHandlers {
   concept: Concept;
-  /** Injected so a story or a test can pin the day staleness is judged against. */
-  today?: string;
-  /**
-   * Opens a followable source in the system browser.
-   *
-   * Passed in rather than rendering an `<a href>`: this is a webview, so a plain
-   * anchor navigates the app away from itself. Absent, a resource is shown as
-   * text — which is what a source the reader cannot follow gets anyway.
-   */
-  onOpenResource?: (resource: string) => void;
+  /** The moment to judge staleness at, in milliseconds. A story or a test pins it. */
+  now?: number;
 }
 
 /** Whether this concept says anything a trust panel would show. */
@@ -52,83 +50,97 @@ export function hasTrustSignals(concept: Concept): boolean {
     concept.verified.length > 0 ||
     concept.sources.length > 0 ||
     concept.staleAfter !== null ||
+    concept.supersededBy !== null ||
     concept.status !== "stable"
   );
 }
 
-export function ConceptTrust({ concept, today, onOpenResource }: ConceptTrustProps) {
+export function ConceptTrust({ concept, now, ...handlers }: ConceptTrustProps) {
   if (!hasTrustSignals(concept)) return null;
 
   const tier = trustTier(concept);
   const TierIcon = TIER_ICON[tier];
-  const notice = today === undefined
-    ? freshnessNotice(concept)
-    : freshnessNotice(concept, today);
-  const written = authoredAt(concept);
+  const notice = freshnessNotice(concept, now);
+  const deprecated = concept.status === "deprecated";
+  const NoticeIcon = deprecated ? CircleSlash : isStale(concept, now) ? Clock : AlertTriangle;
 
   return (
     <div className="concept-trust">
       {notice && (
         <p
           className="concept-trust__notice"
-          data-severity={concept.status === "deprecated" ? "deprecated" : "warning"}
+          data-severity={deprecated ? "deprecated" : "warning"}
           // A notice a reader must not miss, but not an error in the bundle:
           // status is a fact about the knowledge, not a defect in the file.
           role="note"
         >
-          {concept.status === "deprecated"
-            ? <CircleSlash size={14} aria-hidden="true" />
-            : <Clock size={14} aria-hidden="true" />}
+          <NoticeIcon size={14} aria-hidden="true" />
           {notice}
         </p>
+      )}
+
+      {concept.supersededBy && (
+        <dl className="concept-trust__facts">
+          <div className="concept-trust__fact">
+            <dt>Replacement</dt>
+            <dd>
+              <FieldLink
+                concept={concept}
+                field="superseded_by"
+                value={concept.supersededBy}
+                {...handlers}
+              />
+            </dd>
+          </div>
+        </dl>
       )}
 
       <p className="concept-trust__tier" data-tier={tier}>
         <TierIcon size={14} aria-hidden="true" />
         <span className="concept-trust__tier-label">{TIER_LABEL[tier]}</span>
       </p>
-      <p className="concept-trust__meaning">{TIER_MEANING[tier]}</p>
+      <p className="concept-trust__meaning">{tierMeaning(concept)}</p>
 
-      <dl className="concept-trust__facts">
-        {concept.generated && (
-          <div className="concept-trust__fact">
-            <dt>Written by</dt>
-            <dd>
-              <code>{concept.generated.by}</code>
-              {written && (
-                <>
-                  {" "}
-                  <time dateTime={written}>{written}</time>
-                </>
-              )}
-            </dd>
-          </div>
-        )}
-        {concept.verified.length > 0 && (
-          <div className="concept-trust__fact">
-            <dt>Confirmed by</dt>
-            <dd>
-              <ul className="concept-trust__verifiers">
-                {concept.verified.map((verification) => (
-                  <li key={`${verification.by}-${verification.at ?? ""}`}>
-                    {/* Marked because the human sign-off is what raises the
-                        tier, so it is worth seeing which entry did it. */}
-                    <code data-human={isHuman(verification) ? "true" : undefined}>
-                      {verification.by}
-                    </code>
-                    {verification.at && (
-                      <>
-                        {" "}
-                        <time dateTime={verification.at}>{verification.at}</time>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        )}
-      </dl>
+      {(concept.generated !== null || concept.verified.length > 0) && (
+        <dl className="concept-trust__facts">
+          {concept.generated && (
+            <div className="concept-trust__fact">
+              <dt>Written by</dt>
+              <dd>
+                <code>{concept.generated.by}</code>
+                {concept.changedAt && (
+                  <>
+                    {" "}
+                    <time dateTime={concept.changedAt}>{concept.changedAt}</time>
+                  </>
+                )}
+              </dd>
+            </div>
+          )}
+          {concept.verified.length > 0 && (
+            <div className="concept-trust__fact">
+              <dt>Confirmed by</dt>
+              <dd>
+                <ul className="concept-trust__verifiers">
+                  {concept.verified.map((event, index) => (
+                    <li key={index} data-outdated={event.current ? undefined : "true"}>
+                      {/* The sign-off of a person raises the tier, so it is worth
+                          seeing which entry did it. */}
+                      <code data-human={event.current && isHuman(event.by) ? "true" : undefined}>
+                        {event.by}
+                      </code>{" "}
+                      <time dateTime={event.at}>{event.at}</time>
+                      {!event.current && (
+                        <span className="concept-trust__outdated">Not as new as the content</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
 
       {concept.sources.length > 0 && (
         <div className="concept-trust__sources">
@@ -136,29 +148,19 @@ export function ConceptTrust({ concept, today, onOpenResource }: ConceptTrustPro
           <ul>
             {concept.sources.map((source, index) => {
               const signals = sourceSignals(concept, source);
-              const followable = /^https?:\/\//.test(source.resource);
+              const resource = (
+                <FieldLink
+                  concept={concept}
+                  field={`sources[${index}].resource`}
+                  value={source.resource}
+                  {...handlers}
+                />
+              );
               return (
-                <li key={source.id ?? `${source.resource}-${index}`}>
-                  <span className="concept-trust__source-title">
-                    {source.title ?? source.resource}
-                  </span>
-                  {/* A resource can be a population the reader cannot follow —
-                      "all queries in BigQuery project X" — so it is shown as
-                      text unless it is genuinely openable. */}
+                <li key={index}>
+                  <span className="concept-trust__source-title">{source.title ?? resource}</span>
                   {source.title && (
-                    <span className="concept-trust__source-resource">
-                      {followable && onOpenResource
-                        ? (
-                          <button
-                            type="button"
-                            className="link-btn concept-trust__open"
-                            onClick={() => onOpenResource(source.resource)}
-                          >
-                            {source.resource}
-                          </button>
-                        )
-                        : source.resource}
-                    </span>
+                    <span className="concept-trust__source-resource">{resource}</span>
                   )}
                   {signals.length > 0 && (
                     <span className="concept-trust__signals">{signals.join(" · ")}</span>

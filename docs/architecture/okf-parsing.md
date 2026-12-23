@@ -3,27 +3,27 @@ type: Reference
 title: OKF Parsing
 description: How a bundle root is turned into concepts, resolved links, backlinks, and an index tree.
 tags: [architecture, parsing, links]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # Pipeline
 
-The [Rust core](tech-stack.md) reads the selected [bundle root](bundle-detection.md). It can send an [early index preview](performance.md) before building the full [data model](data-model.md).
+The [Rust core](tech-stack.md) reads the selected [bundle root](bundle-detection.md) by the rules of [OKF 0.3](../reference/okf-spec-summary.md). It can send an [early index preview](performance.md) before building the full [data model](data-model.md).
 
-1. **Enumerate** non-reserved `.md` files, and each one is a concept. The parser handles reserved filenames (`index.md`, `log.md`) separately. The root [`.okfignore`](../features/ignore-rules.md) matcher removes excluded files before parsing while retaining children restored by a later negation.
-2. **Split frontmatter / body.** Parse the leading `---` YAML block (a tolerant subset: scalars, quoted strings, `[a, b]` / block lists, and **indentation-nested maps and lists**). The parser promotes concept keys according to the concept model. The root `index.md` separately promotes only `okf_version` and `odsf_version`. Every other parsed root field enters `Bundle.extra`, even when the concept model recognizes the same name. The [validator](../features/validation.md) checks the parsed fields before the parser discards the raw frontmatter. Missing frontmatter and a missing or empty type produce errors. The page remains readable.
-3. **Concept ID = path − `.md`,** relative to the bundle root. `tables/orders.md` becomes `tables/orders`.
-4. **Extract links** with a CommonMark parser, classify, and **resolve**. Inline, full-reference, collapsed-reference, shortcut-reference, autolink, title, angle-destination, balanced-parenthesis, escaped-punctuation, and footnote-definition forms follow the same parser rules. Link-shaped text inside code does not create an edge.
-   - Percent-decode the path before scheme, absolute-path, traversal, extension, and target checks. Keep the authored href for display and diagnostics.
-   - Bundle-absolute (`/tables/x.md`) resolves relative to the bundle root.
-   - Relative (`x.md`, `../d/x.md`) resolves from the concept's directory, normalizing `.` and `..`.
-   - Strip a trailing `#anchor`, drop the `.md`, yielding a target Concept ID.
-   - External (`http(s)://`, `mailto:`) stays an outbound web link rather than a graph edge.
-   - Malformed percent sequences remain literal and continue through normal target lookup rather than stopping bundle parsing.
-5. **Build the graph.** An intra-bundle link whose target Concept ID exists becomes a directed edge. The parser keeps a link to a **non-existent** target for display but creates **no edge**. The parser tolerates broken links.
-6. **Backlinks.** Invert the edge set so each concept knows who [cites it](../features/concept-reader.md).
-7. **Index tree.** Parse each `index.md` into sections and links for the [navigation](../features/navigation.md) sidebar. Synthesize one for any directory lacking an `index.md`.
-8. **Log.** Parse `log.md` (if present) into dated entries for the log view.
+1. **List the files.** Names that start with a dot, build directories and the paths in [`.okfignore`](../features/ignore-rules.md) do not belong to the bundle. A later rule can bring back a file in an excluded directory. Every link is resolved against this list, and the parser opens nothing outside it.
+2. **Split frontmatter and body.** The block sits between two lines that are exactly `---`, and a YAML 1.2 parser reads it. A block that is not valid YAML still yields the keys that can be recognized, so the page stays readable. The [validator](../features/validation.md) reports what is wrong with it.
+3. **Keep the concepts.** A `.md` file with a `type` is a concept, except for the reserved `index.md` and `log.md`. Its ID is its path without `.md`, so `tables/orders.md` becomes `tables/orders`. A file without a `type` is reported and not shown.
+4. **Promote the known keys.** The keys that OKF defines for a concept become typed fields. The root `index.md` has its own set: `okf_version`, `title`, `description`, `license`, and `odsf_version` of the design-system profile. Every other key goes to `extra`, even when the other set knows its name.
+5. **Resolve links and path fields.** A CommonMark parser finds the links in every form that Markdown allows, so link-shaped text inside code is not a link. A path field is a frontmatter value that names something in the bundle, such as `superseded_by`. Both follow the same steps:
+   - A value with a scheme, or one that starts with `//`, is a URL and leaves the bundle.
+   - The fragment and the query are cut off, and percent-encoding is decoded. Malformed percent sequences stay as they are.
+   - A value that starts with `/` starts at the bundle root. Any other value starts at the directory of its file.
+   - The result is compared with the file list, including upper and lower case. It leads to a concept, to another file or directory, or to nothing. Only the last one is broken.
+   - A path that leaves the bundle root is not followed.
+   - In a bundle that declares OKF 0.2 or earlier, or no version, a path field that finds nothing is tried again from the bundle root.
+6. **Build the graph.** A link or a path field that leads to a concept is a directed edge. The inverted edges tell each concept who [cites it](../features/concept-reader.md). A broken link stays on the page and creates no edge.
+7. **Read the indexes.** Each `index.md` becomes sections and entries for the [navigation](../features/navigation.md) sidebar. An entry leads to a concept, a directory or a file, and a link to the `index.md` of a directory leads to the directory. A directory without an `index.md` gets a generated one.
+8. **Read the log.** A `log.md` in the bundle root becomes dated entries for the [log view](../features/log-view.md).
 
 # Compatibility report
 
@@ -33,15 +33,17 @@ Portability findings can name both an authored destination and a suggested relat
 
 # Attested computations
 
-An OKF v0.2 `type: Attested Computation` concept exists for one purpose. A consumer can verify that a reported number came from the blessed computation, not from an agent writing plausible SQL. Studio does the part of that it can do honestly, and reports the rest as unavailable rather than as passed.
+A concept with the type `Attested Computation` exists for one purpose. A consumer can verify that a reported number came from the approved computation, not from an agent writing plausible SQL. Studio does the part of that it can do honestly, and reports the rest as unavailable rather than as passed.
 
-It **resolves** the computation from an inline fence under `# Computation`, or from a containment-checked `computation` path. It refuses a contract carrying both, because which one ran would be a guess. It looks for the fence under that heading rather than taking the body's first fence. A concept may show an example query in its prose.
+It **resolves** the computation: the file that `computation` names, else the first code block in the section with the heading `Computation`. It does not take the first code block of the page, because a concept may show an example query in its prose. When a concept has both a file and a block, the file counts and [validation](../features/validation.md) reports it.
 
 It **checks the receipt's shape** against the fields `executor.receipt` declares, because an attester cannot inspect evidence a run never returned.
 
 It **checks provenance**: the executed text against the stored computation, canonicalized to ignore comments, repeated whitespace and case. This is the check that catches agent-authored SQL. It needs no database and no code execution, which is why it belongs in a reader.
 
-For a stored computation with parameter holes, Studio wildcards those holes before the comparison, because binding semantics follow the runtime. Studio compares a shape rather than pretending to know how a runtime binds. The limit is deliberate. A rewrite that only reorders or renames will pass, so this is a provenance check and not a proof of semantic equivalence.
+A parameter in the stored text may hold one value in the executed text: a literal, a bind marker, or a call or list of literals. The same parameter must hold the same value everywhere, and everything around the values must be the stored text. Studio looks for a value in each place rather than binding the parameters itself, because binding follows the runtime. It knows the placeholders `@year`, `:year`, `$year`, `${year}`, `{year}` and `{{ year }}`. Other template code, such as `{{ var('year') }}` in dbt, is compared as plain text, so a run of such a computation does not pass.
+
+The comparison is between texts. An equivalent query that is written in another way does not pass, and a match is not a proof that the result was reported correctly.
 
 It does **not execute** the executor or the attester. A reader should not run arbitrary code out of a bundle, and the spec puts the executor outside the bundle for the same reason. It does **not check fidelity** (re-reading the authoritative result by job id, which only the runtime can do) and reports that as `Unavailable`, never `Passed`. A run with an unavailable check is not attested. Collapsing those two is how a gate silently stops gating.
 
@@ -56,8 +58,9 @@ A contract that cannot be read is a bundle defect and reads as one, not as a fai
 ## Inspecting a receipt
 
 The reader accepts a pasted receipt. Rust reads the declared computation from the granted bundle and compares the receipt with that definition. An unreadable contract is reported separately from a mismatch. Studio does not run the computation.
+
 # Tolerance contract
 
-Per the [spec](../reference/okf-spec-summary.md), the parser never throws on: missing optional fields, unknown `type`, unknown extra frontmatter keys (preserved as-is), broken links, or missing indexes. It also reads a v0.1 bundle without complaint. `timestamp` still answers "when was this written" when `generated` is absent. The parser reads a legacy `# Citations` section as `sources`, and invents no credibility signals for entries that carry none. It records issues for [Validation](../features/validation.md) and keeps going.
+The parser never fails on missing optional fields, an unknown `type`, unknown frontmatter keys, broken links or missing indexes. It keeps unknown keys as they are. It also reads [older bundles](../reference/okf-spec-summary.md#older-bundles), and invents no credibility signals for sources that carry none. It records issues for [Validation](../features/validation.md) and keeps going.
 
 This whole pipeline runs in the core, off the UI thread, and parses lazily per bundle. See [Performance and Scale](performance.md) for the parsing-cost and incremental-reparse strategy.

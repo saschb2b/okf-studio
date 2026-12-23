@@ -1,43 +1,25 @@
 //! OKF parsing — turn a bundle root into the data model.
 //!
-//! Implements the pipeline from `docs/architecture/okf-parsing.md`: enumerate
-//! non-reserved `.md` files as concepts, split a tolerant frontmatter subset
-//! from the body, extract and resolve links, then assemble a [`Bundle`] via the
-//! graph, index-tree, log, and validation modules. Never panics on bad input.
+//! Implements the pipeline from `docs/architecture/okf-parsing.md`: list the
+//! files, read each page that has a `type` as a concept, resolve its links and
+//! path fields against that list, then assemble a [`Bundle`]. Nothing here fails
+//! on bad input. What a reader ignores or can misread becomes an issue.
 
-use crate::frontmatter::{self, ParsedFrontmatter};
+use crate::frontmatter::{self, field, written_field, ParsedFrontmatter, KNOWN_KEYS};
 use crate::links;
+use crate::metadata::BundleMetadata;
 use crate::model::{
-    Bundle, ComputationAttester, ComputationContract, ComputationExecutor, ComputationParameter,
-    Concept, ConceptStatus, Confidence, IndexNode, Issue, Source, UsageWindow,
-    ATTESTED_COMPUTATION_TYPE,
+    Attribution, Bundle, ComputationAttester, ComputationContract, ComputationExecutor,
+    ComputationParameter, Concept, ConceptStatus, Confidence, IndexNode, IndexSection, Issue,
+    PathField, Source, UsageWindow, Verification, ATTESTED_COMPUTATION_TYPE,
 };
+use crate::paths::{BundleFiles, BundlePaths, Target};
+use crate::timestamp::Timestamp;
+use crate::validate::PageReport;
 use crate::{graph, index_tree, logfile, validate};
 use serde_json::Value;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
-
-/// Reserved filenames that are not concepts (handled by index/log modules).
-pub const RESERVED: [&str; 2] = ["index.md", "log.md"];
-
-/// Named directories the walk skips wherever they appear (build artifacts, VCS).
-pub const IGNORED_DIRS: [&str; 6] = [".git", "node_modules", "target", "dist", "build", ".venv"];
-
-/// A directory the walk should not descend into: a named ignore, or any hidden
-/// directory (leading `.`), except the scanned root itself.
-pub fn is_ignored_dir(path: &Path, root: &Path) -> bool {
-    if path == root {
-        return false;
-    }
-    let Some(name) = path.file_name().map(|n| n.to_string_lossy()) else {
-        return false;
-    };
-    if name == ".okf" {
-        return false;
-    }
-    IGNORED_DIRS.contains(&name.as_ref()) || (name.starts_with('.') && name.len() > 1)
-}
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 /// Updates for one open request. Link targets become authoritative only in the final bundle.
 #[derive(Debug, serde::Serialize)]
@@ -55,56 +37,29 @@ pub fn read_bundle(root: &Path) -> Bundle {
 }
 
 pub fn read_bundle_with_progress(root: &Path, mut report: impl FnMut(BundleProgress)) -> Bundle {
-    let index = index_tree::root_index(root);
-    if let Some(node) = &index {
-        // A long generated index can contain a row for every file. Bound the
-        // preview so it never renders thousands of buttons ahead of the reader.
-        let mut preview = IndexNode {
-            dir: String::new(),
-            title: node.title.clone(),
-            intro: node.intro.chars().take(4096).collect(),
-            synthesized: false,
-            sections: Vec::new(),
-        };
-        let mut remaining = 24;
-        for section in &node.sections {
-            let entries: Vec<_> = section.entries.iter().take(remaining).cloned().collect();
-            remaining -= entries.len();
-            preview.sections.push(crate::model::IndexSection {
-                heading: section.heading.clone(),
-                entries,
-            });
-            if remaining == 0 {
-                break;
-            }
-        }
-        report(BundleProgress::Index { index: preview });
+    let metadata = BundleMetadata::read(root);
+    if let Some(index) = index_tree::preview(root, &metadata) {
+        report(BundleProgress::Index {
+            index: shorten(index),
+        });
     }
 
-    let files: Vec<_> = concept_paths(root).collect();
-    let total = files.len();
+    let files = BundleFiles::list(root);
     let mut issues = Vec::new();
-    let mut concepts = Vec::with_capacity(total);
-    report(BundleProgress::Reading { done: 0, total });
-    for (i, path) in files.into_iter().enumerate() {
-        if let Some(concept) = concept_from_file(root, &path, Some(&mut issues)) {
-            concepts.push(concept);
-        }
-        if checkpoint(i + 1, total) {
-            report(BundleProgress::Reading { done: i + 1, total });
-        }
-    }
+    let mut pages = read_pages(root, &files, &mut issues, &mut report);
+    pages.sort_by(|a, b| a.concept.id.cmp(&b.concept.id));
 
-    concepts.sort_by(|a, b| a.id.cmp(&b.id));
-    let ids: HashSet<String> = concepts.iter().map(|c| c.id.clone()).collect();
-    let total = concepts.len();
+    let paths = BundlePaths::new(
+        files,
+        pages.iter().map(|page| page.concept.id.clone()),
+        metadata.okf_version.as_deref(),
+    );
+    let total = pages.len();
     report(BundleProgress::Linking { done: 0, total });
-    for (i, concept) in concepts.iter_mut().enumerate() {
-        let classified = links::classify(&concept.body, &concept.id, &ids);
-        concept.links = classified.links;
-        concept.external_links = classified.external_links;
-        concept.broken_links = classified.broken_links;
-        validate::check_links(concept, &mut issues);
+    let mut concepts = Vec::with_capacity(total);
+    let mut linked_files = BTreeSet::new();
+    for (i, page) in pages.into_iter().enumerate() {
+        concepts.push(page.link(&paths, &mut linked_files, &mut issues));
         if checkpoint(i + 1, total) {
             report(BundleProgress::Linking { done: i + 1, total });
         }
@@ -112,201 +67,327 @@ pub fn read_bundle_with_progress(root: &Path, mut report: impl FnMut(BundleProgr
 
     report(BundleProgress::Finishing);
     graph::link_graph(&mut concepts);
-    let indexes = index_tree::build_with_root(root, &concepts, index);
+    let indexes = index_tree::build(root, &metadata, &concepts, &paths);
     let log = logfile::parse_log(root);
-    issues.sort_by(|a, b| a.concept_id.cmp(&b.concept_id));
-    validate::check_reserved(root, &mut issues);
-
-    let root_fm = read_root_index_frontmatter(root);
-    let okf_version = root_fm
-        .as_ref()
-        .and_then(|fm| fm.scalar("okf_version"))
-        .map(str::to_owned);
-    // ODSF bundles additionally declare odsf_version in the root index (§10);
-    // it is the data's property, surfaced but never required.
-    let odsf_version = root_fm
-        .as_ref()
-        .and_then(|fm| fm.scalar("odsf_version"))
-        .map(str::to_owned);
-    let mut extra = root_fm
-        .as_ref()
-        .map(ParsedFrontmatter::all_values)
-        .unwrap_or_default();
-    extra.remove("okf_version");
-    extra.remove("odsf_version");
-    let name = read_bundle_name(root);
-    let confidence = if okf_version.is_some() {
-        Confidence::Confident
-    } else {
-        Confidence::Candidate
-    };
+    linked_files.extend(validate::check_reserved(
+        root,
+        &metadata,
+        &paths,
+        &mut issues,
+    ));
+    issues.sort_by(|a: &Issue, b| a.path.cmp(&b.path));
 
     Bundle {
         root: root.display().to_string(),
-        name,
-        okf_version,
-        odsf_version,
-        extra,
+        name: metadata.name,
+        description: metadata.description,
+        license: metadata.license,
+        confidence: if metadata.okf_version.is_some() {
+            Confidence::Confident
+        } else {
+            Confidence::Candidate
+        },
+        okf_version: metadata.okf_version,
+        odsf_version: metadata.odsf_version,
+        extra: metadata.extra,
         concepts,
         indexes,
         log,
+        linked_files: linked_files.into_iter().collect(),
         issues,
-        confidence,
     }
+}
+
+/// A generated index can have a row for every file. The preview has a limit, so
+/// it never renders thousands of buttons ahead of the reader.
+fn shorten(mut index: IndexNode) -> IndexNode {
+    index.intro = index.intro.chars().take(4096).collect();
+    let mut remaining = 24;
+    index.sections.retain_mut(|IndexSection { entries, .. }| {
+        let room = remaining > 0;
+        entries.truncate(remaining);
+        remaining -= entries.len();
+        room
+    });
+    index
 }
 
 fn checkpoint(done: usize, total: usize) -> bool {
     done == total || done.is_multiple_of(total.div_ceil(48).max(32))
 }
 
-/// Enumerate every non-reserved `.md` file under `root` as a (link-unresolved)
-/// [`Concept`]. Results are sorted by id for stable output.
-pub fn read_concepts(root: &Path) -> Vec<Concept> {
-    let mut concepts: Vec<_> = concept_paths(root)
-        .filter_map(|path| concept_from_file(root, &path, None))
-        .collect();
-    concepts.sort_by(|a, b| a.id.cmp(&b.id));
-    concepts
-}
-
-pub(crate) fn concept_paths(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
-    let ignore = crate::ignore::IgnoreMatcher::load(root);
-    WalkDir::new(root)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(move |e| !is_ignored_dir(e.path(), root))
-        .filter_map(Result::ok)
-        .filter(|e| e.file_type().is_file())
-        .filter(move |e| !ignore.is_ignored(e.path(), false))
-        .filter(|e| {
-            e.path()
-                .extension()
-                .map(|x| x.eq_ignore_ascii_case("md"))
-                .unwrap_or(false)
-        })
-        .filter(|e| {
-            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-            !RESERVED.contains(&name.as_str())
-        })
-        .map(walkdir::DirEntry::into_path)
-}
-
-/// Build a single concept from a markdown file. Returns `None` only if the file
-/// is unreadable; malformed or missing frontmatter still yields a concept (with
-/// an empty type), per the tolerant-consumer contract.
-fn concept_from_file(root: &Path, path: &Path, issues: Option<&mut Vec<Issue>>) -> Option<Concept> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let id = concept_id(root, path);
-
-    let (fm_src, body) = frontmatter::split(&text);
-    let fm = fm_src.map(frontmatter::parse).unwrap_or_default();
-
-    let title = fm
-        .scalar("title")
-        .map(str::to_owned)
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| humanize(&id));
-
-    let mut concept = Concept {
-        id,
-        concept_type: fm.scalar("type").unwrap_or_default().to_owned(),
-        title,
-        description: fm.scalar("description").unwrap_or_default().to_owned(),
-        tags: fm.list("tags"),
-        timestamp: fm.scalar("timestamp").map(str::to_owned),
-        resource: fm.scalar("resource").map(str::to_owned),
-        sources: concept_sources(&fm, body),
-        usage_window: fm.value("usage_window").and_then(usage_window),
-        generated: fm
-            .value("generated")
-            .and_then(frontmatter::ParsedFrontmatter::attribution),
-        verified: fm
-            .entries("verified")
-            .into_iter()
-            .filter_map(frontmatter::ParsedFrontmatter::attribution)
-            .collect(),
-        status: fm
-            .scalar("status")
-            .map(ConceptStatus::parse)
-            .unwrap_or_default(),
-        stale_after: fm.scalar("stale_after").map(str::to_owned),
-        computation: computation_contract(&fm),
-        extra: Default::default(),
-        body: body.to_owned(),
-        links: Vec::new(),
-        external_links: Vec::new(),
-        broken_links: Vec::new(),
-        cited_by: Vec::new(),
-        degree: 0,
-    };
-    if let Some(issues) = issues {
-        validate::check_concept(&concept, fm_src.map(|_| &fm), issues);
+fn read_pages(
+    root: &Path,
+    files: &BundleFiles,
+    issues: &mut Vec<Issue>,
+    report: &mut impl FnMut(BundleProgress),
+) -> Vec<Page> {
+    let total = files.pages().count();
+    let mut pages = Vec::with_capacity(total);
+    report(BundleProgress::Reading { done: 0, total });
+    for (i, path) in files.pages().enumerate() {
+        pages.extend(Page::read(root, path, issues));
+        if checkpoint(i + 1, total) {
+            report(BundleProgress::Reading { done: i + 1, total });
+        }
     }
-    concept.extra = fm.extra;
-    Some(concept)
+    pages
 }
 
-/// The concept's provenance, preferring `sources` and falling back to a legacy
-/// `# Citations` body section.
-///
-/// v0.2 moved provenance out of the body and into frontmatter, and says a
-/// consumer SHOULD read `sources` and MAY still parse the legacy list. Reading
-/// both here means the rest of Studio works off one field and never has to know
-/// which spec version a bundle was written against.
-fn concept_sources(fm: &frontmatter::ParsedFrontmatter, body: &str) -> Vec<Source> {
-    let declared = fm
+/// A concept whose references are not resolved yet, because that needs the whole
+/// bundle.
+struct Page {
+    concept: Concept,
+    /// Frontmatter values that can be a path, by their key.
+    path_values: Vec<(String, String)>,
+}
+
+impl Page {
+    /// Read one Markdown file. A file without a `type` is not a concept (spec
+    /// 3.2) and yields only an issue.
+    fn read(root: &Path, path: &str, issues: &mut Vec<Issue>) -> Option<Self> {
+        let Ok(text) = std::fs::read_to_string(root.join(path)) else {
+            PageReport::new(path, None, issues).unreadable();
+            return None;
+        };
+        let (block, body) = frontmatter::split(&text);
+        let fm = block.map(frontmatter::parse).unwrap_or_default();
+        let concept_type = fm.scalar("type");
+        let id = path.strip_suffix(".md").unwrap_or(path);
+        let mut report = PageReport::new(path, concept_type.map(|_| id), issues);
+        report.frontmatter(&fm, frontmatter::is_unclosed(&text));
+        let Some(concept_type) = concept_type else {
+            report.not_a_concept(block.is_some());
+            return None;
+        };
+
+        let concept = concept(id, concept_type, &fm, body);
+        report.concept(&concept, &fm);
+        let path_values = path_values(&concept, fm.value("sources").is_some());
+        let mut extra = without_a_field(&concept, &fm);
+        extra.extend(fm.extra);
+        Some(Self {
+            concept: Concept { extra, ..concept },
+            path_values,
+        })
+    }
+
+    /// Resolve the links and path fields. Both are edges of the bundle graph when
+    /// they lead to a concept (spec 6.4).
+    fn link(
+        self,
+        paths: &BundlePaths,
+        linked_files: &mut BTreeSet<String>,
+        issues: &mut Vec<Issue>,
+    ) -> Concept {
+        let mut concept = self.concept;
+        let id = concept.id.clone();
+        let path = format!("{id}.md");
+        let mut report = PageReport::new(&path, Some(&id), issues);
+
+        let links = links::classify(&concept.body, &id, paths);
+        for href in &links.broken {
+            report.broken_link(href);
+        }
+        concept.links = links.concepts;
+        concept.external_links = links.external;
+        concept.broken_links = links.broken;
+        linked_files.extend(links.files);
+
+        for (field, value) in self.path_values {
+            let (target, from_root) = paths.field(&value, &id);
+            let (path, concept_id) = match target {
+                Target::Concept(id) => (format!("{id}.md"), Some(id)),
+                Target::File(path) | Target::Directory(path) => (path, None),
+                Target::Missing => {
+                    report.broken_path(&field, &value);
+                    continue;
+                }
+                Target::Url | Target::Outside | Target::SamePage => continue,
+            };
+            if from_root {
+                report.path_from_root(&field, &value);
+            }
+            if let Some(target) = &concept_id {
+                if *target != id && !concept.links.contains(target) {
+                    concept.links.push(target.clone());
+                }
+            }
+            concept.path_fields.push(PathField {
+                field,
+                path,
+                concept_id,
+            });
+        }
+        concept
+    }
+}
+
+fn concept(id: &str, concept_type: &str, fm: &ParsedFrontmatter, body: &str) -> Concept {
+    let owned = |key| fm.scalar(key).map(str::to_owned);
+    let changed_at = fm
+        .value("generated")
+        .and_then(Value::as_object)
+        .and_then(|generated| written_field(generated, "at"))
+        .or_else(|| owned("timestamp"));
+    let verified = fm
+        .entries("verified")
+        .into_iter()
+        .filter_map(|event| verification(event, changed_at.as_deref()))
+        .collect();
+    let stale_after = fm.value("stale_after").map(frontmatter::written);
+
+    Concept {
+        id: id.to_owned(),
+        concept_type: concept_type.to_owned(),
+        title: owned("title").unwrap_or_else(|| humanize(id)),
+        description: owned("description").unwrap_or_default(),
+        tags: fm.list("tags"),
+        timestamp: owned("timestamp"),
+        changed_at,
+        resource: owned("resource"),
+        sources: sources(fm, body),
+        usage_window: fm.value("usage_window").and_then(usage_window),
+        generated: fm.value("generated").and_then(attribution),
+        verified,
+        status: fm
+            .value("status")
+            .map_or_else(ConceptStatus::default, |value| {
+                frontmatter::written(value).into()
+            }),
+        superseded_by: owned("superseded_by"),
+        stale_at: stale_after
+            .as_deref()
+            .and_then(Timestamp::parse)
+            .map(Timestamp::epoch_millis),
+        stale_after,
+        computation: (concept_type == ATTESTED_COMPUTATION_TYPE).then(|| computation_contract(fm)),
+        body: body.to_owned(),
+        ..Concept::default()
+    }
+}
+
+/// OKF keys that have no field on this concept: a text key with a list or a
+/// mapping in it, and a computation contract on another type. They are shown with
+/// the producer keys, so nothing that a page declares disappears.
+fn without_a_field(concept: &Concept, fm: &ParsedFrontmatter) -> BTreeMap<String, Value> {
+    let is_contract = concept.computation.is_some();
+    KNOWN_KEYS
+        .into_iter()
+        .filter(|key| match *key {
+            "title" | "description" | "resource" | "timestamp" | "superseded_by" => {
+                fm.scalar(key).is_none()
+            }
+            "runtime" | "computation" => !is_contract || fm.scalar(key).is_none(),
+            "parameters" | "executor" | "attester" => !is_contract,
+            _ => false,
+        })
+        .filter_map(|key| Some((key.to_owned(), fm.value(key)?.clone())))
+        .collect()
+}
+
+/// `generated` without its `by` names nobody, so it is ignored.
+fn attribution(value: &Value) -> Option<Attribution> {
+    let map = value.as_object()?;
+    Some(Attribution {
+        by: field(map, "by")?.to_owned(),
+        at: field(map, "at").map(str::to_owned),
+    })
+}
+
+/// One `verified` event. It counts only while it is at least as new as the last
+/// change of the content (spec 5.3). A date that does not parse cannot show that.
+fn verification(value: &Value, changed_at: Option<&str>) -> Option<Verification> {
+    let map = value.as_object()?;
+    let at = field(map, "at")?;
+    let is_current = Timestamp::parse(at).is_some_and(|at| {
+        changed_at
+            .is_none_or(|changed| Timestamp::parse(changed).is_some_and(|changed| at >= changed))
+    });
+    Some(Verification {
+        by: field(map, "by")?.to_owned(),
+        at: at.to_owned(),
+        current: is_current,
+    })
+}
+
+/// The values that spec 6.2 resolves as paths. `declared` says that the sources
+/// come from the frontmatter and not from a list in the body.
+fn path_values(concept: &Concept, declared: bool) -> Vec<(String, String)> {
+    let contract = concept.computation.as_ref();
+    let single = [
+        ("resource", concept.resource.as_ref()),
+        ("superseded_by", concept.superseded_by.as_ref()),
+        (
+            "computation",
+            contract.and_then(|contract| contract.computation.as_ref()),
+        ),
+        (
+            "executor.resource",
+            contract
+                .and_then(|contract| contract.executor.as_ref())
+                .and_then(|executor| executor.resource.as_ref()),
+        ),
+        (
+            "attester.resource",
+            contract
+                .and_then(|contract| contract.attester.as_ref())
+                .and_then(|attester| attester.resource.as_ref()),
+        ),
+    ];
+    let sources = if declared { &concept.sources[..] } else { &[] };
+    single
+        .into_iter()
+        .filter_map(|(field, value)| Some((field.to_string(), value?.clone())))
+        .chain(
+            sources
+                .iter()
+                .enumerate()
+                // A resource with a space in it describes a scope, such as "all
+                // queries in project X".
+                .filter(|(_, source)| !source.resource.contains(char::is_whitespace))
+                .map(|(i, source)| (format!("sources[{i}].resource"), source.resource.clone())),
+        )
+        .collect()
+}
+
+/// The concept's provenance: `sources`, else the `# Citations` list that v0.1
+/// kept in the body.
+fn sources(fm: &ParsedFrontmatter, body: &str) -> Vec<Source> {
+    let declared: Vec<_> = fm
         .entries("sources")
         .into_iter()
         .filter_map(source_entry)
-        .collect::<Vec<_>>();
-    if !declared.is_empty() {
-        return declared;
+        .collect();
+    if declared.is_empty() {
+        legacy_citations(body)
+    } else {
+        declared
     }
-    legacy_citations(body)
 }
 
-/// One `sources` entry. `resource` is required, so an entry without one is
-/// dropped rather than invented; the validator reports it separately.
+/// One `sources` entry. An entry without the required `resource` is ignored.
 fn source_entry(value: &Value) -> Option<Source> {
     let map = value.as_object()?;
-    let text = |key: &str| {
-        map.get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-    };
-    let resource = text("resource")?;
+    let owned = |key| field(map, key).map(str::to_owned);
     Some(Source {
-        resource,
-        id: text("id"),
-        title: text("title"),
-        author: text("author"),
-        // Tolerated as a number or a numeric string, because a YAML subset that
-        // quotes scalars is normal and dropping the signal over quoting is not.
-        usage_count: map.get("usage_count").and_then(|count| {
-            count
-                .as_u64()
-                .or_else(|| count.as_str().and_then(|text| text.trim().parse().ok()))
-        }),
-        last_modified: text("last_modified"),
+        resource: owned("resource")?,
+        id: owned("id"),
+        title: owned("title"),
+        author: owned("author"),
+        usage_count: field(map, "usage_count").and_then(|count| count.parse().ok()),
+        usage_window: map.get("usage_window").and_then(usage_window),
+        last_modified: owned("last_modified"),
     })
 }
 
 fn usage_window(value: &Value) -> Option<UsageWindow> {
     let map = value.as_object()?;
-    let text = |key: &str| {
-        map.get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(str::to_owned)
-    };
     let window = UsageWindow {
-        from: text("from"),
-        to: text("to"),
+        from: field(map, "from").map(str::to_owned),
+        to: field(map, "to").map(str::to_owned),
     };
-    (window.from.is_some() || window.to.is_some()).then_some(window)
+    (window != UsageWindow::default()).then_some(window)
 }
 
 /// A v0.1 `# Citations` section, read as sources.
@@ -361,86 +442,55 @@ fn markdown_link(item: &str) -> Option<(&str, &str)> {
     (!href.trim().is_empty()).then_some((text.trim(), href.trim()))
 }
 
-/// The contract on a `type: Attested Computation` concept.
+/// The contract of a `type: Attested Computation` concept.
 ///
-/// Built only for that type: `runtime` and `parameters` are ordinary producer
-/// keys on any other concept, and promoting them into a contract there would
-/// invent a computation that the bundle never declared.
-fn computation_contract(fm: &frontmatter::ParsedFrontmatter) -> Option<ComputationContract> {
-    if fm.scalar("type").map(str::trim) != Some(ATTESTED_COMPUTATION_TYPE) {
-        return None;
-    }
-    Some(ComputationContract {
-        runtime: fm.scalar("runtime").unwrap_or_default().trim().to_owned(),
+/// `runtime` and `parameters` are ordinary producer keys on any other type, so
+/// only this type has a contract.
+fn computation_contract(fm: &ParsedFrontmatter) -> ComputationContract {
+    ComputationContract {
+        runtime: fm.scalar("runtime").unwrap_or_default().to_owned(),
         parameters: fm
             .entries("parameters")
             .into_iter()
             .filter_map(computation_parameter)
             .collect(),
         computation: fm.scalar("computation").map(str::to_owned),
-        executor: fm.value("executor").and_then(|value| {
-            let map = value.as_object()?;
-            Some(ComputationExecutor {
-                resource: map
-                    .get("resource")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                receipt: match map.get("receipt") {
+        executor: fm
+            .value("executor")
+            .and_then(Value::as_object)
+            .map(|executor| ComputationExecutor {
+                resource: field(executor, "resource").map(str::to_owned),
+                receipt: match executor.get("receipt") {
                     Some(Value::Array(items)) => items
                         .iter()
-                        .filter_map(Value::as_str)
+                        .filter_map(frontmatter::text)
                         .map(str::to_owned)
                         .collect(),
-                    Some(Value::String(single)) => vec![single.clone()],
-                    _ => Vec::new(),
+                    Some(single) => frontmatter::text(single)
+                        .map(str::to_owned)
+                        .into_iter()
+                        .collect(),
+                    None => Vec::new(),
                 },
-            })
-        }),
-        attester: fm.value("attester").and_then(|value| {
-            let resource = value
-                .as_object()?
-                .get("resource")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            Some(ComputationAttester { resource })
-        }),
-    })
+            }),
+        attester: fm
+            .value("attester")
+            .and_then(Value::as_object)
+            .map(|attester| ComputationAttester {
+                resource: field(attester, "resource").map(str::to_owned),
+            }),
+    }
 }
 
+/// A parameter without a type is kept, because its name still marks a hole in the
+/// computation.
 fn computation_parameter(value: &Value) -> Option<ComputationParameter> {
     let map = value.as_object()?;
-    let name = map
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|name| !name.is_empty())?;
     Some(ComputationParameter {
-        name: name.to_owned(),
-        parameter_type: map.get("type").and_then(Value::as_str).map(str::to_owned),
-        // Absent means optional, which is the safer default: a consumer that
-        // treats an unmarked parameter as required refuses runs the contract
-        // actually permits. Accepted as a bool or as the string the tolerant
-        // scalar reader produces, since it keeps every scalar as text.
-        required: map
-            .get("required")
-            .map(|value| match value {
-                Value::Bool(flag) => *flag,
-                Value::String(text) => text.trim().eq_ignore_ascii_case("true"),
-                _ => false,
-            })
-            .unwrap_or(false),
+        name: field(map, "name")?.to_owned(),
+        parameter_type: field(map, "type").map(str::to_owned),
+        required: field(map, "required").is_some_and(|flag| flag.eq_ignore_ascii_case("true")),
     })
-}
-
-/// Concept ID = path minus `.md`, relative to root, forward slashes.
-pub fn concept_id(root: &Path, path: &Path) -> String {
-    let rel = path.strip_prefix(root).unwrap_or(path);
-    let s = rel.to_string_lossy().replace('\\', "/");
-    if s.len() >= 3 && s[s.len() - 3..].eq_ignore_ascii_case(".md") {
-        s[..s.len() - 3].to_string()
-    } else {
-        s
-    }
 }
 
 /// Humanize an id or filename into a fallback title: take the last path
@@ -461,102 +511,13 @@ fn humanize(id: &str) -> String {
         .join(" ")
 }
 
-/// Read the root `index.md` frontmatter (may carry `okf_version`).
-fn read_root_index_frontmatter(root: &Path) -> Option<ParsedFrontmatter> {
-    let text = std::fs::read_to_string(root.join("index.md")).ok()?;
-    let (fm_src, _) = frontmatter::split(&text);
-    fm_src.map(frontmatter::parse)
-}
-
-/// Bundle name: root `index.md` H1, else the directory name.
-pub fn read_bundle_name(root: &Path) -> String {
-    if let Ok(text) = std::fs::read_to_string(root.join("index.md")) {
-        if let Some(h1) = first_h1(&text) {
-            return h1;
-        }
-    }
-    root.file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-/// First markdown `# H1` heading text in `text`, if any. Skips a frontmatter
-/// block so a `#` inside it is not mistaken for a heading.
-pub fn first_h1(text: &str) -> Option<String> {
-    let (_, body) = frontmatter::split(text);
-    for line in body.lines() {
-        let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("# ") {
-            return Some(rest.trim().to_owned());
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    #[test]
-    fn concept_id_strips_md_and_root() {
-        let root = PathBuf::from("/bundle");
-        let id = concept_id(&root, &PathBuf::from("/bundle/tables/orders.md"));
-        assert_eq!(id, "tables/orders");
-    }
 
     #[test]
     fn humanizes_fallback_title() {
         assert_eq!(humanize("features/graph-view"), "Graph View");
         assert_eq!(humanize("okf_spec_summary"), "Okf Spec Summary");
-    }
-
-    #[test]
-    fn first_h1_skips_frontmatter() {
-        assert_eq!(
-            first_h1("---\nokf_version: \"0.1\"\n---\n# Title Here\n"),
-            Some("Title Here".to_string())
-        );
-    }
-
-    #[test]
-    fn bundle_read_applies_okfignore_without_hiding_a_negated_concept() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("okf-parse-ignore-{nonce}"));
-        fs::create_dir_all(root.join("private")).expect("private directory");
-        fs::write(
-            root.join("index.md"),
-            "---\nokf_version: \"0.1\"\n---\n# Fixture\n",
-        )
-        .expect("index");
-        fs::write(root.join(".okfignore"), "private/**\n!private/public.md\n").expect("ignore");
-        fs::write(
-            root.join("private/secret.md"),
-            "---\ntype: Note\n---\n# Secret\n",
-        )
-        .expect("secret");
-        fs::write(
-            root.join("private/public.md"),
-            "---\ntype: Note\n---\n# Public\n",
-        )
-        .expect("public");
-
-        let bundle = read_bundle(&root);
-        assert_eq!(
-            bundle
-                .concepts
-                .iter()
-                .map(|concept| concept.id.as_str())
-                .collect::<Vec<_>>(),
-            ["private/public"]
-        );
-        assert!(bundle.issues.is_empty());
-        assert!(bundle.indexes.iter().any(|index| index.dir == "private"));
-        fs::remove_dir_all(root).expect("cleanup");
     }
 }

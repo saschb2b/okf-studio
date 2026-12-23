@@ -79,6 +79,9 @@ export function BundleDetailsDialog({
                   <code title={bundle.root}>{bundle.root}</code>
                 </div>
               </div>
+              {bundle.description && (
+                <p className="bundle-details-summary__about">{bundle.description}</p>
+              )}
               <dl>
                 <div>
                   <dt>Format</dt>
@@ -88,6 +91,12 @@ export function BundleDetailsDialog({
                   <dt>Contents</dt>
                   <dd>{bundle.concepts.length} concept{bundle.concepts.length === 1 ? "" : "s"}</dd>
                 </div>
+                {bundle.license && (
+                  <div className="bundle-details-summary__license">
+                    <dt>License</dt>
+                    <dd>{bundle.license}</dd>
+                  </div>
+                )}
                 <div className="bundle-details-summary__status">
                   <dt>OKF status</dt>
                   <dd>

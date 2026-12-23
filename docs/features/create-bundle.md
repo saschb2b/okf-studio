@@ -3,7 +3,7 @@ type: Feature
 title: Create Bundle
 description: Create a starter bundle in a new folder and open it immediately.
 tags: [feature, create, bundle, first-run]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 sources:
   - resource: ../reference/okf-spec-summary.md
     title: OKF spec summary
@@ -11,7 +11,7 @@ sources:
 
 # What it does
 
-The form creates a new OKF v0.1 bundle from a fixed set of templates and opens the result in the [reader](concept-reader.md).
+The form creates a new [OKF 0.3](../reference/okf-spec-summary.md) bundle from a fixed set of templates and opens the result in the [reader](concept-reader.md).
 
 The form collects a bundle title (which derives the folder name until the
 user edits it), an optional one-sentence description, the first concept's
@@ -33,23 +33,25 @@ location and opens it.
 A minimal, conformant starter the user grows from, never a scaffold to clean
 up:
 
-- a root `index.md` declaring `okf_version: "0.1"`, the title, the
-  description, and listings for every generated concept
+- a root `index.md` with `okf_version: "0.3"`, the title and the description in
+  its frontmatter, and a list of every generated concept
 - a dated `log.md` with the Creation entry
-- the **first concept** (`concepts/<slug>.md`) with full frontmatter (`type`,
-  `title`, `description`, `timestamp`) and a short body inviting real content
+- the **first concept** (`concepts/<slug>.md`) with `type`, `title`,
+  `description` and `generated` in its frontmatter, and a short body inviting
+  real content. `generated` names Studio and its version as the author of the
+  starter text.
 - optionally a **starter guide** concept (`guide/working-in-this-bundle.md`,
-  `type: Guide`) explaining how to add concepts, link them, keep the index
-  current, and log changes. It cross-links with the first concept, so the
+  `type: Guide`) explaining how to add concepts, say who wrote them, link them,
+  keep the index current, and log changes. It cross-links with the first concept, so the
   starter graph holds together from day one, with no orphans.
 
 # Guarantees
 
 The Rust core owns the write ([IPC and Security](../architecture/ipc-and-security.md)).
 It checks the folder name against path tricks and reserved names, and bounds
-and control-filters every input. It quotes titles so they round-trip under both
-real YAML parsers and the tolerant frontmatter reader. It writes the tree
-atomically, by renaming a temp directory into place: the destination appears
+and control-filters every input. It writes what the user typed as quoted YAML
+strings, so no punctuation in a title can change the frontmatter. It writes the
+tree atomically, by renaming a temp directory into place: the destination appears
 complete or not at all, and an existing folder stays untouched.
 
 Before handing the bundle back, the generator **self-checks it with

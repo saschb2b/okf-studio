@@ -34,7 +34,7 @@ export const BundleOpen: Story = {
     await expect(git).toHaveAttribute("aria-pressed", "true");
     await expect(canvas.getByRole("button", { name: "Toggle lineage panel" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /validation/i })).not.toBeInTheDocument();
-    await expect(canvas.queryByText("45 concepts")).not.toBeInTheDocument();
+    await expect(canvas.queryByText(/^\d+ concepts$/)).not.toBeInTheDocument();
   },
 };
 

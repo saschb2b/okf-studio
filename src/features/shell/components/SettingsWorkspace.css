@@ -213,6 +213,7 @@
 .settings-group > header p,
 .setting-row p,
 .settings-empty-state p {
+  max-width: 64ch;
   color: var(--text-dim);
   line-height: var(--lh-normal);
 }
@@ -251,7 +252,6 @@
 
 .setting-row p {
   margin-top: var(--space-4);
-  max-width: 64ch;
 }
 
 .setting-row__control {

@@ -37,7 +37,7 @@ The core and the frontend both decide what a link leads to and how far away a co
 
 # Native checks
 
-The [Rust core](tech-stack.md) runs without a webview. The desktop suite also exercises folder grants, remote archive handling, external requests, diagnostic and recipient exports, and [Git operations](git-integration.md) on local fixtures. Live network tests require explicit opt-in.
+The [Rust core](tech-stack.md) runs without a webview. The desktop suite also exercises folder grants, remote archive handling, external requests, diagnostic and recipient exports, and [Git operations](git-integration.md) on local fixtures. The tests of the [agent connection](../features/agent-connection.md) send HTTP requests to a real local port. Live network tests require explicit opt-in.
 
 ```sh
 cargo fmt --all -- --check

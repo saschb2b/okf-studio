@@ -27,7 +27,7 @@ A **warning** names something that readers ignore or can misread. The bundle sti
 - A bundle root without an `okf_version`, and a [log](log-view.md) that is not in order.
 - An [attested computation](../reference/attested-computation-example.md) without a runtime, or without exactly one computation.
 
-Each kind of finding has a stable name, such as `broken-link`.
+Each kind of finding has a stable name, such as `broken-link`. The [agent connection](agent-connection.md) passes the names on, so an agent can tell the kinds apart without reading the messages.
 
 # How it surfaces
 

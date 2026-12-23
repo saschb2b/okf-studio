@@ -47,7 +47,7 @@ The final section retains the existing bounded discovery signal: another concept
 
 # Security and failure states
 
-Lineage is a pure frontend derivation over the already parsed, folder-grant-bound `Bundle` and bounded profile report. It does not read the filesystem, call the network or write. Profile loading and failure are explicit. Portable traversal continues. Missing active concepts render an instruction state. Empty filtered sections name the filter result rather than showing an ambiguous blank panel.
+The panel derives lineage in the frontend, from the already parsed, folder-grant-bound `Bundle` and the bounded profile report. It does not read the filesystem, call the network or write. The Rust core has the same walk for the [agent connection](agent-connection.md), which works without a webview. Profile loading and failure are explicit. Portable traversal continues. Missing active concepts render an instruction state. Empty filtered sections name the filter result rather than showing an ambiguous blank panel.
 
 # Verification
 

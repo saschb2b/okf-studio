@@ -1,7 +1,9 @@
-import { BookOpenText, ChevronRight, Download, Palette, Settings2 } from "lucide-react";
+import { BookOpenText, Bot, ChevronRight, Download, Palette, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { NumberField } from "@base-ui/react/number-field";
+import { AgentSettings } from "@/features/agents/components/AgentSettings.tsx";
+import { useAgentConnection } from "@/features/agents/useAgentConnection.ts";
 import { hasUnseenUpdate, useApp } from "@/shared/store.tsx";
 import { DEFAULT_SETTINGS, type VizLabelSize } from "@/shared/types.ts";
 import type { Settings as SettingsModel, ThemeMode } from "@/shared/types.ts";
@@ -70,6 +72,12 @@ const SETTINGS_SECTIONS = [
     icon: BookOpenText,
   },
   {
+    id: "agents",
+    label: "Agents",
+    description: "Let an agent on this computer ask Studio about the open bundle.",
+    icon: Bot,
+  },
+  {
     id: "updates",
     label: "Updates",
     description: "See the release you are on and choose when a new one installs.",
@@ -120,6 +128,13 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     title: "Reader text size",
     description: "Scale concept prose without changing the graph or app chrome.",
     keywords: "font zoom text scale concept reader",
+  },
+  {
+    id: "agent-connection",
+    section: "agents",
+    title: "Agent connection",
+    description: "Let an agent such as Claude Code or Codex ask Studio about the open bundle.",
+    keywords: "mcp server ai assistant claude codex opencode grok port token connect",
   },
   {
     id: "application-updates",
@@ -433,6 +448,7 @@ export function Settings({
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
   const [query, setQuery] = useState(initialQuery);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const agents = useAgentConnection(state.settingsOpen);
   // Updater state lives in the store (fed by the quiet launch check too), so
   // this dialog and the activity-bar badge always tell the same story.
   const update = state.updateStatus;
@@ -499,6 +515,13 @@ export function Settings({
     setQuery("");
   }
 
+  function reset() {
+    actions.updateSettings(DEFAULT_SETTINGS);
+    // The port and the token stay, so the agents work again when the user turns the
+    // connection on again.
+    if (agents.connection?.enabled) void agents.setEnabled(false);
+  }
+
   let content;
   if (normalizedQuery.length > 0) {
     content = <SettingsSearchResults results={searchResults} onSelect={selectSearchResult} />;
@@ -512,6 +535,9 @@ export function Settings({
         break;
       case "reading":
         content = <ReadingSettings settings={settings} onUpdate={(patch) => actions.updateSettings(patch)} />;
+        break;
+      case "agents":
+        content = <AgentSettings agents={agents} />;
         break;
       case "updates":
         content = <UpdateSettings />;
@@ -531,7 +557,7 @@ export function Settings({
             resultCount={searchResults.length}
             onQueryChange={setQuery}
             onSectionChange={changeSection}
-            onReset={() => actions.updateSettings(DEFAULT_SETTINGS)}
+            onReset={reset}
           >
             {content}
           </SettingsWorkspace>

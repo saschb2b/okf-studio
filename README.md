@@ -46,6 +46,7 @@ There is no macOS build in the release matrix. Builds are not code-signed, so yo
 - **Explore.** Search titles and text, filter by type and tag, and follow backlinks. Switch between a graph, treemap, sunburst and circle packing.
 - **Inspect.** View metadata, evidence and validation findings beside the original text. Saved edits in an external editor appear through live reload.
 - **Share.** Export a separate copy for a recipient or inspect repository changes and history with the built-in Git tools.
+- **Connect an agent.** An agent on your computer, such as Claude Code or Codex, can ask Studio which page is open, what validation reports and which pages a change affects. This [local MCP connection](docs/features/agent-connection.md) is off until you turn it on in Settings.
 
 ## Built on an open format
 

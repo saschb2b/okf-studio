@@ -2,6 +2,8 @@
 
 ## 2026-12-23
 
+* **Creation**. [Agent Connection](features/agent-connection.md). An agent on the same computer can ask Studio which page is open, what [validation](features/validation.md) reports and which pages depend on a page. It can also open a page or the graph in the window. The user turns it on in [Settings](ux/settings.md#agents), which shows the setup for each agent. Decision: the server runs in the app, because only the app knows what the user has open. Studio therefore accepts connections from this computer while the setting is on, and the [principles](product/principles.md) name the conditions. Decision: there are four tools, and none returns the text of a page or writes a file, because an agent already reads and edits files with its own tools.
+
 * **Update**. Studio follows [OKF 0.3](reference/okf-spec-summary.md). A YAML 1.2 parser reads the frontmatter, paths follow the rules of the format, and a path in the frontmatter that leads to a concept is an edge of the graph. A Markdown file without a `type` is no longer a page. A confirmation counts when it is at least as new as the last change. The [validation](features/validation.md) reports the errors and the advice of version 0.3. [New bundles](features/create-bundle.md) declare it. Older bundles still open, and the [upgrade notes](product/migration-notes.md#okf-03) list what looks different in them.
 
 * **Update**. Links to the Open Knowledge Format lead to its current home, [open-knowledge-format/open-knowledge-format](https://github.com/open-knowledge-format/open-knowledge-format). The specification has moved twice, and both older copies stop at version 0.2. Links to issues stay where the issues are.

@@ -34,6 +34,7 @@ Reading, navigation and inspection tools for a local OKF bundle.
 # Entry points
 
 * [Guarded External Entry Points](external-entry-points.md) - Review an incoming desktop link or command before opening, inspecting or validating a local bundle.
+* [Agent Connection](agent-connection.md) - Let an agent on this computer ask Studio about the open bundle, through a local MCP endpoint that is off until the user turns it on.
 
 # Operate and share
 

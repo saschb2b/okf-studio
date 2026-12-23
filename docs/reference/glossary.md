@@ -8,6 +8,7 @@ generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 
 # Terms
 
+- **Agent connection**: The local endpoint through which an agent asks Studio about the open bundle. Off by default. See [Agent Connection](../features/agent-connection.md).
 - **Backlink ("Cited by")**: The reverse of a cross-link: the set of concepts that link *to* a given concept. See [Concept Reader](../features/concept-reader.md).
 - **Barnes–Hut approximation**: An n-body optimization that treats distant node clusters as a single mass, making the force-directed layout scale to larger graphs. See [Performance](../architecture/performance.md).
 - **Bundle**: A self-contained directory of OKF markdown files. It is the unit OKF Studio opens and renders. See [Bundle Detection](../architecture/bundle-detection.md).

@@ -31,6 +31,7 @@ import type {
   InteropReport,
   SemanticImportPreview,
 } from "@/features/bundle/interop.ts";
+import type { AgentConnection, ShowRequest, StudioView } from "@/features/agents/types.ts";
 import { DEFAULT_SETTINGS } from "@/shared/types.ts";
 import { assessAccessHints } from "@/shared/access.ts";
 import { mockAttestationFor } from "@/features/bundle/mockAttestation.ts";
@@ -1087,6 +1088,7 @@ let mockRecents: RecentBundle[] | null = null;
 export function resetBrowserMockForTests(): void {
   mockRecents = null;
   MOCK_GIT_SNAPSHOT = INITIAL_GIT_SNAPSHOT;
+  mockAgentConnection = INITIAL_AGENT_CONNECTION;
 }
 
 async function readRecents(): Promise<RecentBundle[]> {
@@ -1142,6 +1144,79 @@ export async function forgetBundle(root: string): Promise<RecentBundle[]> {
   const next = prev.filter((r) => r.root !== root);
   await writeRecents(next);
   return next;
+}
+
+// --- Agent connection: a local endpoint that the user can turn on ---
+
+const INITIAL_AGENT_CONNECTION: AgentConnection = {
+  enabled: false,
+  port: 47_653,
+  url: "http://127.0.0.1:47653/mcp",
+  token: "3f6c1a9e5b7d4c0288e1f4a2b6d9c753",
+  error: null,
+};
+
+let mockAgentConnection = INITIAL_AGENT_CONNECTION;
+
+export async function readAgentConnection(): Promise<AgentConnection> {
+  if (!isTauri()) return mockAgentConnection;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("agent_connection");
+}
+
+/** Turn the connection on or off, or move it to another port. */
+export async function setAgentConnection(
+  change: { enabled?: boolean; port?: number },
+): Promise<AgentConnection> {
+  if (!isTauri()) {
+    const { enabled, port } = { ...mockAgentConnection, ...change };
+    const url = `http://127.0.0.1:${port}/mcp`;
+    mockAgentConnection = { ...mockAgentConnection, enabled, port, url };
+    return mockAgentConnection;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("set_agent_connection", change);
+}
+
+/** Replace the token. Agents that have the old one lose access. */
+export async function renewAgentToken(): Promise<AgentConnection> {
+  if (!isTauri()) {
+    const token = crypto.randomUUID().replaceAll("-", "");
+    mockAgentConnection = { ...mockAgentConnection, token };
+    return mockAgentConnection;
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AgentConnection>("renew_agent_token");
+}
+
+let viewReports: Promise<void> = Promise.resolve();
+
+/**
+ * Tell Rust what this window shows. Reports go out one after the other, because the
+ * last one counts.
+ */
+export function reportView(view: StudioView): void {
+  if (!isTauri()) return;
+  viewReports = viewReports
+    .then(async () => {
+      const { invoke } = await import("@tauri-apps/api/core");
+      await invoke("report_view", { view });
+    })
+    .catch(() => {
+      /* the next change of the view reports again */
+    });
+}
+
+/** Hear what an agent asks this window to show. */
+export async function onAgentShow(
+  handler: (request: ShowRequest) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  // The event is for one window. The global `listen` hears it in all of them.
+  const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+  return getCurrentWebviewWindow().listen<ShowRequest>("agent-show", (event) => {
+    handler(event.payload);
+  });
 }
 
 // --- Live reload: watch the open folder ---

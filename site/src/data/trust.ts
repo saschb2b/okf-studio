@@ -30,4 +30,10 @@ export const trustClaims: TrustClaim[] = [
     href: routes.git,
     linkLabel: "Git operations",
   },
+  {
+    title: "Decide about agents",
+    body: "An agent on your computer can ask Studio about the open bundle once you allow it in Settings. The connection is off by default and needs a token.",
+    href: routes.review,
+    linkLabel: "What an agent can ask",
+  },
 ];

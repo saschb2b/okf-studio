@@ -3,7 +3,7 @@ type: Design Principle
 title: Design Principles
 description: Local reading, unmodified originals, explicit external activity and keyboard access.
 tags: [product, design, principles]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # Local reading
@@ -17,6 +17,8 @@ Opening a folder never rewrites it. Missing optional fields, unknown types and u
 # Explicit activity
 
 Rust owns filesystem access. A picker grants a folder. A path in a document or a recent entry cannot grant one. Local reading starts no network requests. Remote downloads, Git remote operations and opening external links require a user action. The optional [release check](../ux/settings.md) runs independently of the open bundle.
+
+Studio accepts no connection unless the user turns on the [agent connection](../features/agent-connection.md). It then answers programs on this computer that know a token. It reads the open bundle for them and writes nothing.
 
 [New bundles](../features/create-bundle.md) and [recipient copies](../features/recipient-projections.md) have separate destinations. [Git](../features/integrated-git.md) changes require explicit commands. The [native boundary](../architecture/ipc-and-security.md) describes the checks.
 

@@ -25,6 +25,6 @@ Earlier Debian packages can offer a link to the release page. Installing a Debia
 
 # Retired features
 
-The agent panel, model connections, background routines, reviewed changes and their shortcuts are retired. Unapplied proposals do not change a bundle. Existing local transcripts, installed runtimes and saved credentials are left in place. Studio no longer opens these records or manages them.
+The agent panel, model connections, background routines, reviewed changes and their shortcuts are retired. Unapplied proposals do not change a bundle. Existing local transcripts, installed runtimes and saved credentials are left in place. Studio no longer opens these records or manages them. An agent that runs outside Studio can use the [agent connection](../features/agent-connection.md), which is off until the user turns it on.
 
 Move, retire and automatic link normalization used the same write mechanism. Edits now happen in an external editor. [Live reload](../features/live-reload.md) picks up saved changes, and [validation](../features/validation.md) reports unresolved links.

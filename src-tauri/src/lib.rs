@@ -1,6 +1,7 @@
 //! Tauri layer: thin command/event wrappers over `okf-core`. The frontend never
 //! touches the filesystem; it calls these commands and listens for events.
 
+mod agent_connection;
 mod bundle_create;
 mod bundle_grant;
 mod bundle_interop;
@@ -16,9 +17,10 @@ mod remote;
 mod updater;
 mod watch;
 
+use agent_connection::AgentConnection;
 use okf_core::{Bundle, BundleRoot};
 use std::path::Path;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use watch::WatchState;
 
@@ -650,6 +652,40 @@ fn stop_watch(state: State<'_, WatchState>) {
     watch::stop(state.inner());
 }
 
+#[tauri::command]
+async fn agent_connection(
+    connection: State<'_, AgentConnection>,
+) -> Result<agent_connection::Status, String> {
+    Ok(connection.status().await)
+}
+
+/// Turn the agent connection on or off, or move it to another port.
+#[tauri::command]
+async fn set_agent_connection(
+    connection: State<'_, AgentConnection>,
+    enabled: Option<bool>,
+    port: Option<u16>,
+) -> Result<agent_connection::Status, String> {
+    connection.set(enabled, port).await
+}
+
+#[tauri::command]
+async fn renew_agent_token(
+    connection: State<'_, AgentConnection>,
+) -> Result<agent_connection::Status, String> {
+    connection.renew_token().await
+}
+
+/// Remember what a window shows, for the agent connection.
+#[tauri::command]
+fn report_view(
+    window: WebviewWindow,
+    views: State<'_, agent_connection::Views>,
+    view: agent_connection::View,
+) {
+    views.report(window.label(), view);
+}
+
 /// Diagnostic sink: print a frontend message to the host terminal. The webview
 /// console is invisible in `tauri dev` output, so crash forensics (uncaught
 /// errors, heap samples) route through here.
@@ -756,6 +792,14 @@ pub fn run() {
             );
             app.manage(WatchState::default());
             app.manage(git_watch::GitWatchState::default());
+            app.manage(agent_connection::Views::default());
+            app.manage(AgentConnection::load(app.handle()).map_err(std::io::Error::other)?);
+            {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    handle.state::<AgentConnection>().start().await;
+                });
+            }
 
             // Deep links and CLI requests only enter the bounded preview queue.
             // Filesystem confirmation and activation are separate commands.
@@ -832,6 +876,16 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            let Some(views) = window.try_state::<agent_connection::Views>() else {
+                return;
+            };
+            match event {
+                WindowEvent::Focused(true) => views.focused(window.label()),
+                WindowEvent::Destroyed => views.closed(window.label()),
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             pick_bundle_folder,
             pick_git_repository_folder,
@@ -871,6 +925,10 @@ pub fn run() {
             attest_computation_run,
             start_watch,
             stop_watch,
+            agent_connection,
+            set_agent_connection,
+            renew_agent_token,
+            report_view,
             updater::check_for_update,
             updater::install_update,
             frontend_log

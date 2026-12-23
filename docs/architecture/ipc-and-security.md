@@ -1,9 +1,9 @@
 ---
 type: Reference
 title: IPC and Security
-description: Typed desktop commands, native folder grants, local rendering and explicit file operations.
+description: Typed desktop commands, native folder grants, the local agent endpoint and explicit file operations.
 tags: [architecture, tauri, security, ipc]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # Command and event surface
@@ -25,6 +25,8 @@ The frontend never touches the filesystem directly. It calls a small set of [Rus
 | `okf_ignore_report` | Summarize excluded files for a granted bundle. |
 | `read_declared_computation` / `attest_computation_run` | Inspect a local definition and check a supplied receipt without running it. |
 | `pending_external_entries` / `accept_external_entry` / `dismiss_external_entry` | Preview and resolve [incoming requests](../features/external-entry-points.md). |
+| `agent_connection()` / `set_agent_connection(enabled?, port?)` / `renew_agent_token()` | Read or change the [agent connection](../features/agent-connection.md). Rust keeps the setting in `agent-connection.json` in the app data directory, opens or closes the endpoint to match it, and returns the address, the token and the reason when the port did not open. |
+| `report_view(view)` | Tell Rust which bundle, page and panel the calling window shows. The report stays in memory, and only the tools of the agent connection use it. |
 | `git_repository_snapshot(bundle_root)` / `git_repository_history(bundle_root, skip, limit)` / `git_repository_diff(bundle_root, path, staged, commit)` | Discover only an enclosing repository inside the persisted folder grant, then return bounded status, history, or unified-diff DTOs without absolute paths. |
 | `pick_git_repository_folder(bundle_root)` | When the active bundle's enclosing repository is above its current grant, open a native confirmation at the discovered root and grant only that exact selected folder. The root does not cross IPC before confirmation. |
 | `git_stage_paths(...)` / `git_unstage_paths(...)` / `git_stage_all(...)` / `git_unstage_all(...)` | Mutate the index through validated repository-relative paths and return a fresh snapshot. |
@@ -48,6 +50,7 @@ Commands that open native dialogs run asynchronously so the window continues to 
 | `bundle-changed` | The Concept ID(s) and bundle root affected by a filesystem change. |
 | `git-state-changed` | The exact active bundle root whose repository snapshot may have changed. |
 | `external-entry-requested` | An inert desktop request awaiting confirmation. |
+| `agent-show` | The bundle, page and view that an agent asks one window to show. A window that has moved on to another bundle ignores it. |
 
 # Security model
 
@@ -60,7 +63,8 @@ Studio implements [read-only folder opening and explicit external activity](../p
 - **Scoped bundle mediation.** A Rust-only registry remembers canonical folders chosen in the picker or created by a remote fetch. A scan registers the bundle roots detected inside the grant. Commands require a matching root. A recent entry cannot add a grant. Removing the last inactive recent for a folder revokes its grant and runtime roots.
 - **Git stays inside an explicit folder grant.** The [Integrated Git](git-integration.md) panel begins from an exact detected bundle. It accepts the enclosing work tree only when one persisted grant contains both. A narrower bundle-only grant returns `scopeDenied`. A separate native confirmation can grant only the exact enclosing repository root. Rust invokes Git directly with fixed operations, validated repository-relative paths, and bounded output. Hooks, pagers, external diff programs, optional locks, and interactive prompts stay disabled. Read operations and repository watching are local. Fetch, fast-forward Pull, and Push require their named user action. Git metadata and unconfirmed absolute repository paths never enter the webview.
 - **External requests.** A desktop link can propose a local bundle and concept. A path in a request cannot grant access.
-- **Network access.** Opening local content makes no network request. Fetching a bundle, using a Git remote and following an external link are separate actions. The optional release check runs once after launch in the main window. Studio sends no telemetry.
+- **Agent connection.** The [endpoint](../features/agent-connection.md) exists only while the user has it on. Rust binds it to `127.0.0.1`, so other computers cannot reach it. Every request must carry the token, which Rust compares in constant time. The token file is readable only by its owner on Linux and macOS, and on Windows it lies in the private app data folder. A request with a foreign `Host` is refused, which stops a web page that points its own domain at this computer. A request with an `Origin` is refused as well, because only browsers send one. A tool reads the bundle that a window shows, through the same grant check as every other command. A path that an agent names is looked up in the parsed bundle and never opened. Requests carry no session, so there is none to take over.
+- **Network access.** Opening local content makes no network request. Fetching a bundle, using a Git remote and following an external link are separate actions. The optional release check runs once after launch in the main window. The agent connection only answers requests. Studio sends no telemetry.
 - **Window capabilities.** The webview has store, opener, restart and window permissions. It receives no general filesystem or HTTP capability.
 - **Asset reads are doubly contained.** Two commands read assets: `read_asset` for text and `read_asset_data_url` for images. Both resolve the requested path against the bundle root and canonicalize it, which collapses `..` and symlinks. Both refuse anything that lands outside the root. Both also refuse an extension that is not on a small allowlist (text: `.html`/`.css`/`.svg`; images: `.png`/`.jpg`/`.gif`/`.webp`/`.avif`/`.svg`/…). Neither reads `.md`, which `read_bundle` handles, or any other arbitrary file. So even a hand-crafted bundle linking `../../etc/passwd` from an example reads as a clean miss, not a leak.
 - **Images, and all embedded media, render offline.** The reader renders a body image by **inlining a local bundle file** as a `data:` URL. It calls `read_asset_data_url` and never fetches a URL. A **remote** image does *not* auto-load, because that would be an automatic network call. It degrades to an "open in browser" affordance, like a `resource` link. The render step strips every fetching attribute up front. That covers `<img src>` (to `data-mdsrc`) and `srcset`, plus `src`/`srcset`/`poster` on embedded `<video>`/`<audio>`/`<source>`/`<track>`. Those embedded elements have no offline resolver and render inert. So the webview never even attempts a fetch, whether the media came from markdown syntax or [embedded raw HTML](../features/concept-reader.md). The render step also contains embedded HTML's inline styles. It drops out-of-flow positioning, so bundle content cannot overlay the app's UI.

@@ -12,7 +12,7 @@ How OKF Studio is built. These decisions and contracts are enough to implement a
 
 # Safety and operations
 
-* [IPC and Security](ipc-and-security.md) - Typed desktop commands, native folder grants, local rendering and explicit file operations.
+* [IPC and Security](ipc-and-security.md) - Typed desktop commands, native folder grants, the local agent endpoint and explicit file operations.
 * [Performance and Scale](performance.md) - How bounded scanning and rendering keep the app responsive.
 * [Testing and Dogfooding](testing.md) - How the app checks parsing, reader behavior, accessibility and desktop integration.
 * [Build and Release](build-and-release.md) - How the app is versioned, packaged per OS, released on two of its three platforms, and updated with one disclosed launch check and user-initiated installs.

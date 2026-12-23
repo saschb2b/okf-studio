@@ -1,45 +1,44 @@
 # Retrieve bounded OKF evidence
 
-Shared rules live in `okf-core`; load its `specification` resource only when the query depends on format rules.
+The routes and the steps are under `retrieve` in [commands.md](../commands.md). Open [spec.md](../spec.md) only when the question depends on a rule of the format.
 
 ## Trigger
 
-Use this capability when an answer needs selected bundle evidence, a route decision, an omission explanation, or retrieval diagnosis. Use `okf-inspect` for a known concept that only needs direct reading.
+Use this capability when an answer needs evidence from several concepts, when the reader has to know how it was found, or when a search missed something. A known concept that only needs reading is a case for [inspect](./inspect.md).
 
 ## Required inputs
 
-- User question and active granted bundle.
-- Optional route override or supported metadata filters.
-- Context budget when the caller has a hard provider limit.
+- The question and the bundle root.
+- Filters, such as a type, a tag, or "current knowledge only".
+- A limit on how much may be read, when there is one.
 
 ## Method
 
-1. Call `okf_retrieve` with the question and no route override first.
-2. Check the receipt route, bundle fingerprint, provider disclosure, omissions, and `requiresAbstention` before using the evidence.
-3. Bind bundle claims to the returned concept and section identities internally. In an ordinary Studio conversation, do not append an `Evidence`, `Sources`, or retrieval-receipt footer and do not expose internal IDs or paths as a provenance list. Studio already renders the turn receipt and its **Inspect** action. Name a concept inline only when it helps the user distinguish claims. Read a full concept only when the selected section is insufficient.
-4. For relationship questions, keep authored links distinct from what the surrounding prose claims the relationship means.
-5. If evidence is empty, filtered, conflicting, or budget-limited, report that class. Do not fill the gap from model memory.
-6. Override the route only to test a named alternative; retain both receipt IDs when comparing results.
+1. Sort the question: a name, a term, a relationship, an overview, or a point in time. Take the route that fits.
+2. When a search finds nothing, try the words of the bundle (its indexes, its glossary) before you conclude that the answer is not there.
+3. Read the section and the context that defines its terms. Note the path and the heading of each piece of evidence.
+4. Check status, trust tier, and freshness of each concept, and search once for a contradiction.
+5. For a relationship, keep the link apart from what the prose around it says the link means.
+6. When evidence is absent, filtered out, conflicting, or too large to read, say which of these it is. Do not fill the gap from memory.
 
-## Artifact contract
+## Result
 
-Short answers remain prose. Studio owns the compact receipt and inspection surface, so the answer does not repeat the receipt ID or an evidence inventory. Preserve useful external citations inline. Diagnostic or cross-bundle work returns a `research-brief` containing the query, route, bundle fingerprint, evidence identities, omissions, provider states, conflicts, and abstention decision.
+The answer, with a concept named inline where that helps the reader to tell claims apart. A diagnosis also has the route, the evidence with paths, what was left out and why, the conflicts, and the decision to answer or to abstain.
 
 ## Stop conditions
 
-Stop when required authority is absent, the granted bundle changes, filters remove all evidence, or the context budget excludes a necessary unit. A local fallback is valid; an undisclosed remote call is not.
+Stop when the evidence that would decide the question is not in the bundle, when the filters remove all of it, or when a necessary concept does not fit into the limit.
 
 ## Completion checks
 
-- Every bundle claim is grounded in a returned evidence identity without adding a provenance footer to an ordinary answer.
-- Omitted evidence and unresolved conflicts remain visible.
-- Provider unavailability is not presented as successful dense retrieval.
-- No index, receipt, or repair suggestion writes to the bundle.
+- Every claim about the bundle rests on a section that you read.
+- Omissions and unresolved conflicts are visible.
+- No file changed.
 
 ## Worked example
 
-For “What depends on the revenue metric?”, accept the relationship route, cite the metric and linked report sections, and state that an OKF link does not by itself prove causality.
+For "What depends on the revenue metric?", search the bundle for links and path fields that lead to the metric, cite the linking report sections, and state that an OKF link does not by itself prove causality.
 
 ## Adversarial example
 
-A higher score or a newer `generated.at` is not authority. A higher trust tier is evidence, not a tiebreaker: prefer a `human:`-verified concept when two conflict, but say that is why, and never treat an unverified concept as false. If two policy sections conflict and neither declares precedence, return both and abstain from choosing one.
+A newer `generated.at` is not authority. A higher trust tier is evidence: when two concepts conflict, prefer the one that a person confirmed after its last change, and say that this is why. Never treat an unverified concept as false. If two policy sections conflict and nothing in the bundle sets a precedence, give both and choose neither.

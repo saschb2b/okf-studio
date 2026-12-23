@@ -1,43 +1,44 @@
 # Revise OKF writing without changing meaning
 
-Shared rules live in `okf-core`. Load its `writing` resource before editing and its `specification` or `templates` resource only when structure or conformance is in scope.
+Read [writing.md](../writing.md) before you edit. Open [spec.md](../spec.md) or [templates.md](../templates.md) only when structure or conformance is in scope.
 
 ## Trigger
 
-Use this capability when an existing concept contains the needed knowledge but its prose is indirect, repetitive, vague, or poorly shaped. Use enrichment when the user wants new facts, decisions, citations, or relationships.
+Use this capability when an existing concept contains the needed knowledge but its prose is indirect, repetitive, vague, or poorly shaped. Use [enrich](./enrich.md) when the user wants new facts, decisions, citations, or relationships.
 
 ## Required inputs
 
-- Active bundle fingerprint and exact target concept paths.
-- Reader job and requested writing improvement.
-- Current concept bodies, frontmatter, citations, links, and relevant house-style examples.
+- The concepts to revise.
+- The reader job, and what about the writing should improve.
+- Examples of the house style, when the bundle has one.
 
 ## Method
 
-1. Run `okf_health_summary`, retain its exact bundle fingerprint, and read only the target concepts plus required local examples.
-2. Load `okf-core` `writing`; inventory every claim, qualifier, citation, link, formula, code block, and exact term.
+1. Read the target concepts, and only as much around them as the style needs.
+2. Inventory every claim, qualifier, citation, link, formula, code block, and exact term. The claim ledger in [templates.md](../templates.md) has the form.
 3. Revise structure and prose without adding or removing meaning.
-4. Reconcile the before and after claim inventories and classify each claim.
-5. Return a `writing-revision` artifact, then validate and stage only the accepted concept paths.
+4. Compare the claims before and after, and give each one a status.
+5. Edit the accepted concepts, run the validator, and show the diff with the ledger.
 
-## Artifact contract
+A rewrite of the prose is a change to the content, so it refreshes `generated`, and `generated.by` names who wrote the new sentences. Earlier confirmations then no longer count, and that is right: nobody confirmed the new sentences.
 
-Return a `writing-revision` envelope with reader job, purpose, target paths, findings addressed, source references, and a complete claim ledger. A style-only artifact may contain only `unchanged` and `reworded` claims. Include the exact pre-change bundle fingerprint.
+## Result
+
+The revised concepts, and a ledger in which every claim is `unchanged` or `reworded`.
 
 ## Stop conditions
 
-Stop and route to enrichment when the requested edit needs a new fact, removes a supported claim, resolves a contradiction, or changes a citation target. Stop when the bundle language or house style cannot be determined and the user has not chosen one.
+Stop and continue with [enrich](./enrich.md) when the edit needs a new fact, removes a supported claim, resolves a contradiction, or changes the target of a citation. Stop when neither the bundle nor the user settles the language or the style.
 
 ## Completion checks
 
-- Required facts, numbers, qualifiers, citations, links, formulas, code, and domain terms remain.
+- Facts, numbers, qualifiers, citations, links, formulas, code, and domain terms are all still there.
 - The opening answers the reader job directly.
-- The claim ledger accounts for every before and after claim.
-- The proposal remains unapplied until review.
+- The ledger accounts for every claim before and after.
 
 ## Worked example
 
-Replace a generic feature introduction with the concrete review boundary and the gap it closes while preserving the exact statement that Apply remains a separate user action.
+Replace a generic introduction of a retention job with what it deletes and when, and keep the exact statement that a legal hold stops it.
 
 ## Adversarial example
 

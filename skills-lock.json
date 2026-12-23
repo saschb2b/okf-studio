@@ -1,77 +1,81 @@
 {
-  "version": 1,
   "skills": {
     "agent-browser": {
-      "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/agent-browser/SKILL.md",
-      "computedHash": "ecc7641aea05f85ca3b11e7759d32aaf52fe05946ab4b63739c7bf78a41237a2"
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github"
     },
     "autopilot": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "1180c91366f362b85aeaa6962c257eca4300c28650530088d40fc278ddf9a5ed",
       "skillPath": "skills/productivity/autopilot/SKILL.md",
-      "computedHash": "9900d7f6426fe60c3a007eab206e85830be13fad5d3b30de65f256f65f494683"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "javascript-ecosystem": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "a18b2c3d5ca592e07f375423202af85a9689698a5e2cedb8d35d2c5094687540",
       "skillPath": "skills/engineering/javascript-ecosystem/SKILL.md",
-      "computedHash": "5fcf5ea1a521c8cf811d2b5773d71cc567e4b0eb8fa338650ba06284c0b51359"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "no-slop": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "5f29a3093c13221d6dc44126f20cb9bbca818ad3178ae0cbe9744a971aae7550",
       "skillPath": "skills/productivity/no-slop/SKILL.md",
-      "computedHash": "c5bb6c771cf720da5b074584d06d673af6c4144d37132498ca809f6e1d10dea9"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "odsf": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "commit": "f4dfa32f2635c3caaa3ef30b07bcf6a306696b97",
+      "computedHash": "e4cf6d2877cc11cc0b58b8a79b7b1dcecea8519bda2a101205b519ad0a82f3cb",
+      "installMode": "copy",
       "skillPath": "skills/engineering/odsf/SKILL.md",
-      "computedHash": "70b83b3a68e3418ab9c6f7cd62f3b5169d053c1377144525232557bbebd828a6"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "okf": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "commit": "f4dfa32f2635c3caaa3ef30b07bcf6a306696b97",
+      "computedHash": "e3ae50fd3495fbc66820c7d74ebbb77154db2f76cb0b4f22d9a54dd4a32cda2e",
+      "installMode": "copy",
       "skillPath": "skills/engineering/okf/SKILL.md",
-      "computedHash": "a11f8a06722ab075c9536460023064fd4d7822d0dad7f97558a21035d1be17ef"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "react-compiler": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "18e5cf1e3d4f47cc9d9b7372d1ba62194d16992407f9d9d25d5cc7a1b1bd84fa",
       "skillPath": "skills/engineering/react-compiler/SKILL.md",
-      "computedHash": "48621bb09355cfac1f1cd966500dfce600ed96a6248bc911de9df4508ec8692d"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "react-stinky": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "31047e8926b439966dad8107ae52138e95cd646e7ccf114bc75833c99da604df",
       "skillPath": "skills/engineering/react-stinky/SKILL.md",
-      "computedHash": "421938779db2f941c299f76bf6de6d83716a878229bf0fc3ea4c9d8bcfa3dec5"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "storybook-pentest": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "4b975cafb0a661f43c3dcd3f461d2592a47ecdf33b04d6733488066c924afc58",
       "skillPath": "skills/engineering/storybook-pentest/SKILL.md",
-      "computedHash": "e7ba88d95189d8745f6b31737cdbb4249c06c80cf821df523a71845e3de7a44b"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "tauri-stinky": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/engineering/tauri-stinky/SKILL.md",
-      "computedHash": "7644c21c8af5476da98ab9ea6ca1e3684a4a5e8406763a79d17651d6a1eea4a0"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "theme-colors": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "b40ae5dbac3acd27638d52252c6219ddea2e870c252d92d0ef5f4a96ebba826f",
       "skillPath": "skills/engineering/theme-colors/SKILL.md",
-      "computedHash": "5e48a76b6cb6fd39551f3f2faa4ca24562034898efb8b66e9ca03b6ead8dc90c"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     },
     "visual-consistency": {
-      "source": "saschb2b/skills",
-      "sourceType": "github",
+      "computedHash": "a16cef03705158f8a9b96e3daafa1585aa72f09bbe660132d1ad127cedc26292",
       "skillPath": "skills/engineering/visual-consistency/SKILL.md",
-      "computedHash": "47bec382b97713e6fddb4d2a7ea2e1548b682c1fda6c0caff66341c1632ef6ac"
+      "source": "saschb2b/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

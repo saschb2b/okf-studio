@@ -1,44 +1,46 @@
 # Map change impact
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md) and [commands.md](../commands.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability before renaming, moving, deprecating, or materially changing a concept, field, metric, relationship, or operational instruction.
+Use this capability before you rename, move, deprecate, or materially change a concept, field, metric, relationship, or operational instruction.
 
 ## Required inputs
 
-- Active bundle fingerprint.
-- Stable identity of the proposed change target.
-- Proposed semantic or structural change.
+- The concept that changes, by its path.
+- The proposed change, in meaning or in structure.
 
 ## Method
 
-1. Run `okf_health_summary`, retain its exact bundle fingerprint, then read the target and identify its stable identity.
-2. Call `okf_retrieve` with the relationship route, then traverse explicit inbound and outbound links needed to verify its paths.
-3. Search for textual, schema, formula, and navigation references.
-4. Separate observed dependents from inferred consumers.
-5. Order required follow-up changes without staging them.
+1. Read the target. Its path is its identity: links, path fields, and references from outside the bundle depend on it.
+2. Find the direct dependents: every link and every path field (`resource`, `sources[].resource`, `computation`, `executor.resource`, `attester.resource`, `superseded_by`) that leads to the target. A search for its filename finds both forms of a path.
+3. Follow the dependents one step further where the change reaches them.
+4. Search for mentions without a link: the title, a column, a formula, a term, an index entry.
+5. Separate what you observed from consumers that you only infer.
+6. List the changes that have to follow, in order. Do not make them yet.
 
-## Artifact contract
+OKF Studio can answer steps 2 and 3 through its agent connection ([SKILL.md](../SKILL.md) says how to tell whether it is there).
 
-Return a `change-impact-map` envelope from the shared templates with `target` and `proposed-change` fields, direct dependents, transitive dependents, textual references, inferred risks, affected indexes, and exact bundle fingerprint.
+## Result
+
+The target and the change, the direct dependents, the dependents behind them with the path that leads there, mentions without a link, inferred risks, and the indexes to regenerate.
 
 ## Stop conditions
 
-Stop if the target is ambiguous or the bundle changes during traversal. Stop before editing until the user accepts the impact boundary.
+Stop when the target is ambiguous. Stop before you edit until the user has accepted the extent of the change.
 
 ## Completion checks
 
-- Explicit links and inferred impact are visibly distinct.
-- Operational and navigation dependents are included, not only schemas.
-- Stable identity is preserved unless migration is the stated goal.
-- No change was staged before the map was complete.
+- Links and inferred effects are visibly distinct.
+- Runbooks and indexes are included, not only schemas.
+- A path that disappears has a stub that points to its replacement (the `retire` command).
+- Nothing changed before the map was complete.
 
 ## Worked example
 
-Before renaming `refunded_usd`, include the net-revenue formula and the refund-audit runbook as separate dependents.
+Before renaming `refunded_usd`, name the net-revenue formula and the refund-audit runbook as separate dependents.
 
 ## Adversarial example
 
-A text search with no matches does not prove no consumers exist. Report the inspected surfaces and residual uncertainty.
+A search without matches does not prove that nobody uses the concept. Say where you looked and what you could not see.

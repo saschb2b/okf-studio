@@ -1,123 +1,152 @@
-# OKF v0.2 normative reference
+# OKF v0.3 reference
 
-A faithful, structured distillation of the Open Knowledge Format v0.2 specification. Normative keywords (MUST, MUST NOT, SHOULD, SHOULD NOT, MAY, REQUIRED) carry their RFC 2119 force. Section numbers match the upstream spec so a cross-check lands in the right place. When this snapshot and the [upstream spec](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) disagree, the upstream spec wins.
+A distillation of the Open Knowledge Format v0.3. The section numbers are those of the [specification](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md), so a cross-check lands in the right place. MUST, SHOULD, and MAY carry their RFC 2119 force. Where the two disagree, the specification wins.
 
-OKF represents knowledge as a **bundle** (a self-contained, hierarchical collection of markdown files, and the unit of distribution). Each non-reserved file is a **concept** (one unit of knowledge, which may describe a tangible asset like a table or an API, an abstract idea like a metric or a business process, or anything in between). A concept's identity is its **Concept ID**, its file path within the bundle with the `.md` suffix removed, so `tables/users.md` has Concept ID `tables/users`. There is no central schema registry and no required tooling. If you can read a file you can read OKF, and if you can clone a repo you can ship it.
+OKF represents knowledge as a **bundle**, a directory tree of Markdown files with YAML frontmatter. It has no schema registry, no central authority, and no required tools. If you can read a file you can read OKF, and if you can clone a repository you can ship it.
 
-The format aims to be **readable** by humans without tooling, **parseable** by agents without bespoke SDKs, **diffable** in version control, and **portable** across tools, organizations, and time.
-
-**What v0.2 adds.** v0.1 answered "what does an agent need to know?" v0.2 adds "should the agent believe it, and is it still true?" Provenance, trust, freshness, and verifiable computation become first-class frontmatter rather than prose. Two changes are breaking; everything else is additive. See [section 13](#13-changes-from-v01).
+**If you know an earlier version**, start with [section 13](#13-changes-from-v02). Two rules changed what an existing value means: a path field without a leading `/` counts from the directory of its file, and a confirmation counts only while it is as recent as the content.
 
 ## 1. Motivation
 
-An agent-maintained knowledge corpus fails in ways a human wiki does not. It grows faster than anyone reviews it, its claims carry no visible authority, and a stale definition looks exactly like a current one. v0.2 targets those three failures directly: `sources` says where a claim came from and how credible that origin is, `generated` and `verified` say who wrote it and who has confirmed it, `status` and `stale_after` say whether it is still meant to be used, and the [Attested Computation](#10-attested-computations) type says that a number an agent reports was actually produced by a sanctioned query rather than invented.
+Agents write and maintain a knowledge corpus continuously. A reader of such a corpus has five questions that Markdown alone does not answer, and each one has its fields:
+
+| Question | Name | Fields |
+| --- | --- | --- |
+| What was this made from? | provenance | `sources` |
+| Who wrote it, and who confirmed it? | trust | `generated`, `verified` |
+| Is it still true? | freshness | `stale_after` |
+| Is it the current version? | lifecycle | `status`, `superseded_by` |
+| Was this number made the sanctioned way? | attestation | the type `Attested Computation` |
+
+OKF standardizes this small set of conventions and leaves everything else to the producer. It does not define a taxonomy of types, prescribe storage or serving, replace schemas such as Avro or OpenAPI (it refers to them), or specify how the code of an executor or attester is packaged.
 
 ## 2. Terminology
 
 `Bundle`
-: A self-contained directory of markdown files. The unit of distribution.
+: A self-contained directory tree of knowledge documents. The unit of distribution.
+
+`Bundle root`
+: The top directory. Paths that start with `/` count from it. An `index.md` with frontmatter marks it when the bundle sits inside a larger repository.
 
 `Concept`
-: One non-reserved `.md` file. One unit of knowledge.
+: One Markdown document, one unit of knowledge. It describes an asset (a table, an API), an idea (a metric, a process), or something in between.
 
 `Concept ID`
-: A concept's path within the bundle, without the `.md` suffix.
+: The path of the file in the bundle without `.md`, for example `tables/orders`.
 
-`Reserved filename`
-: `index.md` and `log.md`. Never concept documents.
+`Asset`
+: A file whose name does not end in `.md`, such as an image or attester code. Not a concept.
+
+`Path field`
+: A frontmatter field whose value is a path or a URI (section 6.2).
 
 `Actor`
-: An identity string naming who or what did something. See [section 7](#7-actor-convention).
+: A string that says who or what did something (section 7).
 
-`Producer`
-: Anything that writes a bundle. `Consumer`, anything that reads one.
+`Trust tier`
+: The level that a reader calculates from the current `verified` events (section 5.3).
+
+`Extension key`
+: A frontmatter key that OKF does not define (section 4.1).
+
+`Producer`, `Consumer`
+: Whoever writes a bundle, and whoever reads one: a person, an agent, a UI, an index, a program.
 
 ## 3. Bundle structure
 
 ```
 bundle/
-  index.md                 (optional) directory listing, declares okf_version at the root
-  log.md                   (optional) chronological change history
-  <concept>.md             a concept document
-  <subdir>/
-    index.md
-    <concept>.md
-    <subdir>/...
+  index.md         optional: directory listing, and metadata of the bundle at the root
+  log.md           optional: history of changes
+  <concept>.md     a concept
+  <asset>          optional: an image, code, or another file
+  <directory>/     groups concepts, with its own index.md
 ```
 
-Hierarchy is for human and agent navigation. The real relationship graph is expressed by links (section 6), which cross the hierarchy freely.
+The directories help people and agents to navigate. The relationships between concepts are links (section 6), which cross the directories freely. A bundle ships as a git repository (recommended), an archive, or a directory in a larger repository.
 
-**Reserved filenames.** `index.md` and `log.md` have defined meaning at any level of the hierarchy and **MUST NOT** be used for concept documents.
+### 3.1 Reserved filenames
+
+`index.md` (section 8) and `log.md` (section 9) have their meaning at every level. They are never concepts, whatever frontmatter they contain. OKF has no file for tags: a reader that wants a tag view scans the frontmatter.
+
+### 3.2 Which files are concepts
+
+1. A `.md` file that is not reserved and has frontmatter with a non-empty `type` is a concept.
+2. A `.md` file without frontmatter, or without `type`, is not a concept. Readers skip it. It does not affect conformance, and a validator SHOULD warn about it. A bundle can therefore contain `README.md`, `AGENTS.md`, or `SKILL.md`.
+3. Any other file is an asset. A link or a path field MAY lead to it, and a body MAY embed it as an image.
+4. Files and directories whose names start with `.` are not part of the bundle.
+5. Readers stay under the bundle root and do not follow symbolic links that leave it.
 
 ## 4. Concept documents
 
-A concept document is a YAML frontmatter block (fenced by `---`) followed by a free-form markdown body.
+A concept is a UTF-8 file: a YAML frontmatter block, then a Markdown body. The syntax rules make sure that every tool reads the same values:
 
-### Core frontmatter fields
+- The first line MUST be exactly `---`, and the block ends at the next line that is exactly `---`.
+- The block MUST parse as a YAML 1.2 mapping with the core schema.
+- Producers MUST NOT write a key twice, and SHOULD NOT use custom YAML tags.
+- Producers SHOULD quote values that look like numbers or booleans, for example `okf_version: "0.3"`.
+- A producer that edits a file SHOULD NOT re-serialize values that it did not change.
 
-| Field | Status | Type | Meaning |
-| --- | --- | --- | --- |
-| `type` | REQUIRED | string | The kind of concept. The only always-required key; a concept carrying just `type` is fully conformant. Consumers use it for routing, filtering, and presentation. Values are not registered centrally. Producers **SHOULD** pick descriptive, self-explanatory values, and consumers **MUST** tolerate unknown ones. |
-| `title` | recommended | string | Human-readable display name. If omitted, consumers **MAY** derive one from the filename. |
-| `description` | recommended | string | A single sentence summarizing the concept. Used by index generators, search snippets, and previews. |
-| `resource` | recommended | URI | A URI identifying the underlying asset. Absent for concepts describing abstract ideas rather than physical assets. |
-| `tags` | recommended | list of strings | Short strings for cross-cutting categorization. |
+### 4.1 Frontmatter
 
-The provenance, trust, and lifecycle families (`sources`, `generated`, `verified`, `status`, `stale_after`) are specified in section 5. The attested-computation families (`runtime`, `parameters`, `computation`, `executor`, `attester`) are in section 10.
-
-**Extensions.** Producers **MAY** include any additional keys. Consumers **SHOULD** preserve unknown keys when round-tripping and **SHOULD NOT** reject documents with unrecognized fields. There is no schema to register against, so a producer adds the fields its domain needs and consumers carry them through.
-
-**Tags are first-class, but have no special file.** OKF defines no format for aggregating documents by tag. A consumer that wants a tag-browsing view synthesizes it at consumption time by scanning frontmatter.
-
-### Body conventions
-
-The body is ordinary markdown. Producers **SHOULD** favor structural markdown (headings, lists, tables, fenced code blocks) over freeform prose, because structure is what a consumer can parse and present.
-
-These headings carry **conventional** meaning and **SHOULD** be used when they apply:
-
-| Heading | Purpose |
+| Field | Meaning |
 | --- | --- |
-| `# Schema` | A structured description of the asset's columns or fields, typically a table. |
-| `# Examples` | Concrete usage examples, typically fenced code. |
-| `# Computation` | The sanctioned computation, for [Attested Computation](#10-attested-computations) concepts. |
+| `type` | **Required**, the only field that always is. A short string for the kind of concept, such as `BigQuery Table`, `Metric`, or `Playbook`. There is no registry, and readers MUST accept a type that they do not know. |
+| `title` | The display name. Without it, a reader MAY derive one from the filename. |
+| `description` | One sentence about the concept. Index generators, search results, and previews use it. |
+| `resource` | The URI of the asset that the concept describes. An abstract idea has none. |
+| `tags` | A YAML list of short strings. |
 
-These are conventions, not a template. A concept may have only a body, or other headings entirely.
+Section 5 adds the provenance, trust, and lifecycle families, and section 10 the computation fields.
 
-**`# Citations` is gone.** Provenance moved to the `sources` frontmatter family (section 5.1). This is one of the two breaking changes in v0.2.
+**Extensions.** Producers MAY add keys at any level, also inside a `sources` entry, `generated`, or `executor`. Readers MUST NOT reject a key that they do not know, and a producer that edits a file MUST keep it. Future versions will not define a key that starts with `x-`, so producers SHOULD name their own keys `x-<producer>-<name>`, for example `x-acme-owner`.
+
+### 4.2 Body
+
+The body is CommonMark with GitHub tables and `[^label]` footnotes. Producers SHOULD NOT depend on other extensions. No section is required. Three headings have a conventional meaning: `# Schema` (the columns or fields of an asset), `# Examples` (concrete usage), and `# Computation` (section 10.3).
+
+To attribute one claim, use a footnote whose label is the `id` of a source (section 5.1). Do not write a list of citations in the body.
 
 ## 5. Provenance, trust, and lifecycle
 
-Three families, all optional. A concept with none of them is still conformant and consumable; consumers **MUST NOT** reject it (section 11).
+Every family is optional. An absent family has a meaning too, because it is what tells an unverified concept from a verified one. Readers never reject a concept over it.
 
-### 5.1 `sources`, where the knowledge came from
+**Timestamps.** `generated.at`, `verified[].at`, `stale_after`, `sources[].last_modified`, `usage_window.from`, and `usage_window.to` have one of two forms from RFC 3339:
 
-`sources` records the material a concept derives from, with optional per-source credibility signals.
+| Form | Example | Meaning |
+| --- | --- | --- |
+| Date-time with an offset | `"2026-06-30T14:00:00Z"` | That instant |
+| Date only | `"2026-06-30"` | The start of that day in UTC |
+
+A date-time without an offset is not valid. Producers SHOULD write the date-time form for `generated.at` and `verified[].at`, because readers compare the two. Readers accept quoted strings and native YAML timestamps.
+
+### 5.1 `sources`
 
 ```yaml
 sources:
   - id: ga4-schema
     resource: https://developers.google.com/analytics/bigquery/export-schema
     title: GA4 BigQuery Export schema
-    author: team:ga4-docs
+    author: "team:ga4-docs"
     usage_count: 5000
-    last_modified: 2026-05-30
-usage_window: { from: 2026-06-01, to: 2026-06-30 }
+    last_modified: "2026-05-30T00:00:00Z"
+usage_window: { from: "2026-06-01T00:00:00Z", to: "2026-06-30T00:00:00Z" }
 ```
 
-Per entry:
+| Key | Meaning |
+| --- | --- |
+| `resource` | **Required** in an entry. Something a reader can follow (a URL, or a path in the bundle), or a description of a scope that it cannot, such as `all queries in BigQuery project X`. |
+| `id` | A stable key that footnotes refer to. SHOULD be present when the body cites the source. |
+| `title` | A label for people. |
+| `author` | Who made the source, as an actor. A signal of authority. |
+| `usage_count` | How often `resource` was used during `usage_window`. A signal of life. Compare it by order of magnitude, not as a ranking across kinds of use. |
+| `last_modified` | When the source itself last changed. Not the same as `generated.at`. |
 
-- `resource`. **REQUIRED** within an entry. Either a concrete artifact a consumer can follow (an absolute URL, a bundle-relative path, or a path into a `references/` subdirectory) or a population or scope descriptor it cannot, for example `all queries in BigQuery project X`.
-- `id`. Optional. A stable key used to attribute individual claims. **SHOULD** be present when the body cites the source.
-- `title`. Optional. A human-readable label.
+`usage_window` stands beside `sources` and applies to every count. An entry MAY have its own. OKF stores these signals and no score, because a score is subjective, is not portable, and goes stale.
 
-Credibility signals, all optional:
+Links and path fields also express lineage: when a source is another concept of the bundle, a reader MAY follow the sources of that concept in turn.
 
-- `author`. Who or what produced the source, in the actor convention (section 7). An authority signal.
-- `usage_count`. How often `resource` was exercised (dashboard views, query executions, page reads) over `usage_window`. An adoption and liveness signal.
-- `last_modified`. When the source itself last changed (`YYYY-MM-DD`). A recency signal, distinct from `generated.at`, which records when the *concept* was written.
-- `usage_window`. Written once as a sibling of `sources`, it frames every `usage_count` with a `{ from, to }` date range.
-
-**Attributing one claim.** Use a markdown footnote whose label matches a source `id`:
+**One claim, one source.** The label of the footnote is the join key:
 
 ```markdown
 The `events_` table is sharded daily as `events_YYYYMMDD`.[^ga4-schema]
@@ -125,256 +154,253 @@ The `events_` table is sharded daily as `events_YYYYMMDD`.[^ga4-schema]
 [^ga4-schema]: GA4 BigQuery Export schema
 ```
 
-The label is a join key into `sources`. Consumers resolve attribution by matching the label to an entry's `id`, not by parsing the footnote text, so attributions survive an agent reordering the list.
+Readers match the label to an `id` and do not parse the text of the footnote. A key survives a reordered list, and a position would not.
 
-### 5.2 `generated` and `verified`, who wrote it and who confirmed it
+### 5.2 `generated` and `verified`
 
 ```yaml
-generated: { by: reference_agent/gemini-2.5-pro, at: 2026-06-20T22:53:05Z }
+generated: { by: reference_agent/gemini-2.5-pro, at: "2026-06-20T22:53:05Z" }
 verified:
-  - { by: human:ahormati, at: 2026-06-25T09:00:00Z }
-  - { by: process:finance-nightly, at: 2026-06-26T02:00:00Z }
+  - { by: "human:ahormati", at: "2026-06-25T09:00:00Z" }
+  - { by: "process:finance-nightly", at: "2026-06-26T02:00:00Z" }
 ```
 
-- `generated.by`. **REQUIRED** within `generated`. An actor (section 7).
-- `generated.at`. An ISO 8601 datetime marking the content's last meaningful change. This is what v0.1's `timestamp` becomes.
-- `verified`. A list of verification events, each `{ by, at }`. Multiple entries capture independent checks, for example a human sign-off plus a nightly process. A single verifier **MAY** be written as one `{ by, at }` mapping without the list dash, and consumers **MUST** treat a bare mapping as a one-element list.
+- `generated.by`: **required** in `generated`. The actor that wrote the content.
+- `generated.at`: the last *meaningful* change. Formatting, whitespace, and link repair do not move it.
+- `verified`: a list of events. Each event needs both `by` and `at`, and readers ignore one that lacks either. One event MAY stand alone as a mapping without the list.
 
-Authorship and confirmation are separate on purpose. An agent generated it; a human or a process later confirmed it. Collapsing the two loses the only signal that distinguishes reviewed knowledge from generated knowledge.
+The two are separate because whoever wrote a concept is not necessarily whoever confirmed it.
 
 ### 5.3 Trust tiers
 
-Consumers derive a tier from `verified`, lowest to highest:
+An event is **current** when its `at` is equal to or later than `generated.at`, or when `generated` is absent. Readers MUST calculate the tier only from current events:
 
-| `verified` | Tier |
+| Current events | Tier |
 | --- | --- |
-| absent | **unverified** |
-| present, non-`human:` actors only | **machine-confirmed** |
-| present, includes a `human:<id>` actor | **human-reviewed** |
+| none | **unverified** |
+| from non-`human:` actors only | **machine-confirmed** |
+| at least one from `human:<id>` | **human-reviewed** |
 
-Consumers **SHOULD** derive trust tiers and staleness only from the fields specified here.
+When an agent rewrites a concept after a review, the reviewer did not read the new text, and the concept is unverified until somebody confirms it again. Earlier events stay in the file as history, and readers MAY show them as such. A tier is advice, not access control.
 
-### 5.4 Lifecycle, `status` and `stale_after`
+### 5.4 `status` and `superseded_by`
 
-```yaml
-status: stable          # draft | stable | deprecated
-stale_after: 2026-09-23 # absolute date; stale on or after this day
-```
+- `draft`: not reviewed, possibly incomplete.
+- `stable`: ready to use. An absent `status` means this.
+- `deprecated`: kept for links and history, not current.
 
-- `status`. `draft` (not yet reviewed, possibly incomplete), `stable` (ready for consumption), `deprecated` (kept for links and history, no longer current). Absent means `stable`.
-- `stale_after`. An absolute date (`YYYY-MM-DD`). A concept is stale when `today >= stale_after`. An absolute date rather than a relative TTL keeps staleness a plain date comparison that does not depend on when the concept was read.
+Any other value is not `stable`. Readers that filter for current knowledge leave the concept out and SHOULD show the raw value.
 
-## 6. Cross-linking and paths
+`superseded_by` is one path to the concept that replaces this one. It has a meaning only with `status: deprecated`, and readers that look for current knowledge SHOULD follow it.
 
-Concepts **MAY** link to other concepts using standard markdown links. Two forms:
+To retire a concept, keep the file and set `status: deprecated`, plus `superseded_by` when there is a replacement. To move or rename one, leave a short deprecated concept at the old path that points to the new one, so that links and stored references keep working.
 
-- **Bundle-absolute**, beginning with `/`, interpreted relative to the bundle root, for example `/tables/customers.md`. The **recommended** form, because it is stable when documents move.
-- **Relative**, an ordinary relative path resolved from the linking file's directory.
+### 5.5 `stale_after`
 
-Path-valued frontmatter fields (`sources[].resource`, `computation`, `executor.resource`, `attester.resource`) accept an absolute URL, a bundle-relative path beginning with `/`, or a relative path.
+An absolute instant. A concept is stale when `now >= stale_after`. Stale means "check it again", not "false".
 
-**Link semantics.** A link from concept A to concept B asserts a *relationship*. Which kind (a foreign key, a derivation, a supersedes, a depends-on) is conveyed by the surrounding prose, not by the link. The link is the edge, the prose is the label.
+- Leave the key out when no review date is known. Do not invent one.
+- A value that a reader cannot parse is never fresh.
 
-**Broken links.** A link whose target does not exist in the bundle is not malformed. Consumers **MUST** tolerate broken links.
+## 6. Links and paths
 
-## 7. Actor convention
+Links in a body and path fields in the frontmatter resolve by the same rules:
 
-Fields recording an identity (`generated.by`, `verified[].by`, `sources[].author`) use one convention:
+1. A value with a URI scheme, such as `https:`, is an absolute URL.
+2. A value that starts with `/` counts from the bundle root.
+3. Any other value counts from the directory of the file that contains it.
+
+Both forms inside the bundle are valid, and readers MUST resolve both. The specification recommends neither. A value that leads out of the bundle root is external, and readers MUST NOT read it from the local file system. Values are URI references: percent-encode a space (`my%20concept.md`). Paths are case-sensitive, and two of them SHOULD NOT differ only by case.
+
+### 6.1 Links between concepts
+
+A link from A to B asserts a directed relationship without a type. The text around it says which kind: joins with, depends on, replaces. Only `[text](target)` and reference-style links count. `[[wikilinks]]` do not.
+
+A link refers to a concept when its target, without a `#fragment`, is a concept file. A link to an asset, a directory, or an `index.md` is valid but refers to no concept. Readers MUST accept a broken link. It can stand for knowledge that nobody has written yet.
+
+### 6.2 Path fields
+
+`resource`, `sources[].resource`, `superseded_by`, `computation`, `executor.resource`, and `attester.resource`. A `sources[].resource` that describes a scope is not a path.
+
+In a bundle that declares version 0.2 or earlier, or no version, readers MAY try the bundle root when a value without a leading `/` does not resolve from its file.
+
+### 6.3 `references/`
+
+A conventional directory for copies of external material, run instructions, and code. The name has no other effect.
+
+### 6.4 The bundle graph
+
+The graph has two kinds of directed edges: a link from one concept to another, and a path field that leads to a concept.
+
+## 7. Actors
+
+`generated.by`, `verified[].by`, and `sources[].author` name an actor in one of two forms:
 
 | Form | For | Example |
 | --- | --- | --- |
-| `<producer>/<version>` | agents and tools | `reference_agent/gemini-2.5-pro` |
+| `<producer>/<version>` | an agent or a tool | `reference_agent/gemini-2.5-pro` |
 | `human:<id>` | a person | `human:ahormati` |
+| `team:<id>` | a group of people | `team:finance-fpa` |
 | `process:<id>` | an automated process | `process:finance-nightly` |
 
-Consumers that classify trust key off the `human:` prefix, so producers **MUST** use it for hand-authored or human-confirmed content. The corollary matters more: do not write `human:` for content an agent generated, because that silently inflates the bundle's trust tier.
+Producers MAY use other schemes, and readers MUST accept them as non-human. Only `human:` gives the human-reviewed tier, so producers MUST use it for what a person wrote or confirmed. A `team:` that confirms gives machine-confirmed, because the name does not say who did the check.
 
 ## 8. Index files
 
-An `index.md` **MAY** appear in any directory, including the bundle root. It provides progressive disclosure: a short, curated listing so an agent can decide where to descend without reading every file.
-
-An `index.md` carries **no frontmatter**, with one exception: the bundle-root `index.md` **MAY** carry a frontmatter block, and that is the only place `index.md` frontmatter is permitted. It exists to declare `okf_version` (section 12).
-
-The body is one or more sections, each grouping concepts under a heading, as a bulleted list of links with short descriptions. Entries **SHOULD** carry the description from the linked concept's frontmatter and **MAY** link to subdirectories with a trailing slash:
+An `index.md` MAY be in any directory. It lists the content, so that a reader can decide where to go without opening every file:
 
 ```markdown
 # Tables
-* [Orders](orders.md) - One row per completed customer order.
-* [Customers](customers.md) - One row per customer account.
 
-# Subdirectories
-* [Datasets](datasets/) - Source datasets feeding these tables.
+* [Orders](orders.md) - One row per completed customer order.
+* [Archive](archive/) - Tables that nothing writes to anymore.
 ```
 
-Producers **MAY** generate `index.md` automatically. Consumers **MAY** synthesize one when it is absent.
+Entries SHOULD carry the `description` of the concept. Producers MAY generate the file, and readers MAY build one where it is missing. An index below the root has **no frontmatter**.
+
+### 8.1 Bundle metadata
+
+The `index.md` at the bundle root MAY have frontmatter, and SHOULD exist with an `okf_version`:
+
+```yaml
+okf_version: "0.3"
+title: Acme retail analytics
+description: Tables, metrics, and sanctioned computations for Acme retail. Use it for sales and margin questions.
+license: CC-BY-4.0
+```
+
+- `description`: the scope of the bundle and when to use it. An agent with many bundles selects one by this sentence.
+- `license`: an SPDX expression, or a path to a license file in the bundle.
+
+Extension keys are allowed. A producer that regenerates the root index MUST keep this frontmatter.
 
 ## 9. Log files
 
-A `log.md` **MAY** appear at any level to record that scope's history. It is a flat list of date-grouped entries, newest first, optionally preceded by a single `#` title.
+A `log.md` MAY be at any level and records the history of that scope: entries grouped by date, newest date first, each date a `## YYYY-MM-DD` heading. The bold word at the start of an entry (`**Creation**`, `**Update**`, `**Deprecation**`) is a convention. A log has **no frontmatter**.
 
-Date headings **MUST** use the ISO 8601 `YYYY-MM-DD` form. Entries beneath a date are prose. The leading bold word (`**Creation**`, `**Update**`, `**Deprecation**`) is a convention, not a requirement.
-
-```markdown
-# Directory Update Log
-
-## 2026-05-28
-* **Update**: Added the `loyalty_tier` column to the orders schema.
-
-## 2026-05-22
-* **Creation**: Documented the orders table and its join to customers.
-```
+This skill also treats a log as append-only. That is its own practice, proposed upstream in [knowledge-catalog#188](https://github.com/GoogleCloudPlatform/knowledge-catalog/pull/188), and not a rule of the format. The `log` command in [commands.md](./commands.md) has the details.
 
 ## 10. Attested computations
 
-New in v0.2. A sanctioned computation is a standalone concept of `type: Attested Computation`. It lets a consumer verify that a reported number was produced by the blessed query rather than by an agent writing plausible SQL.
+A concept of the type `Attested Computation` says what a value means and holds the sanctioned way to compute it. A reader can then check that a run used that computation, and not a query that an agent wrote. OKF records the computation and the means to check it. It runs nothing.
 
-One computation, many consumers: the same computation can back a metric, a dashboard concept, and a report, so it is referenced once and reused.
+### 10.1 A concept of its own
 
-```yaml
----
-type: Attested Computation
-title: Revenue for fiscal year
-description: Recognized revenue for a fiscal year, per Finance's definition.
-status: stable
-runtime: bigquery
-parameters:
-  - { name: year, type: integer, required: true }
-computation: references/computations/lib/revenue.sql
-executor:
-  resource: references/skills/run-on-bq.md
-  receipt: [job_id, executed_sql, result]
-attester:
-  resource: references/attesters/revenue.py
-generated: { by: reference_agent/gemini-2.5-pro, at: 2026-06-20T22:53:05Z }
-verified: { by: human:ahormati, at: 2026-06-25T09:00:00Z }
-stale_after: 2026-09-23
-sources:
-  - id: rev-policy
-    resource: https://wiki.acme/finance/revenue-recognition
-    title: Revenue recognition policy
----
-```
+Each computation is one concept, and whatever needs the value links to it. The runtime gives the parameters their meaning, several concepts can use one computation, and each computation has its own confirmations and its own review date.
 
-### 10.1 Contract fields
+### 10.2 Contract fields
 
-- `runtime`. **REQUIRED**. The single field saying how to run the computation, and therefore how the executor and attester interpret it and what `parameters` mean. Example values: `bigquery`, `postgres`, `dbt`, `python`, `Looker`.
-- `parameters`. A list of typed, named holes, each `{ name, type, required }`. Binding semantics follow the runtime.
-- `computation`. Optional path to a file holding the computation, used instead of an inline body fence.
-- `executor`. `resource` names run instructions or code. `receipt` declares the fields a run must return, the evidence the attester inspects, for example a BigQuery `job_id`, the executed SQL, and the result.
-- `attester`. The deterministic check. `resource` names code (**no LLM**) that takes a receipt and returns a verdict.
+| Field | Meaning |
+| --- | --- |
+| `runtime` | **Required** for this type. How to run the computation, and so what the parameters mean: `bigquery`, `postgres`, `dbt`, `python`, `Looker`. |
+| `parameters` | The holes that an agent may fill. Each entry needs `name` and `type`. `required` defaults to `false`. Common types: `string`, `integer`, `number`, `boolean`, `date`, `timestamp`. |
+| `computation` | A path to a file with the computation, instead of a code block in the body. |
+| `executor` | `resource` leads to run instructions or code. `receipt` lists the fields that a run must return as evidence, such as a job ID and the SQL that ran. |
+| `attester` | `resource` leads to deterministic code, no LLM, that takes a receipt and returns a verdict. |
 
-### 10.2 Supplying the computation
+Readers MUST NOT show a value as attested when the concept has no `runtime` or no `attester`.
 
-Two forms. **Inline**, a single fenced code block in the body under `# Computation`, best for a short computation reviewed alongside its contract. **File-based**, set `computation` to a path and omit the body fence, for a long or generated computation already shared with non-OKF tools.
+### 10.3 The computation
 
-The hard constraint: an agent **MAY** only supply *values* for the declared `parameters`. It **MUST NOT** author or edit the computation.
+Give it in one of two ways, never both: **inline**, as exactly one fenced code block in the section with the heading `Computation`, or as a **file** in `computation`. A reader takes the file if the field is present. Otherwise it takes the first code block of the section, at any heading level. If there is neither, the concept is not attestable.
 
-### 10.3 The two checks
+An agent MAY only supply values for the declared `parameters`. It MUST NOT write or edit the computation. The attester binds the computation again on its own and compares the result with what ran.
 
-The attester confirms:
+### 10.4 Concepts that use a computation
 
-- **Provenance.** The computation that ran equals `computation` bound with the claimed parameters, not agent-authored SQL. Compared on canonicalized form.
-- **Fidelity.** The displayed value matches the receipt's authoritative source, re-read by job id rather than taken from the agent's text.
+A metric or an overview stays readable prose and links to one computation for each figure.
 
-### 10.4 Verification is not attestation
+### 10.5 How a reader uses one (informative)
 
-They answer different questions and both are needed.
+1. **Discover** the concept by its type, or by a link.
+2. **Load** the contract and the computation.
+3. **Parameterize** with values for the declared parameters.
+4. **Execute** through the executor, which returns a receipt.
+5. **Attest.** The attester returns `ok` and an optional `reason`. It checks provenance (what ran is the computation bound with these values) and fidelity (the value on display matches the source of the receipt, read again).
+6. **Gate.** Do not show a value whose attestation failed. Warn when the computation is stale.
 
-| | `verified` (5.2) | Attestation (10) |
-| --- | --- | --- |
-| Confirms | The *definition* matches policy | A single *run* produced the values correctly |
-| Cadence | Doc-level, slow | Per-call, at runtime |
-| Stored | In the bundle | Not in the bundle |
+None of this is stored in the bundle.
 
-A concept with a stale definition can still attest cleanly, and a freshly-verified definition still requires attestation on every run.
+### 10.6 Verification and attestation
 
-### 10.5 The consumer workflow
-
-1. **Discover** via `type: Attested Computation`.
-2. **Load** the contract from frontmatter and the computation from the body or the file.
-3. **Parameterize**, the agent supplying only declared parameter values.
-4. **Execute** via the executor, which returns a shaped receipt.
-5. **Attest** by running the attester over the receipt.
-6. **Gate**, refusing a failing attestation and warning when stale.
-
-Consumers **SHOULD** surface, not silently drop, a failing attestation.
+`verified` confirms that the *definition* matches the policy: per document, slow, in the bundle. Attestation confirms that one *run* made the value in the sanctioned way: per call, at runtime, not in the bundle. Each can hold without the other, so OKF needs both.
 
 ## 11. Conformance
 
-A bundle is conformant with OKF v0.2 when all three hold:
+### 11.1 Bundle
 
-1. Every non-reserved `.md` file in the tree contains a parseable YAML frontmatter block.
-2. Every such frontmatter block contains a non-empty `type` field.
-3. Every reserved filename (`index.md`, `log.md`), where present, follows the structure in sections 8 and 9.
+A bundle conforms to v0.3 when:
 
-Everything else is soft guidance. Consumers **MUST NOT** reject a bundle because of:
+1. each frontmatter block in a `.md` file parses as a YAML mapping, and
+2. each `index.md` and `log.md` follows sections 8 and 9.
 
-- Missing optional frontmatter fields.
-- Unknown `type` values.
-- Unknown additional frontmatter keys.
-- Broken cross-links.
-- Missing `index.md` files.
+A `.md` file without `type` does not break conformance. It is not a concept, so its content is invisible to readers.
 
-Consumers additionally **MUST** treat a bare `verified` mapping as a one-element list, **MUST NOT** reject a concept for missing any optional family, and **SHOULD** derive trust tiers and staleness only from the fields specified here while surfacing rather than dropping a failing attestation.
+### 11.2 Readers
 
-A consumer that does not understand the declared version **SHOULD** attempt best-effort consumption rather than refusing the bundle. Producers aim to be precise; consumers aim to be forgiving.
+Readers:
+
+- MUST resolve both forms of links and path fields, and MUST NOT read outside the bundle root.
+- MUST NOT treat `index.md` or `log.md` as concepts.
+- MUST NOT reject a bundle over missing optional fields, unknown types, unknown keys, broken links, or missing indexes.
+- MUST calculate trust tiers only from current events, and SHOULD calculate staleness only from `stale_after`.
+- MUST NOT treat a `stale_after` that does not parse as fresh.
+- MUST NOT show a value as attested without `runtime` and `attester`, and SHOULD show a failed attestation instead of dropping it.
+
+Values of an unexpected shape:
+
+1. Null, an empty string, and an empty list are the same as an absent key.
+2. Where a field is a list (`tags`, `sources`, `verified`, `parameters`), one item counts as a list of one. A scalar `tags` is one tag, not split at commas.
+3. Readers ignore an entry without its required key, and SHOULD warn.
+4. A value outside a vocabulary is kept, and readers MAY warn.
+
+The bundle stays conformant in all four cases.
 
 ## 12. Versioning
 
-This document specifies OKF version **0.2**. Revisions use `<major>.<minor>`:
+Versions are `<major>.<minor>`. Before 1.0, a minor version MAY break something, and its list of changes says what and how to fall back. From 1.0, only a major version can. A bundle declares its version in `okf_version` (section 8.1), and a reader that does not know the version SHOULD do its best and SHOULD NOT refuse.
 
-- A **minor** bump introduces backward-compatible additions, such as new optional fields or conventional headings.
-- A **major** bump may break, such as renaming a required field or changing reserved filenames.
+### 12.1 Earlier versions
 
-A bundle **MAY** declare its target version with `okf_version: "0.2"` in a bundle-root `index.md` frontmatter block, the only place `index.md` frontmatter is permitted.
+For a bundle that declares 0.2 or earlier, or no version, readers MAY resolve a bare path field from the bundle root (section 6.2) and use the v0.1 fallbacks below.
 
-**Deferred to a future revision:** the full runtime protocol (receipt and verdict wire formats), the attester ABI with its portability and sandboxing story, attestation caching, and semantic-layer templates for tools like Looker and dbt. Do not invent these; treat them as open.
+### 12.2 Deferred
 
-## 13. Changes from v0.1
+Wire formats for receipts and verdicts, the interface and the sandbox of an attester, caches of attestations, templates for semantic layers, typed relationships, validity windows, and an event for a refuted claim. Do not invent these as if they were OKF. Extension keys are the place to try one.
 
-**Two breaking changes.**
+## 13. Changes from v0.2
 
-| v0.1 | v0.2 | Consumer fallback |
+Two changes break something:
+
+| v0.2 | v0.3 | Fallback |
 | --- | --- | --- |
-| `timestamp: <ISO 8601>` | `generated: { by, at }` | Consumers **MAY** fall back to a legacy `timestamp` when `generated` is absent |
-| `# Citations` body section | `sources` frontmatter (5.1) | Consumers **SHOULD** read `sources` and **MAY** still parse a legacy `# Citations` list on v0.1 documents |
+| The examples wrote path fields from the bundle root without a `/` | Such a path counts from the directory of its file. Write `/references/x.sql` for the root | Readers MAY try the root in a bundle that declares 0.2 or earlier |
+| Every `verified` event counted for the tier | Only events that are as recent as `generated.at` count | None needed. A tier can only go down |
 
-**Everything else is additive**, all optional: the `sources` credibility signals, `verified` and trust tiers, `status` and `stale_after`, the actor convention, and the `Attested Computation` type with its `runtime`, `parameters`, `computation`, `executor`, and `attester` families. v0.2 also states explicitly that `type` is the only always-required key.
+New and optional: `superseded_by`; `title`, `description`, and `license` for the bundle; and extension keys at every level with the reserved prefix `x-`.
 
-**A v0.1 bundle is consumable by a v0.2 consumer** under those fallbacks, so migration is not urgent. Migrating is still worth doing, because the fields a v0.1 bundle lacks are exactly the ones that let a consumer decide whether to believe it.
+Made precise:
 
-To migrate, see the `migrate` command in [commands.md](./commands.md).
+- A `.md` file without `type` is not a concept, and no longer breaks conformance (3.2).
+- YAML 1.2, exact `---` lines, no duplicate keys (4).
+- A timestamp is a date-time with an offset, or a date that means the start of the day in UTC (5).
+- An unknown `status` is not current (5.4). Stale means "check again" (5.5).
+- The specification no longer recommends `/` links over relative ones (6).
+- A path field that leads to a concept is an edge of the graph (6.4).
+- `team:` is a defined actor scheme, and other schemes are allowed (7).
+- `log.md` has no frontmatter (9).
 
-## Non-goals
+### Changes from v0.1 to v0.2
 
-OKF deliberately does not:
+| v0.1 | Since v0.2 | Fallback |
+| --- | --- | --- |
+| `timestamp` | `generated: { by, at }` | Readers MAY use `timestamp` when `generated` is absent |
+| A `# Citations` section in the body | `sources` in the frontmatter, cited by footnotes | Readers MAY still parse the section |
 
-- Define a fixed taxonomy of concept types. `type` is open by design.
-- Prescribe storage, serving, or query infrastructure. A bundle is just files.
-- Subsume domain-specific schemas. OKF *references* schemas like Avro, Protobuf, and OpenAPI (via `resource` and links) and can describe them in the body; it does not replace them.
-- Specify the runtime protocol behind attested computations (section 12).
-
-## Distribution
-
-A bundle is just a directory, so it ships however files ship: a git repository (the recommended home, since it versions the knowledge alongside the code it describes), a tarball or zip archive, or a subdirectory inside a larger repository.
-
-## Design principles
-
-- **Minimally opinionated.** OKF requires exactly one thing, a `type` per concept. What types exist, what other fields appear, and how the body is organized are left to the producer. The spec defines the interoperability surface, not the content model.
-- **Producer and consumer independence.** The party that writes knowledge is cleanly separated from the party that consumes it. The format is the contract, and the tooling at each end is independently swappable.
-- **Format, not platform.** OKF is never tied to a specific cloud, database, model provider, or agent framework, and never requires a proprietary account or SDK to read, write, or serve. Its value comes from adoption, not ownership.
-- **Trust is data, not tone.** v0.2's addition. Whether to believe a concept is answered by fields a consumer can compute over, not by how confident the prose sounds.
-
-Because a concept is plain markdown plus YAML frontmatter, bundles compose with existing knowledge tools (Obsidian, Notion, MkDocs, Hugo, Jekyll) that already speak that pairing.
-
-## Relationship to other formats
-
-OKF is intentionally close to several established patterns: LLM "wiki" repositories that use markdown plus frontmatter as an agent-readable knowledge base, personal knowledge tools like Obsidian and Notion that use hierarchical markdown with cross-links, and "metadata as code" approaches that store catalog metadata alongside source rather than in a separate registry. OKF differs mainly in being *specified*: it pins down the small set of rules needed for interoperability without dictating tooling. v0.2's provenance and attestation layers move it closer to supply-chain attestation formats in intent, while staying plain markdown.
+The `migrate` command in [commands.md](./commands.md) has the steps for both.
 
 ## Reference implementations
 
-Google ships a producer and a consumer as proofs of concept, plus four browsable sample bundles, in [GoogleCloudPlatform/knowledge-catalog](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf):
+The [repository of the specification](https://github.com/open-knowledge-format/open-knowledge-format) also has a producer agent that documents a BigQuery dataset, a viewer that renders a bundle as an HTML graph, two agent skills (`okf-generate`, `okf-consume`) with a validator in Python, and four sample bundles: GA4, Stack Overflow, Bitcoin, and Acme Retail. Acme Retail is the one to study for attested computations, source signals, and a deprecated metric.
 
-- **Producer**, an enrichment agent (Google ADK plus Gemini) that walks a BigQuery dataset in a metadata pass, then an optional web pass that crawls seed URLs and mints `references/<slug>` concepts.
-- **Consumer**, a single self-contained HTML visualizer that renders any bundle as a force-directed graph with type-colored nodes, cross-link edges, backlinks, search, and type filters.
-- **Sample bundles** under `bundles/`. GA4 e-commerce, Stack Overflow, and Bitcoin were regenerated in v0.2 form; `acme_retail` is new and exercises every v0.2 feature, including sources with credibility signals, a deprecated legacy metric, and BigQuery-backed attested computations with an SQL-equality attester.
+OKF has moved twice. `GoogleCloudPlatform/knowledge-catalog` still holds the v0.2 text and the older discussions, and `GoogleCloudPlatform/open-knowledge-format` came between. Neither is the current specification.

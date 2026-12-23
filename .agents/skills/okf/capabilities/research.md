@@ -1,45 +1,45 @@
 # Research with cited evidence
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md), [commands.md](../commands.md), and [templates.md](../templates.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability when bundle knowledge must be checked, expanded, or reconciled with supplied sources or an explicitly approved network fetch.
+Use this capability when the knowledge of a bundle must be checked, expanded, or reconciled against sources outside it.
 
 ## Required inputs
 
-- Research question and active bundle fingerprint.
-- Allowed source set and network scope.
-- Citation requirements and freshness threshold.
+- The question, and the bundle that it concerns.
+- The sources that may be used, and whether the web is one of them.
+- How recent the evidence has to be.
 
 ## Method
 
-1. Run `okf_retrieve` over the research question, retain its receipt and exact bundle fingerprint, then inspect relevant bundle claims before consulting external evidence.
-2. Search only the approved source scope and prefer primary sources.
-3. Record source identity, retrieval time, and the claim each source supports.
-4. Compare evidence with bundle claims and expose conflicts or uncertainty.
-5. Produce a brief before proposing any enrichment.
-6. Load the shared `writing` resource when research results become concept prose; the brief itself remains evidence-first.
+1. Collect what the bundle says first ([retrieve](./retrieve.md)), with the sources it names.
+2. Search only the agreed sources, and prefer primary ones.
+3. For each source, record what it is, when you read it, and which claim it supports.
+4. Compare the evidence with the claims of the bundle. Show conflicts and uncertainty.
+5. Write the brief before you propose a change to the bundle.
+6. When results become concept prose, continue with [enrich](./enrich.md) and [writing.md](../writing.md).
 
-## Artifact contract
+## Result
 
-Return a `research-brief` envelope from the shared templates with `question` and `conclusion` fields, bundle claims, source inventory, claim-level citations, conflicts, freshness notes, unresolved questions, and exact bundle fingerprint.
+A brief: the question, the conclusion, the claims of the bundle, the evidence with a citation per claim, the conflicts, how fresh the evidence is, and what stays open.
 
 ## Stop conditions
 
-Stop when required evidence is inaccessible, citations cannot be retained, sources disagree without an authority rule, or the request expands beyond approved network scope.
+Stop when required evidence is not accessible, when sources disagree and nothing sets a precedence, or when the question leads beyond the agreed sources.
 
 ## Completion checks
 
-- Every external factual claim has a source reference.
-- Retrieved evidence is distinguished from user-provided and bundle evidence.
-- Stale or secondary evidence is labelled.
-- The brief does not silently mutate the bundle.
+- Every external claim has a source that you opened.
+- Evidence from the web, from the user, and from the bundle can be told apart.
+- Old or secondary evidence is labeled as such.
+- The bundle is unchanged.
 
 ## Worked example
 
-For two revenue definitions, quote the substantive includes-versus-excludes distinction, flag old evidence, and state that ownership remains unresolved.
+For two revenue definitions, quote the difference that matters (one includes refunds, the other does not), flag old evidence, and state that ownership is unresolved.
 
 ## Adversarial example
 
-Example URLs and search snippets are not fetched evidence. Never cite them as if their contents were inspected.
+Example URLs and search snippets are not evidence that you read. Never cite them as if you had opened the page.

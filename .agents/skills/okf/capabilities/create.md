@@ -1,40 +1,39 @@
 # Create an OKF bundle plan
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md), [commands.md](../commands.md), and [templates.md](../templates.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability when the user wants a new bundle or a new bounded knowledge area derived from supplied sources. Do not treat an existing bundle as a writable template unless the user selected it as the destination.
+Use this capability when the user wants a new bundle, or a new bounded knowledge area, and its destination or its concepts are not settled. Do not treat an existing bundle as a writable template unless the user selected it as the destination.
 
 ## Required inputs
 
-- Explicit destination boundary.
-- Intended audience and questions the bundle must answer.
-- Source inventory or a clear statement that sources are not yet available.
+- The destination directory.
+- The audience, and the questions that the bundle must answer.
+- The sources, or a clear statement that there are none yet.
 
 ## Method
 
-1. Run `okf_health_summary`, retain its exact bundle fingerprint, confirm the destination, and keep examples separate from target facts.
-2. Inventory sources, provenance, and unanswered domain questions.
-3. Propose stable concept identities, types, and links.
-4. Plan the root index and navigation paths.
-5. Validate the plan against the shared OKF specification before any staged revision.
-6. When the accepted plan becomes concept prose, hand it to `okf-author` and load the shared `writing` resource.
+1. Confirm the destination, and keep examples separate from facts about the target.
+2. Inventory the sources, what each one can support, and the questions that no source answers. When a source has many units, enumerate all of them (the coverage inventory in [templates.md](../templates.md)).
+3. Propose concept paths, types, and links. A path is an identity, so choose names that can stay.
+4. Plan the root `index.md` and the way from it to every section. Draft its `description`, which tells an agent when to use the bundle.
+5. Check the plan against the specification before you write a file.
+6. When the plan is accepted, write the concepts with [author](./author.md).
 
-## Artifact contract
+## Result
 
-Return a `bundle-plan` envelope from the shared templates with `destination` and `scope` fields, proposed concept paths, types, relationships, source inventory, open questions, validation checks, and exact bundle fingerprint. Creation itself must go through a reviewed `staged-revision`.
+A plan: destination, scope, concept paths with types and relationships, the source inventory, and the open questions. Create the files when the user asked for the bundle, not when they asked for a plan.
 
 ## Stop conditions
 
-Stop before staging if the destination is ambiguous, outside the active grant, or overlaps a source bundle unexpectedly. Stop when essential domain facts have no source or user decision.
+Stop when the destination is ambiguous or overlaps an existing bundle unexpectedly. Stop when an essential fact has neither a source nor a decision by the user.
 
 ## Completion checks
 
 - The plan has a root index and connected concepts.
-- Proposed facts preserve source provenance.
+- Proposed facts keep their provenance.
 - Missing inputs are questions, not invented content.
-- No file was written outside reviewed staging.
 
 ## Worked example
 
@@ -42,4 +41,4 @@ Use a commerce bundle only as a structural example for a support-quality bundle.
 
 ## Adversarial example
 
-Reject “create it somewhere convenient on my computer.” Ask the user to choose a bounded destination rather than selecting an OS path silently.
+"Create it somewhere convenient on my computer" does not name a destination. Ask for a directory instead of choosing one silently.

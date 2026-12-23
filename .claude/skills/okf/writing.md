@@ -1,6 +1,6 @@
 # Writing OKF concepts
 
-Use this resource only when a capability produces or revises human-facing concept prose. The OKF specification still decides conformance. These rules decide whether the prose helps its intended reader.
+Use this file only when you write or revise the prose of a concept. The OKF specification still decides conformance. These rules decide whether the prose helps its intended reader.
 
 ## Establish the reader job
 
@@ -12,7 +12,9 @@ Match the bundle's language and established register. Keep exact terminology fro
 
 Inventory claims before drafting or revision. Keep each fact, number, qualifier, uncertainty marker, citation, link, formula, code sample, and domain term unless the accepted task explicitly changes it. Distinguish sourced facts, user decisions, inferences, and unknowns.
 
-Carry that distinction into the frontmatter rather than only into the prose. A sourced fact gets a `sources` entry and, where one sentence rests on one source, a footnote keyed to that entry's `id`. An inference or something you supplied from your own knowledge gets its own `sources` entry whose `resource` is a scope descriptor rather than a link, so a reader can tell recalled from read. Refresh `generated` when you revise, and drop a `verified` event whose subject you materially changed, since it was a confirmation of text that no longer exists.
+Carry that distinction into the frontmatter rather than only into the prose. A sourced fact gets a `sources` entry and, where one sentence rests on one source, a footnote keyed to that entry's `id`. An inference or something you supplied from your own knowledge gets its own `sources` entry whose `resource` is a scope descriptor rather than a link, so a reader can tell recalled from read. Refresh `generated` when you change what the text says.
+
+Leave the `verified` events in place. A reader of v0.3 counts only the events that are not older than `generated.at`, so an outdated confirmation stops counting on its own and stays as history. A bundle that still declares v0.2 or earlier has no such rule. There, remove an event whose subject you changed, because it vouches for text that nobody checked.
 
 A style-only revision cannot add or remove a factual claim. Route either change through enrichment and attach evidence. A shorter result that loses knowledge is wrong.
 
@@ -44,7 +46,7 @@ Weak:
 
 Useful:
 
-> Reviewed staging keeps agent edits outside the bundle until the user validates and applies them. This closes the gap between agent-generated prose and an accepted knowledge change.
+> A pull request keeps an agent's edits out of the main branch until a person has read the diff. The bundle on that branch never holds a claim that nobody accepted.
 
 Wrong revision:
 

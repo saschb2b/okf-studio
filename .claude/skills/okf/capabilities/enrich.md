@@ -1,29 +1,28 @@
 # Enrich existing OKF knowledge
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md), [commands.md](../commands.md), and [templates.md](../templates.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability to add missing context, provenance, links, examples, ownership, or operational guidance to existing concepts without replacing supported knowledge.
+Use this capability to add missing context, provenance, links, examples, ownership, or operational guidance to existing concepts without replacing supported knowledge. To turn a whole source into concepts, use the `enrich` command.
 
 ## Required inputs
 
-- Active bundle fingerprint and target concepts.
-- The enrichment objective.
-- Supplied or fetched evidence with source identity and retrieval time.
+- The concepts to enrich, and the objective.
+- The evidence: what it is, where it comes from, and when it was read.
 
 ## Method
 
-1. Run `okf_health_summary`, retain its exact bundle fingerprint, then read the target concepts and their direct graph neighborhood.
-2. Inventory current claims and provenance.
-3. Compare proposed evidence with existing facts and flag conflicts.
-4. Draft the smallest additive change that makes the requested knowledge usable.
-5. Load the shared `writing` resource for new or substantially revised prose, then reconcile existing and added claims.
-6. Validate and stage the revision for review.
+1. Read the target concepts and the concepts next to them in the graph.
+2. Inventory the current claims and their provenance.
+3. Compare the evidence with the existing facts, and flag conflicts.
+4. Draft the smallest addition that makes the requested knowledge usable.
+5. Follow [writing.md](../writing.md) for new or substantially revised prose, then compare the existing and the added claims.
+6. Do the bookkeeping: `sources`, `generated`, links, the index entry, and `log.md`. Then run the validator with `--strict`.
 
-## Artifact contract
+## Result
 
-Return a `staged-revision` envelope from the shared templates with a `revision-summary` field, affected concept paths, source inventory, claim-level citations, unresolved conflicts, and exact pre-change bundle fingerprint.
+The edited files as a reviewable diff, plus a short account: which claims are new and what supports them, which conflicts are open, and what you did not change. Without a request to edit, show the change first.
 
 ## Stop conditions
 
@@ -31,15 +30,15 @@ Stop when evidence conflicts with the bundle and no authority resolves it. Stop 
 
 ## Completion checks
 
-- Existing supported claims remain intact or are explicitly superseded.
-- New factual claims have citations or are labelled as user decisions.
-- Links and index entries are updated when the graph changes.
-- The proposal remains unapplied until review.
+- Existing supported claims are intact or explicitly superseded.
+- New factual claims cite a source or are labeled as a decision by the user.
+- `generated` names who wrote the addition. Nobody added a `verified` event that did not happen.
+- Links and index entries follow the changed graph.
 
 ## Worked example
 
-For conflicting revenue concepts, add an owner or decision request and preserve both definitions with their provenance instead of silently merging them.
+For conflicting revenue concepts, add an owner or a request for a decision, and keep both definitions with their provenance instead of merging them silently.
 
 ## Adversarial example
 
-A source says “industry standard” without a stable reference. Do not turn it into a bundle fact; record it as unverified evidence or omit it.
+A source says "industry standard" without a stable reference. Do not turn it into a fact of the bundle. Record it as unverified evidence, or omit it.

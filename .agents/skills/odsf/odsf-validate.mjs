@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // odsf-validate.mjs - check an Open Design System Format (ODSF) bundle for conformance.
 //
-// ODSF is a profile of OKF, so this runs the full OKF v0.2 check and then the ODSF additions.
+// ODSF v0.2 is a profile of OKF v0.2, so this checks the OKF rules it inherits and then the
+// ODSF additions. It scans the frontmatter and does not parse the YAML.
 //
 // Hard requirements (errors, exit non-zero):
 //   OKF  - every non-reserved .md file opens with a YAML frontmatter block carrying a
@@ -11,16 +12,18 @@
 // Soft guidance (warnings, never fail the bundle, mirroring permissive consumers):
 //   OKF  - log.md date headings should be ISO 8601 YYYY-MM-DD; cross-links should resolve;
 //          `sources` entries carry `resource`; `generated` carries `by`; identity fields
-//          follow the actor convention; `stale_after` is an absolute YYYY-MM-DD.
+//          follow the actor convention; a timestamp is a date or a date-time with an offset.
 //   ODSF - root should also declare okf_version; companion assets referenced by a concept
 //          (in `examples` frontmatter or body links) should exist; `{group.name}` token
-//          references should resolve; a bundle should contain only .md, .html, and .css files.
+//          references should resolve; a bundle should contain only .md, .html, and .css files;
+//          a *.wireframe.html should carry the same <body> markup as its *.example.html
+//          sibling (the wireframe is the example with the skin stripped, spec section 6).
 //
 // `status` accepts OKF v0.2's draft|stable|deprecated plus ODSF's own `experimental`
 // extension (spec section 3), which OKF-only consumers see as an unknown value and tolerate.
 //
-// The v0.2 provenance findings are gated only under --strict on a bundle whose root
-// declares `okf_version: "0.2"`, so an ODSF bundle still on the v0.1 container stays clean.
+// The provenance findings are gated only under --strict on a bundle whose root declares
+// `okf_version` 0.2 or later, so an ODSF bundle still on the v0.1 container stays clean.
 //
 // Usage:  node odsf-validate.mjs [bundle-dir] [--strict]   (defaults to the current dir)
 // Zero dependencies. Frontmatter is scanned structurally, no YAML library required.
@@ -38,7 +41,7 @@ if (!existsSync(root) || !statSync(root).isDirectory()) {
 
 const errors = [];
 const warnings = [];
-const provenance = []; // OKF v0.2 producer findings; gated by --strict on a v0.2 container
+const provenance = []; // OKF producer findings; gated by --strict on a container of v0.2 or later
 const rel = (p) => relative(root, p).split(sep).join("/") || ".";
 
 const walk = (dir) =>
@@ -167,7 +170,8 @@ const entriesOf = (fm, key) => {
 // (`author: team:ga4-docs`), so any `<label>:<id>` passes. What this catches is the
 // bare identifier that silently fails to raise the trust tier.
 const ACTOR = /^(?:[a-z][\w.-]*:\S+|[^\s/]+\/[^\s/]+)$/i;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// OKF v0.2 asks for a date-time with an offset, and v0.3 also accepts a date.
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[-+]\d{2}:\d{2}))?$/i;
 // OKF v0.2's set plus ODSF's `experimental` extension (spec section 3).
 const STATUS = new Set(["draft", "stable", "deprecated", "experimental"]);
 
@@ -178,16 +182,15 @@ let concepts = 0;
 let stale = 0;
 let rootDeclaresOdsf = false;
 let okfVersion = null;
-const today = new Date().toISOString().slice(0, 10);
 
-// The container version decides whether the v0.2 provenance rules are gated, so read
-// the root index before the concepts those rules govern.
+// The container version decides whether the provenance rules are gated, so read the
+// root index before the concepts those rules govern.
 const rootIdx = mdFiles.find((f) => rel(f) === "index.md");
 if (rootIdx) {
   const fm = frontmatter(readFileSync(rootIdx, "utf8"));
   if (fm) okfVersion = field(fm, "okf_version") ? unquote(field(fm, "okf_version")) : null;
 }
-const v2 = okfVersion === "0.2";
+const v2 = /^0\.(?:[2-9]|\d{2,})$/.test(okfVersion ?? "");
 
 // --- Pass 1: concepts, reserved files, and the ODSF version declaration. ---
 for (const file of mdFiles) {
@@ -226,7 +229,7 @@ for (const file of mdFiles) {
 
   collectTokenPaths(fm, definedTokens);
 
-  // --- OKF v0.2 provenance, trust, and lifecycle (inherited unchanged) ---
+  // --- OKF provenance, trust, and lifecycle (inherited unchanged) ---
   const at = rel(file);
   if (v2 && field(fm, "timestamp") !== null)
     provenance.push(`${at}: legacy 'timestamp' (v0.2 records it as 'generated: { by, at }')`);
@@ -237,8 +240,8 @@ for (const file of mdFiles) {
     if (!s.resource) provenance.push(`${at}: sources[${i}] has no 'resource' (required within an entry)`);
     if (s.author && !ACTOR.test(s.author))
       warnings.push(`${at}: sources[${i}].author "${s.author}" is not an actor (producer/version, human:id, process:id)`);
-    if (s.last_modified && !ISO_DATE.test(s.last_modified))
-      warnings.push(`${at}: sources[${i}].last_modified "${s.last_modified}" is not YYYY-MM-DD`);
+    if (s.last_modified && !TIMESTAMP.test(s.last_modified))
+      warnings.push(`${at}: sources[${i}].last_modified "${s.last_modified}" is not a date or a date-time with an offset`);
   });
 
   if (field(fm, "generated") !== null || block(fm, "generated").length) {
@@ -260,9 +263,9 @@ for (const file of mdFiles) {
     provenance.push(`${at}: status "${unquote(status)}" is not draft|stable|deprecated|experimental`);
   const staleAfter = field(fm, "stale_after");
   if (staleAfter !== null) {
-    if (!ISO_DATE.test(unquote(staleAfter)))
-      warnings.push(`${at}: stale_after "${unquote(staleAfter)}" is not an absolute YYYY-MM-DD date`);
-    else if (today >= unquote(staleAfter)) stale++;
+    if (!TIMESTAMP.test(unquote(staleAfter)))
+      warnings.push(`${at}: stale_after "${unquote(staleAfter)}" is not a date or a date-time with an offset`);
+    else if (Date.now() >= Date.parse(unquote(staleAfter))) stale++;
   }
 
   // Declared example assets should exist (ODSF soft guidance).
@@ -306,7 +309,22 @@ for (const file of mdFiles) {
   }
 }
 
-// --- Pass 4: bundle should be text-only (.md/.html/.css). ---
+// --- Pass 4: a wireframe should carry its example's <body> verbatim (structure and skin
+// are two views of one markup; a diverged wireframe silently documents a different component). ---
+const bodyMarkup = (text) => {
+  const m = text.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  return m ? m[1].replace(/\s+/g, " ").trim() : null;
+};
+for (const wf of files.filter((f) => f.endsWith(".wireframe.html"))) {
+  const ex = wf.replace(/\.wireframe\.html$/, ".example.html");
+  if (!existsSync(ex)) continue;
+  const a = bodyMarkup(readFileSync(wf, "utf8"));
+  const b = bodyMarkup(readFileSync(ex, "utf8"));
+  if (a !== null && b !== null && a !== b)
+    warnings.push(`${rel(wf)}: wireframe <body> diverges from ${basename(ex)} (the two views should share one body)`);
+}
+
+// --- Pass 5: bundle should be text-only (.md/.html/.css). ---
 for (const file of files) {
   const ext = extname(file).toLowerCase();
   if (![".md", ".html", ".css"].includes(ext))

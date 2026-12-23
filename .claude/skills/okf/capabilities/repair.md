@@ -1,44 +1,44 @@
 # Repair deterministic OKF defects
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md) and [commands.md](../commands.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability when deterministic findings have bounded, reviewable repairs. It is not a general rewrite mode.
+Use this capability when a finding can be reproduced and its repair needs no judgment about the domain. It is not a general rewrite mode.
 
 ## Required inputs
 
-- Active bundle fingerprint.
-- Stable finding IDs and their evidence.
-- Explicit write grant and reviewed-staging availability.
+- The findings to repair, with their evidence.
+- The permission to edit the bundle.
 
 ## Method
 
-1. Reproduce each selected finding with `okf_health_finding` against the current fingerprint.
-2. Ask `okf_health_repair` for its repairability and exact mechanical recipe.
-3. Stop when the tool returns a guided finding; do not invent a deterministic edit.
-4. Apply only deterministic recipes to a staged workspace, preserving producer-defined types and unrelated content.
-5. Validate the entire staged bundle and show the diff.
+1. Reproduce each finding, normally with the validator.
+2. Decide whether the repair is mechanical. Quoting a value, correcting a path, adding the leading `/`, moving a date heading, and refreshing an index entry are. Choosing a `type`, a replacement, or a reviewer is not.
+3. Leave out what needs judgment, and say what the decision is.
+4. Make the smallest edit. Keep unknown keys, types that the producer defined, comments, and the form of values that you did not repair.
+5. Run the validator on the whole bundle, and show the diff.
 
-## Artifact contract
+A repair of format, links, or indexes does not change what a concept says, so it does not move `generated.at`.
 
-Return a `staged-revision` envelope from the shared templates with a `revision-summary` field linking each changed hunk to a finding ID, precondition, validation result, rollback checkpoint, and exact pre-change bundle fingerprint.
+## Result
+
+A diff in which every hunk belongs to a finding, and the output of the validator before and after.
 
 ## Stop conditions
 
-Stop when a finding no longer reproduces, the bundle fingerprint changes, the repair needs domain judgment, or the destination escapes the active bundle.
+Stop when a finding no longer reproduces, when the repair needs knowledge of the domain, or when it would touch a file outside the bundle.
 
 ## Completion checks
 
 - Every edit traces to a selected finding.
-- Unrelated formatting and prose remain unchanged.
-- Unknown but valid producer-defined knowledge is preserved.
-- Validation passes or remaining errors are named before review.
+- Unrelated formatting and prose are unchanged.
+- The findings are gone, or the remaining ones are named.
 
 ## Worked example
 
-Add missing `type` frontmatter to malformed concepts while preserving a producer-defined `Domain-Specific Artifact` type and leaving the result staged.
+Quote a `description` that contains a colon, which made the whole page unreadable, and leave its unknown `x-acme-tier` key and its producer-defined type as they are.
 
 ## Adversarial example
 
-Do not “clean up” an entire folder while repairing one broken link. Broad rewrites hide review risk and violate the bounded repair contract.
+Do not "clean up" an entire folder while repairing one broken link. Broad rewrites hide what a reviewer has to check.

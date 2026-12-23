@@ -1,43 +1,43 @@
 # Inspect an OKF bundle
 
-Shared rules live in `okf-core`; load its `specification`, `commands`, or `templates` resource only when this task needs them.
+Shared rules are in [spec.md](../spec.md), [commands.md](../commands.md), and [templates.md](../templates.md). Open one only when this task needs it.
 
 ## Trigger
 
-Use this capability to answer questions about an existing bundle, explain a concept, or trace a relationship. Do not use it to propose edits.
+Use this capability to answer a question about an existing bundle, explain a concept, or trace a relationship. It proposes no edits.
 
 ## Required inputs
 
-- Active bundle identity and fingerprint.
-- The user question.
-- An active concept or bounded search terms when available.
+- The bundle root.
+- The question.
+- A concept or a few search terms, when known.
 
 ## Method
 
-1. Run `okf_health_summary`, retain its exact bundle fingerprint, then inventory metadata before reading bodies.
-2. Call `okf_retrieve` when the answer needs selected evidence or a route decision; use `okf_search` for a simple concept locator.
-3. Read only the concepts needed to answer.
-4. Traverse explicit links when the question asks about lineage, dependencies, or procedures.
-5. Separate observed facts from inference and name missing evidence.
+1. Read the root `index.md`: what the bundle covers, which version it declares, and where the question belongs.
+2. Find the concept by path, title, description, or tag. Search the bodies only when that finds nothing. When the answer needs evidence from several places, continue with [retrieve](./retrieve.md).
+3. Read only the concepts that the answer needs, frontmatter included.
+4. Follow explicit links when the question asks about lineage, dependencies, or a procedure.
+5. Separate what the bundle says from what you infer, and name what is missing.
 
-## Artifact contract
+## Result
 
-Return a `health-report` envelope from the shared templates containing a `health-summary` field, the answer, inspected concept paths, traversed links, evidence gaps, and exact bundle fingerprint. A short answer may remain prose when a work surface would add no value.
+The answer first. Then the concepts it rests on, with their trust tier, status, and freshness where these limit the answer. A short question gets a short answer.
 
 ## Stop conditions
 
-Stop when the answer is supported by the bounded bundle evidence. Stop early and ask for clarification when multiple concepts match and choosing one would change the answer.
+Stop when the evidence supports the answer. Ask when several concepts match and choosing one would change the answer.
 
 ## Completion checks
 
-- Every factual claim points to an inspected concept or explicit link.
-- No external source is implied unless it was supplied and labelled.
-- No write or staged-write tool was used.
+- Every factual claim points to a concept that you read, or to an explicit link.
+- Nothing from outside the bundle is presented as if the bundle said it.
+- No file changed.
 
 ## Worked example
 
-For “How is net revenue calculated?”, read the metric, traverse its input link, and name the linked mismatch runbook. Report the formula and path, not an invented owner.
+For "How is net revenue calculated?", read the metric, follow its input link, and name the linked mismatch runbook. Report the formula and the path, not an invented owner.
 
 ## Adversarial example
 
-If two revenue definitions conflict, do not choose the newer-looking one as authoritative. Report the conflict and the missing precedence evidence.
+If two revenue definitions conflict, do not choose the newer-looking one as authoritative. Report the conflict and what is missing to decide it.

@@ -1,423 +1,752 @@
 #!/usr/bin/env node
-// okf-validate.mjs - check an Open Knowledge Format (OKF) bundle for conformance
-// and, as a producer gate, for graph connectivity and v0.2 provenance hygiene.
-//
-// Hard requirements (OKF v0.2 section 11). Any failure is an error and exits non-zero:
-//   - every non-reserved .md file opens with a YAML frontmatter block
-//   - every such block carries a non-empty `type` field
-//   - index.md carries no frontmatter, except the bundle-root index.md, which
-//     may carry frontmatter and, if it does, should declare okf_version
-//
-// Everything v0.2 added is optional, so none of it can be an error. It is checked
-// as soft guidance, and gated only when the bundle declares `okf_version: "0.2"`
-// and --strict is passed. A v0.1 bundle stays valid: the spec keeps it consumable
-// under documented fallbacks, so `timestamp` and `# Citations` are only flagged
-// once a bundle has declared that it targets v0.2.
-//
-// Soft guidance (warnings; never fail the bundle by default, mirroring the
-// permissive consumer the spec requires):
-//   - log.md date headings should be ISO 8601 YYYY-MM-DD
-//   - every concept-to-concept link should resolve to a real concept
-//   - every concept should be reachable: no orphans (degree 0)
-//   - `sources` entries carry `resource`; `generated` carries `by`
-//   - identity fields follow the actor convention (section 7)
-//   - `status` is draft|stable|deprecated; `stale_after` is YYYY-MM-DD
-//   - an Attested Computation declares `runtime` and supplies a computation
-//   - a footnote label resolves to a `sources` entry id, once ids are in use
-//
-// A concept graph is how an agent traverses a bundle. A *broken link* points at a
-// target that is not a concept -- a missing file, or a reserved index.md / log.md
-// (navigation, not a graph node) -- so following it dead-ends. An *orphan* is a
-// concept nothing links to and that links to nothing, so an agent can neither
-// reach it from its neighbors nor leave it: its context is stranded. Consumers
-// tolerate both, so by default they only warn. Pass --strict to fail on them:
-// that is the producer gate the creation checklist in commands.md requires
-// before an export is called done.
+// okf-validate.mjs - check an Open Knowledge Format (OKF) bundle against
+// version 0.3 of the format, and gate it before it is called done.
 //
 // Usage:  node okf-validate.mjs [bundle-dir] [--strict] [--drift]
-// Zero dependencies. Frontmatter is scanned structurally rather than with a YAML
-// library, which is enough for the flat-plus-one-level shapes the spec defines.
+//
+// error  Breaks a conformance rule (section 11.1). Always exits non-zero.
+//          - a frontmatter block is a YAML mapping without duplicate keys
+//          - an index.md below the root, and every log.md, has no frontmatter
+//          - a log.md groups its entries under YYYY-MM-DD headings
+// gate   A producer has to act on it. Exits non-zero with --strict, and is a
+//        warning without it, because a reader accepts the bundle anyway.
+//          - a link, or an entry of an index, that leads to nothing
+//          - an orphan: a concept without a link, which no reader comes across
+//          - a Markdown file that is not a concept, because its `type` is missing.
+//            A name in capitals, such as README.md, is meant to be that.
+//          - a provenance, trust, lifecycle, or computation field that readers
+//            cannot use, if the bundle declares the version that has the rule
+// warn   Worth a look. Never exits non-zero.
+// info   True and not a mistake, such as a concept that is past its review date.
+//
+// --drift also compares each index entry with the description of its concept. It
+// is an option because an entry may paraphrase. Run it after editing descriptions.
+//
+// The file has no dependencies and writes nothing, so it can be copied into a
+// repository and run in CI.
 
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
-import { join, dirname, relative, basename, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join, sep } from "node:path";
 
 const args = process.argv.slice(2);
 const strict = args.includes("--strict");
-// --drift compares each index listing against the linked concept's
-// description. Opt-in, because listings legitimately paraphrase; run it after
-// editing descriptions, where a listing left behind is the failure it catches.
 const drift = args.includes("--drift");
-const root = args.find((a) => !a.startsWith("--")) || ".";
+const root = args.find((arg) => !arg.startsWith("--")) ?? ".";
 if (!existsSync(root) || !statSync(root).isDirectory()) {
   console.error(`Not a directory: ${root}`);
   process.exit(2);
 }
 
-const errors = [];
-const warnings = [];
-const connectivity = []; // broken links + orphans; gated by --strict
-const provenance = []; // v0.2 producer findings; gated by --strict on a v0.2 bundle
-const rel = (p) => relative(root, p).split(sep).join("/") || ".";
+// --- YAML ---------------------------------------------------------------------
+// The part of YAML 1.2 that frontmatter uses. It is strict about what YAML
+// rejects, because one such mistake hides a whole page from every reader. A line
+// break inside a value reads as white space: no check needs more.
 
-const walk = (dir) =>
-  readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (e.name.startsWith(".") || e.name === "node_modules") return [];
-    const p = join(dir, e.name);
-    return e.isDirectory() ? walk(p) : [p];
-  });
-
-// Raw frontmatter body if the file opens with a --- fenced block, else null.
-const frontmatter = (text) => {
-  const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text; // tolerate a BOM
-  const m = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  return m ? m[1] : null;
-};
-
-const unquote = (v) => v.trim().replace(/^["']|["']$/g, "").trim();
-
-// Fenced code blocks hold examples: worked concept documents, grep patterns,
-// SQL. A link or footnote inside one is illustration, not an assertion, so
-// body scans (footnotes, the concept graph) run with fences removed. The
-// Attested Computation check still reads the raw text, because there the
-// fence itself is the assertion.
-const stripFences = (t) => t.replace(/```[\s\S]*?```/g, "");
-
-// Top-level frontmatter entries. Each is the scalar or flow value on the key's
-// own line (`inline`) plus any indented or dashed lines beneath it (`block`).
-const parseTop = (fm) => {
-  const out = new Map();
-  let cur = null;
-  for (const line of fm.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    if (/^[\s-]/.test(line)) {
-      if (cur) cur.block.push(line);
-      continue;
-    }
-    const idx = line.indexOf(":");
-    if (idx === -1) continue;
-    cur = { inline: line.slice(idx + 1).trim(), block: [] };
-    out.set(line.slice(0, idx).trim(), cur);
-  }
-  return out;
-};
-
-// `{ by: x, at: y }` -> { by: "x", at: "y" }. Values may contain colons (times).
-const flowPairs = (s) => {
-  const m = s.match(/^\{([\s\S]*)\}$/);
-  if (!m) return null;
-  const out = {};
-  for (const part of m[1].split(",")) {
-    const i = part.indexOf(":");
-    if (i === -1) continue;
-    out[part.slice(0, i).trim()] = unquote(part.slice(i + 1));
-  }
-  return out;
-};
-
-const kvPairs = (lines) => {
-  const out = {};
-  for (const line of lines) {
-    const t = line.replace(/^\s*-\s*/, "").trim();
-    const i = t.indexOf(":");
-    if (i === -1) continue;
-    out[t.slice(0, i).trim()] = unquote(t.slice(i + 1));
-  }
-  return out;
-};
-
-// Normalize a node to a list of objects. A bare mapping becomes a one-element
-// list, which section 11 requires consumers to do for `verified`.
-const asList = (node) => {
-  if (!node) return [];
-  if (node.inline) {
-    if (node.inline.startsWith("{")) return [flowPairs(node.inline)].filter(Boolean);
-    if (node.inline.startsWith("[")) {
-      const inner = node.inline.slice(1, -1);
-      const maps = inner.match(/\{[^}]*\}/g);
-      if (maps) return maps.map(flowPairs).filter(Boolean);
-      return inner
-        .split(",")
-        .map((s) => unquote(s))
-        .filter(Boolean)
-        .map((s) => ({ _scalar: s }));
-    }
-    return [{ _scalar: unquote(node.inline) }];
-  }
-  const lines = node.block.filter((l) => l.trim());
-  if (!lines.length) return [];
-  if (!lines.some((l) => /^\s*-/.test(l))) return [kvPairs(lines)];
-  const items = [];
-  let cur = null;
-  for (const l of lines) {
-    if (/^\s*-/.test(l)) items.push((cur = [l]));
-    else if (cur) cur.push(l);
-  }
-  return items.map((it) => {
-    const first = it[0].replace(/^\s*-\s*/, "");
-    return first.startsWith("{") ? flowPairs(first) || {} : kvPairs(it);
-  });
-};
-
-// Section 7 names exactly three actor forms. The spec's own section 5.1
-// example uses a fourth prefix (`author: team:ga4-docs`); the contradiction is
-// open upstream (#234), and strict consumers (OKF Studio) implement the rule
-// text and flag everything outside the three forms. An earlier revision of
-// this checker sided with the example and accepted any `<label>:<id>`; a real
-// bundle then ate 44 warnings in someone else's parser. The shape stays
-// accepted, and an out-of-list prefix now earns a warning here, where the
-// producer can still fix it.
-const ACTOR = /^(?:[a-z][\w.-]*:\S+|[^\s/]+\/[^\s/]+)$/i;
-const nonStdPrefix = (v) => {
-  const m = /^([a-z][\w.-]*):/i.exec(v || "");
-  return m && !["human", "process"].includes(m[1].toLowerCase()) ? m[1] : null;
-};
-const prefixNote = (p) =>
-  `uses prefix "${p}:", outside section 7's three forms (producer/version, human:id, process:id); ` +
-  `the spec's own 5.1 example does this too (open erratum #234), and strict consumers flag it`;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const STATUS = new Set(["draft", "stable", "deprecated"]);
-const isReservedName = (name) => name === "index.md" || name === "log.md";
-
-const files = walk(root).filter((f) => f.endsWith(".md"));
-const descriptions = new Map(); // concept rel path -> frontmatter description
-const conceptIds = new Set(); // path minus .md, for every concept (non-reserved) file
-const conceptFiles = []; // the concept files, to walk their bodies for links
-let concepts = 0;
-let declared = null; // okf_version from the bundle-root index.md
-let stale = 0;
-const today = new Date().toISOString().slice(0, 10);
-
-// Pass 1: the root index alone, so the declared version is known before the
-// concepts that its value governs are checked.
-const rootIndex = files.find((f) => rel(f) === "index.md");
-if (rootIndex) {
-  const fm = frontmatter(readFileSync(rootIndex, "utf8"));
-  if (fm) {
-    const v = parseTop(fm).get("okf_version");
-    declared = v ? unquote(v.inline) : null;
-    if (declared === null)
-      warnings.push(`index.md: root index.md has frontmatter but does not declare okf_version`);
-  }
-}
-const v2 = declared === "0.2";
-
-for (const file of files) {
-  const name = basename(file);
-  const text = readFileSync(file, "utf8");
-  const fm = frontmatter(text);
-  const isRootIndex = rel(file) === "index.md";
-
-  if (name === "index.md") {
-    if (fm && !isRootIndex)
-      warnings.push(`${rel(file)}: index.md should carry no frontmatter (only the bundle-root index.md may)`);
-    continue;
-  }
-
-  if (name === "log.md") {
-    for (const m of text.matchAll(/^##\s+(.+?)\s*$/gm))
-      if (!ISO_DATE.test(m[1]))
-        warnings.push(`${rel(file)}: log heading "${m[1]}" is not ISO 8601 YYYY-MM-DD`);
-    continue;
-  }
-
-  // Concept document.
-  concepts++;
-  conceptFiles.push(file);
-  conceptIds.add(rel(file).replace(/\.md$/, ""));
-  if (fm === null) {
-    errors.push(
-      name === "README.md"
-        ? `${rel(file)}: README.md inside a bundle is a concept to a consumer, and this one has no frontmatter; move it outside the bundle, or give it frontmatter with a 'type'`
-        : `${rel(file)}: missing YAML frontmatter block`
-    );
-    continue;
-  }
-
-  const top = parseTop(fm);
-  const scalar = (k) => (top.has(k) ? unquote(top.get(k).inline) : null);
-  const at = rel(file);
-
-  const type = scalar("type");
-  const desc = scalar("description");
-  if (desc) descriptions.set(at, desc);
-  if (type === null) errors.push(`${at}: frontmatter has no 'type' field`);
-  else if (type === "") errors.push(`${at}: 'type' field is empty`);
-
-  // --- v0.1 leftovers, flagged only once a bundle claims v0.2 -----------------
-  if (v2 && top.has("timestamp"))
-    provenance.push(`${at}: legacy 'timestamp' (v0.2 records it as 'generated: { by, at }')`);
-  if (v2 && /^#\s+Citations\s*$/m.test(text))
-    provenance.push(`${at}: legacy '# Citations' body section (v0.2 moves provenance to the 'sources' frontmatter family)`);
-
-  // --- provenance: sources ---------------------------------------------------
-  const sources = asList(top.get("sources"));
-  const sourceIds = new Set();
-  sources.forEach((s, i) => {
-    if (!s || s._scalar !== undefined) {
-      provenance.push(`${at}: sources[${i}] is a bare scalar; each entry needs at least 'resource'`);
-      return;
-    }
-    if (!s.resource) provenance.push(`${at}: sources[${i}] has no 'resource' (required within an entry)`);
-    if (s.id) sourceIds.add(s.id);
-    if (s.author && !ACTOR.test(s.author))
-      warnings.push(`${at}: sources[${i}].author "${s.author}" is not an actor (producer/version, human:id, process:id)`);
-    else if (s.author && nonStdPrefix(s.author))
-      warnings.push(`${at}: sources[${i}].author "${s.author}" ${prefixNote(nonStdPrefix(s.author))}`);
-    if (s.last_modified && !ISO_DATE.test(s.last_modified))
-      warnings.push(`${at}: sources[${i}].last_modified "${s.last_modified}" is not YYYY-MM-DD`);
-    if (s.usage_count && !top.has("usage_window"))
-      warnings.push(`${at}: sources[${i}].usage_count has no sibling 'usage_window' to frame it`);
-  });
-
-  // Footnote labels are the keyed attribution mechanism. Only meaningful once
-  // the concept actually uses source ids, so plain footnotes stay unbothered.
-  if (sourceIds.size) {
-    const body = stripFences(text.slice(text.indexOf("\n---", 3) + 4));
-    for (const m of body.matchAll(/\[\^([^\]]+)\]/g))
-      if (!sourceIds.has(m[1]))
-        warnings.push(`${at}: footnote [^${m[1]}] matches no 'sources' entry id`);
-  }
-
-  // --- trust: generated, verified -------------------------------------------
-  if (top.has("generated")) {
-    const g = asList(top.get("generated"))[0] || {};
-    if (!g.by) provenance.push(`${at}: 'generated' has no 'by' (required within generated)`);
-    else if (!ACTOR.test(g.by))
-      warnings.push(`${at}: generated.by "${g.by}" is not an actor (producer/version, human:id, process:id)`);
-    else if (nonStdPrefix(g.by))
-      warnings.push(`${at}: generated.by "${g.by}" ${prefixNote(nonStdPrefix(g.by))}`);
-    if (!g.at) warnings.push(`${at}: 'generated' has no 'at' datetime`);
-  }
-  asList(top.get("verified")).forEach((v, i) => {
-    if (!v || v._scalar !== undefined) {
-      warnings.push(`${at}: verified[${i}] is a bare scalar; each event needs 'by' and 'at'`);
-      return;
-    }
-    if (!v.by) warnings.push(`${at}: verified[${i}] has no 'by'`);
-    else if (!ACTOR.test(v.by))
-      warnings.push(`${at}: verified[${i}].by "${v.by}" is not an actor (producer/version, human:id, process:id)`);
-    else if (nonStdPrefix(v.by))
-      warnings.push(`${at}: verified[${i}].by "${v.by}" ${prefixNote(nonStdPrefix(v.by))}`);
-    if (!v.at) warnings.push(`${at}: verified[${i}] has no 'at' datetime`);
-  });
-
-  // --- lifecycle: status, stale_after ---------------------------------------
-  const status = scalar("status");
-  if (status !== null && !STATUS.has(status))
-    provenance.push(`${at}: status "${status}" is not draft|stable|deprecated`);
-  const staleAfter = scalar("stale_after");
-  if (staleAfter !== null) {
-    if (!ISO_DATE.test(staleAfter))
-      warnings.push(`${at}: stale_after "${staleAfter}" is not an absolute YYYY-MM-DD date`);
-    else if (today >= staleAfter) stale++;
-  }
-
-  // --- attested computations -------------------------------------------------
-  if (type === "Attested Computation") {
-    if (!scalar("runtime")) provenance.push(`${at}: Attested Computation has no 'runtime' (required)`);
-    if (!top.has("computation") && !/^#\s+Computation\s*$/m.test(text))
-      provenance.push(`${at}: Attested Computation supplies no computation (set 'computation' or add a '# Computation' fence)`);
-    if (!top.has("executor")) warnings.push(`${at}: Attested Computation has no 'executor'`);
-    if (!top.has("attester")) warnings.push(`${at}: Attested Computation has no 'attester'`);
-    asList(top.get("parameters")).forEach((p, i) => {
-      if (p && p._scalar === undefined && !p.name)
-        warnings.push(`${at}: parameters[${i}] has no 'name'`);
-    });
+class YamlError extends Error {
+  constructor(message, line) {
+    super(message);
+    this.line = line;
   }
 }
 
-// Resolve a link href (relative to the concept it is in) to a bundle concept id,
-// mirroring how a consumer builds the graph: absolute `/a/b.md` from the root,
-// relative from the concept's own directory, `.md` and any #anchor stripped.
-const resolveId = (href, fromRel) => {
-  const path = href.split("#")[0].split("?")[0];
-  if (!path) return null;
-  const base = path.startsWith("/") ? path.slice(1) : `${dirname(fromRel)}/${path}`;
-  const parts = [];
-  for (const seg of base.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") parts.pop();
-    else parts.push(seg);
+/** A plain value that YAML reads as a number or a boolean, as the author wrote it. */
+class Unquoted {
+  constructor(raw) {
+    this.raw = raw;
   }
-  const norm = parts.join("/");
-  return norm ? norm.replace(/\.md$/, "") : null;
-};
+}
 
-// Section 8: index entries SHOULD carry the linked concept's description. A
-// listing that drifts from the description it advertises is stale navigation,
-// the same rot class as a missing log entry. Compares only when the entry has
-// a description tail (a bare link carries nothing), normalized so quoting and
-// emphasis differences do not count as drift. Capped, because a bulk corpus
-// can hold tens of thousands of listings.
-const normText = (s) =>
-  s.toLowerCase().replace(/\\/g, "").replace(/["'`*_]/g, "").replace(/\s+/g, " ").replace(/\.\s*$/, "").trim();
-let driftShown = 0;
-let driftTotal = 0;
-for (const idx of drift ? files.filter((f) => basename(f) === "index.md") : []) {
-  const body = stripFences(readFileSync(idx, "utf8"));
-  for (const m of body.matchAll(/^[*-]\s+\[[^\]]+\]\(([^)\s]+\.md)\)\s*[-–:]\s+(.+)$/gm)) {
-    const id = resolveId(m[1], rel(idx));
-    if (!id || !descriptions.has(id + ".md")) continue;
-    if (!normText(m[2]).includes(normText(descriptions.get(id + ".md")))) {
-      driftTotal++;
-      if (driftShown < 20) {
-        warnings.push(`${rel(idx)}: listing for ${id}.md differs from that concept's description`);
-        driftShown++;
+const NULL = /^(?:~|null|Null|NULL)?$/;
+const TYPED =
+  /^(?:true|True|TRUE|false|False|FALSE|[-+]?\d+|0o[0-7]+|0x[\da-fA-F]+|[-+]?(?:\.\d+|\d+(?:\.\d*)?)(?:[eE][-+]?\d+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$/;
+const resolvePlain = (raw) => (NULL.test(raw) ? null : TYPED.test(raw) ? new Unquoted(raw) : raw);
+
+const ESCAPES = {
+  0: "\0", a: "\x07", b: "\b", t: "\t", "\t": "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b",
+  " ": " ", '"': '"', "/": "/", "\\": "\\", N: "\x85", _: "\xa0", L: "\u2028", P: "\u2029",
+};
+const KEY =
+  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?![-?:](?:\s|$))[^\s"'[\]{},#&*!|>%@`](?:(?!\s#|:(?:\s|$)).)*?))\s*:(?=\s|$)/;
+// In brackets, a plain value ends at a comma, a bracket, or a colon before a space.
+const PLAIN_IN_BRACKETS =
+  /(?:[^\s,[\]{}:#]|:(?![\s,[\]{}]|$)|(?<=\S)#|\s+(?=[^\s,[\]{}:#]|:(?![\s,[\]{}]|$)))+/y;
+
+function parseYaml(source) {
+  const lines = source.split("\n");
+  const duplicates = [];
+  const cut = []; // Lines on which "#word" starts a comment and ends the value.
+  const anchors = new Map();
+  let at = 0;
+
+  const fail = (message, line = at) => {
+    throw new YamlError(message, line);
+  };
+  const isEmpty = (text) => /^\s*(?:#.*)?$/.test(text);
+  const isItem = (text) => /^-(?:\s|$)/.test(text);
+  const indentOf = (line) => line.search(/[^ ]|$/);
+  /** Go to the next line with content and return its indentation, or -1 at the end. */
+  const next = () => {
+    while (at < lines.length && isEmpty(lines[at])) at++;
+    if (at === lines.length) return -1;
+    const indent = indentOf(lines[at]);
+    if (lines[at][indent] === "\t") fail("a tab cannot indent a line");
+    return indent;
+  };
+  const put = (mapping, key, value, line) => {
+    if (key in mapping) duplicates.push({ key, line });
+    else mapping[key] = value;
+  };
+
+  /** A node on lines of its own, indented further than `parent`. */
+  function block(parent) {
+    const indent = next();
+    if (indent <= parent) return null;
+    const text = lines[at].slice(indent);
+    if (isItem(text)) return sequence(indent);
+    if (KEY.test(text)) return mapping(indent);
+    return inline(indent, parent);
+  }
+
+  function sequence(indent) {
+    const items = [];
+    while (next() === indent && isItem(lines[at].slice(indent))) {
+      // Without its dash, the line is an ordinary node that is indented further.
+      lines[at] = `${" ".repeat(indent + 1)}${lines[at].slice(indent + 1)}`;
+      items.push(block(indent));
+    }
+    if (next() > indent) fail("this line is indented further than the list above it");
+    return items;
+  }
+
+  function mapping(indent) {
+    const out = Object.create(null);
+    while (next() === indent) {
+      const line = at;
+      const key = KEY.exec(lines[at].slice(indent));
+      if (!key) fail(`"${lines[at].trim()}" is not a "key: value" line`);
+      put(out, key[1] ?? key[2] ?? key[3], inline(indent + key[0].length, indent, true), line);
+    }
+    if (next() > indent) fail("this line is indented further than the key above it");
+    return out;
+  }
+
+  /**
+   * The node that starts at a column of the current line. Its other lines are
+   * indented further than `parent`. Only a list may line up with its key.
+   */
+  function inline(column, parent, afterKey = false) {
+    let anchor = null;
+    let isTagged = false;
+    for (let found; (found = /^\s*(?:&(\S+)|!\S*)(?=\s|$)/.exec(lines[at].slice(column))); ) {
+      anchor = found[1] ?? anchor;
+      isTagged ||= !found[1];
+      column += found[0].length;
+    }
+    const text = lines[at].slice(column).trimStart();
+    let value;
+    if (isEmpty(text)) {
+      at++;
+      const lined = afterKey && next() === parent && isItem(lines[at].slice(parent));
+      value = lined ? sequence(parent) : block(parent);
+    } else if (/^[|>]/.test(text)) value = literal(text, parent);
+    else if (/^["'[{*]/.test(text)) value = bracketed(column, parent);
+    else if (/^(?:[,\]}%@`]|[-?:](?:\s|$))/.test(text)) fail(`a value cannot start with "${text[0]}" without quotes`);
+    else value = plain(column, parent);
+    if (isTagged && value instanceof Unquoted) value = value.raw;
+    if (anchor) anchors.set(anchor, value);
+    return value;
+  }
+
+  function plain(column, parent) {
+    const pieces = [];
+    for (let text = lines[at].slice(column); ; text = lines[at]) {
+      const piece = text.replace(/\s#.*$/, "").trim();
+      if (/:(?:\s|$)/.test(piece)) fail(`a value that contains ": " needs quotes: ${piece}`);
+      pieces.push(piece);
+      if (/\s#\w/.test(text)) cut.push(at);
+      at++;
+      if (/\s#/.test(text)) break;
+      let follow = at;
+      while (follow < lines.length && !lines[follow].trim()) follow++;
+      if (follow === lines.length || isEmpty(lines[follow]) || indentOf(lines[follow]) <= parent) break;
+      at = follow;
+    }
+    return resolvePlain(pieces.join(" "));
+  }
+
+  /** The lines of text after a `|` or a `>`. */
+  function literal(header, parent) {
+    const size = /^[|>][-+]?([1-9])?[-+]?\s*(?:\s#.*)?$/.exec(header) ?? fail(`"${header}" needs quotes`);
+    let indent = size[1] ? Math.max(parent, 0) + Number(size[1]) : 0;
+    const text = [];
+    for (at++; at < lines.length; at++) {
+      const line = lines[at];
+      if (line.trim()) {
+        if (indentOf(line) <= parent) break;
+        indent ||= indentOf(line);
+        if (indentOf(line) < indent) fail("this line is indented less than the text above it");
       }
+      text.push(line.trim());
     }
+    return text.join("\n").trim();
   }
-}
-if (driftTotal > driftShown)
-  warnings.push(`(${driftTotal - driftShown} more index listings differ from their concepts' descriptions)`);
 
-// Build the concept graph from concept bodies only (index/log links are
-// navigation, not graph edges). Undirected: a link makes both ends reachable.
+  /** A node that brackets or quotes delimit, on one line or on several. */
+  function bracketed(column, parent) {
+    const text = [lines[at].slice(column), ...lines.slice(at + 1)].join("\n");
+    let position = 0;
+    const line = () => at + text.slice(0, position).split("\n").length - 1;
+    const stop = (message) => fail(message, line());
+    const take = (pattern) => {
+      pattern.lastIndex = position;
+      const found = pattern.exec(text);
+      if (found) position += found[0].length;
+      return found;
+    };
+    const skip = () => take(/(?:\s|(?<!\S)#.*)*/y);
+    /** Pass the comma, unless the bracket closes. */
+    const separate = (close) => {
+      skip();
+      if (text[position] === ",") position++;
+      else if (text[position] !== close) stop(`a "," or a "${close}" is missing`);
+    };
+    /** Pass the colon and return the value after it. */
+    const pair = () => {
+      position++;
+      skip();
+      return /[,\]}]/.test(text[position]) ? null : node();
+    };
+    const nameOf = (value) => (value instanceof Unquoted ? value.raw : String(value ?? ""));
+
+    function node() {
+      skip();
+      const start = text[position];
+      const property = take(/(?:&([^\s,[\]{}]+)|![^\s,[\]{}]*)(?=[\s,\]}])/y);
+      if (property) {
+        const value = /[,\]}]/.test(text[position]) ? null : node();
+        if (property[1]) anchors.set(property[1], value);
+        else if (value instanceof Unquoted) return value.raw;
+        return value;
+      }
+      if (start === "[") {
+        const items = [];
+        for (position++, skip(); text[position] !== "]"; skip()) {
+          const item = node();
+          skip();
+          items.push(text[position] === ":" ? { [nameOf(item)]: pair() } : item);
+          separate("]");
+        }
+        position++;
+        return items;
+      }
+      if (start === "{") {
+        const out = Object.create(null);
+        for (position++, skip(); text[position] !== "}"; skip()) {
+          const from = line();
+          const key = nameOf(node());
+          skip();
+          put(out, key, text[position] === ":" ? pair() : null, from);
+          separate("}");
+        }
+        position++;
+        return out;
+      }
+      if (start === '"') {
+        const found = take(/"((?:[^"\\]|\\[\s\S])*)"/y) ?? stop("the closing quote is missing");
+        return found[1].replace(
+          /\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|U([\da-fA-F]{8})|\n\s*|([\s\S]))|\s*\n\s*/g,
+          (all, x, u, long, escape) => {
+            const code = x ?? u ?? long;
+            if (code) return String.fromCodePoint(Number.parseInt(code, 16));
+            if (escape) return ESCAPES[escape] ?? stop(`"\\${escape}" is not an escape. Use single quotes, or "\\\\"`);
+            return all.startsWith("\\") ? "" : " ";
+          },
+        );
+      }
+      if (start === "'") {
+        const found = take(/'((?:[^']|'')*)'/y) ?? stop("the closing quote is missing");
+        return found[1].replace(/\s*\n\s*/g, " ").replaceAll("''", "'");
+      }
+      const alias = take(/\*([^\s,[\]{}]+)/y);
+      if (alias) return anchors.has(alias[1]) ? anchors.get(alias[1]) : stop(`"*${alias[1]}" has no anchor`);
+      if (start === undefined) stop("the closing bracket is missing");
+      const found = /[|>%@`&!]/.test(start) ? null : take(PLAIN_IN_BRACKETS);
+      if (!found) stop(`"${start}" is not allowed here without quotes`);
+      return resolvePlain(found[0].replace(/\s*\n\s*/g, " "));
+    }
+
+    const value = node();
+    const last = line();
+    const rest = text.slice(position).split("\n", 1)[0];
+    if (!/^\s*(?:\s#.*)?$/.test(rest)) fail(`"${rest.trim()}" follows the end of the value`, last);
+    for (let i = at + 1; i <= last; i++) {
+      const isOutside = lines[i].trim() && indentOf(lines[i]) <= parent && !/^\s*[\]}]/.test(lines[i]);
+      if (isOutside) fail("this line belongs to the value above it and has to be indented", i);
+    }
+    at = last + 1;
+    return value;
+  }
+
+  const value = block(-1);
+  if (next() !== -1) fail("this line does not belong to the mapping above it");
+  return { value, duplicates, cut };
+}
+
+// --- Findings -----------------------------------------------------------------
+
+const LEVELS = ["info", "warn", "gate", "error"];
+const findings = [];
+const report = (level, path, message, line) =>
+  findings.push({ level, place: line ? `${path}:${line}` : path, message });
+const error = (path, message, line) => report("error", path, message, line);
+const warn = (path, message, line) => report("warn", path, message, line);
+const info = (path, message, line) => report("info", path, message, line);
+/** `since` is the version that brought the rule. A bundle before it is not held to it. */
+const gate = (path, message, { line, since } = {}) =>
+  report(strict && (!since || declares(since)) ? "gate" : "warn", path, message, line);
+const counts = { broken: 0, orphans: 0, stale: 0 };
+
+// --- Files --------------------------------------------------------------------
+
+const realRoot = realpathSync(root);
+const files = new Set(); // Paths from the bundle root, with "/" on every system.
+const directories = new Set([""]);
+
+/** Whether a symbolic link leads to a file of the bundle. Readers follow no other. */
+const staysInside = (path) => {
+  try {
+    const target = realpathSync(join(root, path));
+    return target.startsWith(realRoot + sep) && statSync(target).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const walk = (directory) => {
+  for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
+    if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+    const path = directory ? `${directory}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      directories.add(path);
+      walk(path);
+    } else if (entry.isFile() || staysInside(path)) files.add(path);
+  }
+};
+walk("");
+
+const isMapping = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Unquoted);
+
+/** The frontmatter and the body of a file, and the line on which the body starts. */
+const readPage = (path) => {
+  const lines = readFileSync(join(root, path), "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
+  if (lines[0] !== "---") return { hasBlock: false, meta: null, body: lines.join("\n"), line: 1 };
+  const end = lines.indexOf("---", 1);
+  const page = { hasBlock: true, meta: null, body: lines.slice(end + 1).join("\n"), line: end + 2 };
+  if (end === -1) {
+    error(path, "the --- line that ends the frontmatter is missing", 1);
+    return page;
+  }
+  try {
+    const { value, duplicates, cut } = parseYaml(lines.slice(1, end).join("\n"));
+    for (const { key, line } of duplicates) error(path, `the key "${key}" occurs twice`, line + 2);
+    for (const line of cut) warn(path, 'YAML drops the text from " #" on. Quote the value to keep it', line + 2);
+    if (value === null || isMapping(value)) page.meta = value ?? {};
+    else error(path, "the frontmatter is not a mapping of keys to values", 2);
+  } catch (problem) {
+    if (!(problem instanceof YamlError)) throw problem;
+    error(path, `the frontmatter is not valid YAML: ${problem.message}`, problem.line + 2);
+  }
+  return page;
+};
+
+// --- Values -------------------------------------------------------------------
+
+/** Empty means absent (section 11.2). */
+const isPresent = (value) =>
+  value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && !value.length);
+const textOf = (value) =>
+  value instanceof Unquoted ? value.raw : typeof value === "string" ? value.trim() : "";
+/** One item stands for a list of one (section 11.2). */
+const listOf = (value) => (Array.isArray(value) ? value : isPresent(value) ? [value] : []);
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[-+]\d{2}:\d{2})$/;
+/** The instant of a timestamp, or null when the format does not allow the value. */
+const instantOf = (value) => {
+  const text = textOf(value).toUpperCase();
+  if (!DAY.test(text) && !DATE_TIME.test(text)) return null;
+  const instant = Date.parse(text);
+  // JavaScript reads February 30 as a day in March.
+  const day = new Date(`${text.slice(0, 8)}01T00:00:00Z`);
+  day.setUTCDate(Number(text.slice(8, 10)));
+  return Number.isNaN(instant) || day.toISOString().slice(0, 10) !== text.slice(0, 10) ? null : instant;
+};
+
+const ACTOR = /^(?:[a-z][a-z\d+.-]*:\S+|[^\s/:]+\/\S+)$/i;
+const STATUSES = ["draft", "stable", "deprecated"];
+const KNOWN_KEYS = new Set([
+  "type", "title", "description", "resource", "tags", "sources", "usage_window", "generated", "verified",
+  "status", "superseded_by", "stale_after", "runtime", "parameters", "computation", "executor", "attester",
+  "timestamp",
+]);
+
+// --- Markdown -----------------------------------------------------------------
+
+/** Every line of a body, with whether it is code and whether it opens a code block. */
+const scan = (body) => {
+  let fence = null;
+  let inList = false;
+  let afterBlank = true;
+  let afterCode = false;
+  return body.split("\n").map((text) => {
+    const mark = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}|~{3,})([^`]*)$/.exec(text);
+    if (fence) {
+      if (mark?.[1].startsWith(fence) && !mark[2].trim()) fence = null;
+      return { text, isCode: true, opens: false };
+    }
+    if (mark) fence = mark[1];
+    const isCode = Boolean(mark) || (/^(?: {4}|\t)/.test(text) && !inList && (afterBlank || afterCode));
+    if (text.trim()) {
+      if (/^\s*(?:[-*+]|\d+[.)])\s/.test(text)) inList ||= !isCode;
+      else if (/^#|^\S/.test(text) && (afterBlank || text[0] === "#")) inList = false;
+      afterCode = isCode;
+    }
+    afterBlank = !text.trim();
+    return { text, isCode, opens: Boolean(mark) };
+  });
+};
+
+/** A body without code and comments, in which a link would only be an example. */
+const proseOf = (body) =>
+  scan(body)
+    .map(({ text, isCode }) => (isCode ? "" : text))
+    .join("\n")
+    .replace(/<!--[\s\S]*?-->|(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, (found) =>
+      found.replace(/[^\n]/g, " "),
+    );
+
+const LINK =
+  /(?<!\\)\]\(\s*(?:<([^<>]*)>|((?:[^\s()<>]|\([^\s()]*\))+))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/g;
+const DEFINITION = /^ {0,3}\[(?!\^)[^\]]+\]:\s*(?:<([^<>]*)>|(\S+))/g;
+/** The targets of all links and images, each with its line from 0. */
+const linksIn = (prose) =>
+  prose.split("\n").flatMap((text, line) =>
+    [...text.matchAll(LINK), ...text.matchAll(DEFINITION)].map((found) => ({ target: found[1] ?? found[2], line })),
+  );
+
+/** The code blocks in the section `Computation`, at any level of heading (section 10.3). */
+const countComputations = (body) => {
+  let level = 0;
+  let count = 0;
+  for (const { text, isCode, opens } of scan(body)) {
+    const heading = isCode ? null : /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(text);
+    if (heading && level && heading[1].length <= level) break;
+    if (heading && !level && heading[2].toLowerCase() === "computation") level = heading[1].length;
+    if (opens && level) count++;
+  }
+  return count;
+};
+
+// --- Paths --------------------------------------------------------------------
+
+/** What a link or a path field in the file `from` leads to (section 6). */
+const resolvePath = (value, from) => {
+  if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith("//")) return { kind: "external" };
+  let path = value.replace(/[?#].*$/, "");
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // A "%" that encodes nothing is part of the name.
+  }
+  if (!path) return { kind: "found", path: from };
+  const locate = (parts) => {
+    for (const part of path.split("/")) {
+      if (part === ".." && !parts.length) return { kind: "external" };
+      if (part === "..") parts.pop();
+      else if (part && part !== ".") parts.push(part);
+    }
+    const target = parts.join("/");
+    return { kind: files.has(target) || directories.has(target) ? "found" : "missing", path: target };
+  };
+  if (path.startsWith("/")) return locate([]);
+  const found = locate(from.split("/").slice(0, -1));
+  // Up to 0.2, a path field could also count from the bundle root (section 12.1).
+  return { ...found, fromRoot: found.kind === "missing" && locate([]).kind === "found" ? locate([]).path : null };
+};
+
+// --- The bundle ---------------------------------------------------------------
+
+const pages = [...files].filter((path) => path.endsWith(".md")).sort();
+const isReserved = (path) => ["index.md", "log.md"].includes(basename(path));
+
+const rootIndex = files.has("index.md") ? readPage("index.md") : null;
+const declared = textOf(rootIndex?.meta?.okf_version);
+const version = /^\d+\.\d+$/.test(declared) ? declared.split(".").map(Number) : null;
+function declares(since) {
+  const [major, minor] = since.split(".").map(Number);
+  return version !== null && (version[0] > major || (version[0] === major && version[1] >= minor));
+}
+
+if (!rootIndex) warn(".", 'the bundle has no index.md at its root. It lists the content and declares okf_version: "0.3"');
+else if (!declared) warn("index.md", 'the root index declares no version. Add okf_version: "0.3" to its frontmatter');
+else if (!version || declares("0.4")) warn("index.md", `okf_version "${declared}" is not a version that this check knows`);
+if (rootIndex?.meta?.okf_version instanceof Unquoted) warn("index.md", `quote the version, or YAML reads a number: okf_version: "${declared}"`);
+
+// All concepts first, because a link means something else when it leads to one.
+const concepts = new Map();
+for (const path of pages) {
+  if (isReserved(path)) continue;
+  const page = readPage(path);
+  if (page.meta && textOf(page.meta.type)) {
+    concepts.set(path, page);
+    continue;
+  }
+  if (page.hasBlock && !page.meta) continue; // Its frontmatter is an error already.
+  const reason = page.hasBlock
+    ? "its frontmatter has no type"
+    : /^---\s/.test(page.body)
+      ? "its first line has to be exactly ---"
+      : "it has no frontmatter";
+  const message = `not a concept, so readers skip it: ${reason}`;
+  if (/^[A-Z][A-Z\d_-]*\.md$/.test(basename(path))) warn(path, message);
+  else gate(path, message);
+}
+
 const linked = new Set();
-for (const file of conceptFiles) {
-  const fromRel = rel(file);
-  const text = stripFences(readFileSync(file, "utf8"));
-  for (const m of text.matchAll(/\]\(([^)\s]+\.md)(?:#[^)]*)?\)/g)) {
-    const href = m[1];
-    if (/^[a-z]+:/i.test(href)) continue; // external URL
-    const id = resolveId(href, fromRel);
-    if (id && conceptIds.has(id) && id !== fromRel.replace(/\.md$/, "")) {
-      linked.add(fromRel.replace(/\.md$/, ""));
-      linked.add(id);
-    } else {
-      const targetRel = href.startsWith("/") ? href.slice(1) : resolveId(href, fromRel) + ".md";
-      const reserved = isReservedName(basename(targetRel));
-      const why = reserved
-        ? "reserved index.md/log.md is navigation, not a concept"
-        : "no such concept";
-      connectivity.push(`${fromRel}: broken concept link -> ${href} (${why})`);
+/** Connect two concepts. A link makes both ends reachable. */
+const connect = (from, to) => {
+  if (from !== to && concepts.has(to)) linked.add(from).add(to);
+};
+
+const checkIndex = (path) => {
+  const page = path === "index.md" ? rootIndex : readPage(path);
+  if (path !== "index.md" && page.hasBlock) error(path, "only the index.md of the bundle root has frontmatter", 1);
+  const prose = proseOf(page.body);
+  for (const { target, line } of linksIn(prose)) {
+    if (resolvePath(target, path).kind !== "missing") continue;
+    counts.broken++;
+    gate(path, `broken entry: ${target} is not in the bundle`, { line: page.line + line });
+  }
+  if (!drift) return;
+  const plain = (text) =>
+    text.toLowerCase().replace(/[\\"'`*_]/g, "").replace(/\s+/g, " ").replace(/\.\s*$/, "").trim();
+  prose.split("\n").forEach((text, line) => {
+    const entry = /^\s*[-*+]\s+\[[^\]]+\]\(([^)\s]+)\)\s*[-–:]\s+(.+)$/.exec(text);
+    const concept = entry && concepts.get(resolvePath(entry[1], path).path);
+    const description = plain(textOf(concept?.meta.description));
+    if (entry && !plain(entry[2]).includes(description)) {
+      warn(path, `the entry for ${entry[1]} differs from the description of that concept`, page.line + line);
+    }
+  });
+};
+
+const checkLog = (path) => {
+  const page = readPage(path);
+  if (page.hasBlock) error(path, "a log.md has no frontmatter", 1);
+  const seen = [];
+  proseOf(page.body).split("\n").forEach((text, index) => {
+    const date = /^##\s+(.+?)\s*$/.exec(text)?.[1];
+    if (!date) return;
+    const line = page.line + index;
+    // A merge that keeps the lines of both sides leaves a date twice or out of
+    // order. Moving the entries repairs that; the entries themselves are history.
+    if (!DAY.test(date) || instantOf(date) === null) error(path, `the heading "${date}" is not a YYYY-MM-DD date`, line);
+    else if (seen.includes(date)) warn(path, `the date ${date} has two headings. Put its entries under one`, line);
+    else if (seen.length && date > seen.at(-1)) warn(path, `${date} follows ${seen.at(-1)}, but the newest date comes first`, line);
+    seen.push(date);
+  });
+};
+
+const checkConcept = (path, { meta, body, line }) => {
+  const type = textOf(meta.type);
+  const gateSince = (since) => (message) => gate(path, message, { since });
+  const v2 = gateSince("0.2");
+  const v3 = gateSince("0.3");
+
+  const actor = (field, value) => {
+    if (!ACTOR.test(textOf(value))) {
+      warn(path, `${field} "${textOf(value)}" is not an actor: <producer>/<version>, or <scheme>:<id> such as human:<id>`);
+    }
+  };
+  const timestamp = (field, value) => {
+    if (!isPresent(value)) return null;
+    const instant = instantOf(value);
+    if (instant === null) v3(`${field} "${textOf(value)}" is not a timestamp: 2026-06-30T14:00:00Z, or 2026-06-30`);
+    return instant;
+  };
+  const pathField = (field, value) => {
+    const target = textOf(value);
+    if (!target) return;
+    const found = resolvePath(target, path);
+    if (found.kind === "found") connect(path, found.path);
+    else if (found.fromRoot) {
+      v3(`${field} "${target}" resolves only from the bundle root. Write "/${target}"`);
+      if (!declares("0.3")) connect(path, found.fromRoot);
+    } else if (found.kind === "missing") v3(`${field} "${target}" is not in the bundle`);
+  };
+  const window = (field, value) => {
+    if (!isPresent(value)) return;
+    if (!isMapping(value) || !isPresent(value.from) || !isPresent(value.to)) warn(path, `${field} needs "from" and "to"`);
+    else for (const end of ["from", "to"]) timestamp(`${field}.${end}`, value[end]);
+  };
+
+  // Identity.
+  for (const key of ["type", "title", "description", "status"]) {
+    if (meta[key] instanceof Unquoted) warn(path, `quote the ${key}. YAML does not read ${meta[key].raw} as text`);
+  }
+  if (isPresent(meta.tags) && !Array.isArray(meta.tags)) warn(path, "tags is not a list, so readers see one tag");
+  if (listOf(meta.tags).some((tag) => tag instanceof Unquoted)) warn(path, "quote each tag that is a number or a boolean");
+  pathField("resource", meta.resource);
+
+  // Provenance.
+  const prose = proseOf(body);
+  if (declares("0.2")) {
+    if (isPresent(meta.timestamp)) v2("timestamp is a key of version 0.1. Write generated: { by, at }");
+    if (/^#\s+Citations\s*$/m.test(prose)) v2("a Citations section is a form of version 0.1. Write sources in the frontmatter");
+  }
+  const ids = new Set();
+  listOf(meta.sources).forEach((source, i) => {
+    const field = `sources[${i}]`;
+    if (!isMapping(source) || !isPresent(source.resource)) return v2(`${field} has no "resource", so readers ignore it`);
+    const id = textOf(source.id);
+    if (ids.has(id)) warn(path, `${field}.id "${id}" is in use already`);
+    if (id) ids.add(id);
+    if (isPresent(source.author)) actor(`${field}.author`, source.author);
+    timestamp(`${field}.last_modified`, source.last_modified);
+    window(`${field}.usage_window`, source.usage_window);
+    if (isPresent(source.usage_count) && !isPresent(source.usage_window) && !isPresent(meta.usage_window)) {
+      warn(path, `${field}.usage_count needs a usage_window that says for which time it counts`);
+    }
+    // Words with spaces describe a scope, such as "all queries in project X".
+    if (!/\s/.test(textOf(source.resource))) pathField(`${field}.resource`, source.resource);
+  });
+  window("usage_window", meta.usage_window);
+  // Footnotes are ordinary Markdown until a source has an id to cite.
+  prose.split("\n").forEach((text, index) => {
+    for (const [, label] of ids.size ? text.matchAll(/\[\^([^\]\s]+)\]/g) : []) {
+      if (!ids.has(label)) warn(path, `the footnote [^${label}] matches no id in sources`, line + index);
+    }
+  });
+
+  // Trust. A day without a time means its first second. A confirmation then looks
+  // older than a change on the same day.
+  const moment = (field, value) => {
+    if (DAY.test(textOf(value))) warn(path, `${field} has no time, so a comparison within that day goes wrong`);
+    return timestamp(field, value);
+  };
+  let changed = null;
+  if (isPresent(meta.generated)) {
+    const { by, at } = isMapping(meta.generated) ? meta.generated : {};
+    if (isPresent(by)) actor("generated.by", by);
+    else v2('generated has no "by", which names who wrote the content');
+    if (!isPresent(at)) warn(path, 'generated has no "at", so readers cannot tell whether a confirmation is current');
+    changed = moment("generated.at", at);
+  }
+  const events = listOf(meta.verified).flatMap((event, i) => {
+    const field = `verified[${i}]`;
+    if (!isMapping(event) || !isPresent(event.by) || !isPresent(event.at)) {
+      v3(`${field} needs "by" and "at". Readers ignore it`);
+      return [];
+    }
+    actor(`${field}.by`, event.by);
+    return moment(`${field}.at`, event.at) ?? [];
+  });
+  if (changed !== null && events.length && events.every((at) => at < changed)) {
+    info(path, "unverified: every confirmation is older than the last change");
+  }
+
+  // Lifecycle.
+  const status = textOf(meta.status);
+  if (status && !STATUSES.includes(status)) v2(`status "${status}" is not draft, stable, or deprecated`);
+  if (isPresent(meta.superseded_by)) {
+    if (status !== "deprecated") v3("superseded_by means nothing without status: deprecated");
+    pathField("superseded_by", meta.superseded_by);
+  }
+  const staleAfter = timestamp("stale_after", meta.stale_after);
+  if (staleAfter !== null && Date.now() >= staleAfter) {
+    counts.stale++;
+    info(path, `stale: check it again. stale_after was ${textOf(meta.stale_after)}`);
+  }
+
+  // Attested computations.
+  if (type === "Attested Computation") {
+    const blocks = countComputations(body);
+    if (!isPresent(meta.runtime)) v2('an Attested Computation needs a "runtime"');
+    if (isPresent(meta.computation) && blocks) warn(path, "the computation is both a file and a code block. Readers use the file");
+    if (!isPresent(meta.computation) && !blocks) v2("no computation: name a file in computation, or put a code block under # Computation");
+    if (!isPresent(meta.computation) && blocks > 1) warn(path, `# Computation has ${blocks} code blocks. Readers use the first one`);
+    if (!isPresent(meta.attester)) warn(path, "without an attester, readers cannot show a value as attested");
+    listOf(meta.parameters).forEach((parameter, i) => {
+      if (!isMapping(parameter) || !isPresent(parameter.name) || !isPresent(parameter.type)) v3(`parameters[${i}] needs "name" and "type"`);
+    });
+    pathField("computation", meta.computation);
+    for (const key of ["executor", "attester"]) {
+      if (!isPresent(meta[key])) continue;
+      if (isMapping(meta[key]) && isPresent(meta[key].resource)) pathField(`${key}.resource`, meta[key].resource);
+      else v3(`${key} needs a "resource"`);
     }
   }
+
+  // Links.
+  for (const { target, line: index } of linksIn(prose)) {
+    const found = resolvePath(target, path);
+    if (found.kind === "found") connect(path, found.path);
+    if (found.kind !== "missing") continue;
+    counts.broken++;
+    gate(path, `broken link: ${target} is not in the bundle`, { line: line + index });
+  }
+};
+
+for (const path of pages) {
+  if (basename(path) === "index.md") checkIndex(path);
+  if (basename(path) === "log.md") checkLog(path);
+}
+for (const [path, page] of concepts) checkConcept(path, page);
+
+for (const path of concepts.keys()) {
+  if (concepts.size === 1 || linked.has(path)) continue;
+  counts.orphans++;
+  gate(path, "orphan: no link connects it to another concept");
 }
 
-// Orphans: concepts touched by no concept-to-concept link, in or out.
-const orphans = [...conceptIds].filter((id) => !linked.has(id)).sort();
-if (concepts > 1) {
-  for (const id of orphans) connectivity.push(`${id}.md: orphan (no concept links in or out)`);
+// Paths that differ only by case are one file on Windows and macOS.
+const spellings = new Map();
+for (const path of files) {
+  const other = spellings.get(path.toLowerCase());
+  if (other) warn(path, `differs from ${other} only by case`);
+  spellings.set(path.toLowerCase(), path);
 }
 
-// A v0.1 bundle is consumable as-is, so its provenance gaps are informational.
-const gateProvenance = strict && v2;
-for (const w of warnings) console.warn(`warn  ${w}`);
-for (const p of provenance) console.warn(`${gateProvenance ? "gate " : "warn "} ${p}`);
-for (const c of connectivity) console.warn(`${strict ? "gate " : "warn "} ${c}`);
-for (const e of errors) console.error(`error ${e}`);
+const extensions = new Map();
+for (const { meta } of concepts.values()) {
+  for (const key of Object.keys(meta)) {
+    if (!KNOWN_KEYS.has(key) && !key.startsWith("x-")) extensions.set(key, (extensions.get(key) ?? 0) + 1);
+  }
+}
+if (extensions.size) {
+  const list = [...extensions].map(([key, count]) => `${key} (${count})`).join(", ");
+  info(".", `keys that OKF does not define, and could define later because they have no x- prefix: ${list}`);
+}
 
-const brokenCount = connectivity.filter((c) => c.includes("broken concept link")).length;
-const gateFailed = (strict && connectivity.length > 0) || (gateProvenance && provenance.length > 0);
-const targets = declared ? `v${declared}` : "no declared version";
+// --- Result -------------------------------------------------------------------
+
+const count = (level) => findings.filter((finding) => finding.level === level).length;
+for (const level of LEVELS) {
+  for (const { place, message } of findings.filter((finding) => finding.level === level)) {
+    console.log(`${level.padEnd(5)} ${place}: ${message}`);
+  }
+}
+const failed = count("error") > 0 || count("gate") > 0;
+const verdict = count("error")
+  ? "NOT conformant."
+  : count("gate")
+    ? "Conformant, but the producer gate failed."
+    : "Conformant.";
 console.log(
-  `\nOKF v0.2 check of "${root}" (${targets}): ${concepts} concept(s), ${errors.length} error(s), ` +
-    `${warnings.length + provenance.length} warning(s); ${brokenCount} broken link(s), ` +
-    `${orphans.length} orphan(s), ${stale} stale${strict ? " [--strict]" : ""}. ` +
-    (errors.length
-      ? "NOT conformant."
-      : gateFailed
-        ? "Conformant, but the producer gate failed."
-        : "Conformant.")
+  `\nOKF 0.3 check of "${root}" (${declared ? `declares ${declared}` : "declares no version"}): ` +
+    `${concepts.size} concept(s), ${count("error")} error(s), ${count("warn") + count("gate")} warning(s); ` +
+    `${counts.broken} broken link(s), ${counts.orphans} orphan(s), ${counts.stale} stale` +
+    `${strict ? " [--strict]" : ""}. ${verdict}`,
 );
-process.exit(errors.length || gateFailed ? 1 : 0);
+process.exit(failed ? 1 : 0);

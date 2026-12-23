@@ -6,7 +6,6 @@
 // here are the *token values themselves* (data), never chrome — chrome is theme
 // variables. See docs/features/design-system-rendering.md.
 
-import { useState } from "react";
 import type { ReactNode } from "react";
 import type { Concept } from "@/shared/types.ts";
 import type { TokenGroup, TokenValue } from "@/shared/odsf.ts";
@@ -17,6 +16,7 @@ import {
   resolveTokenRefs,
   tokenVizKind,
 } from "@/shared/odsf.ts";
+import { useCopy } from "@/shared/useCopy.ts";
 import "./TokenViz.css";
 
 interface Props {
@@ -83,18 +83,10 @@ export function TokenViz({ concept, index }: Props) {
 
 /** A single click-to-copy color swatch with a transient "Copied" state. */
 function Swatch({ name, value }: { name: string; value: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   const ink = prefersDarkInk(value) ? "#1f2328" : "#ffffff";
-  function copy() {
-    const clipboard = navigator.clipboard as Clipboard | undefined;
-    if (!clipboard) return;
-    void clipboard.writeText(value).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1100);
-    });
-  }
   return (
-    <button type="button" className="swatch" onClick={copy} title={`Copy ${value}`}>
+    <button type="button" className="swatch" onClick={() => void copy(value)} title={`Copy ${value}`}>
       <span className="swatch-chip" style={{ background: value, color: ink }}>
         {copied && <span className="swatch-copied">Copied</span>}
       </span>

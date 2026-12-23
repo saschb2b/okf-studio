@@ -1,4 +1,4 @@
-import { NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
+import { mockBundle, NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
 import { describe, expect, it } from "vitest";
 import {
   buildVizTree,
@@ -30,19 +30,7 @@ function concept(id: string, over: Partial<Concept> = {}): Concept {
 }
 
 function bundle(concepts: Concept[], over: Partial<Bundle> = {}): Bundle {
-  return {
-    root: "/b",
-    name: "Test Bundle",
-    okfVersion: "0.1",
-    odsfVersion: null,
-    concepts,
-    indexes: [],
-    log: [],
-    issues: [],
-    confidence: "confident",
-    ...over,
-    extra: over.extra ?? {},
-  };
+  return mockBundle({ name: "Test Bundle", concepts, ...over });
 }
 
 describe("buildVizTree", () => {

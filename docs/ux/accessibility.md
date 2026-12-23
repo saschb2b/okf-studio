@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Accessibility
-description: The app's accessibility commitments: keyboard operability, focus, screen-reader semantics, contrast, and motion.
+description: "The app's accessibility commitments: keyboard operability, focus, screen-reader semantics, contrast, and motion."
 tags: [ux, accessibility, a11y]
 generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---

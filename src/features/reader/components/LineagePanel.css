@@ -226,6 +226,7 @@
 
 .ln-row-meta [data-state="uncertain"],
 .ln-row-meta [data-state="review-overdue"],
+.ln-row-meta [data-state="unknown-status"],
 .ln-row-meta [data-state="not-yet-effective"],
 .ln-row-meta [data-state="expired"] {
   color: var(--warn);

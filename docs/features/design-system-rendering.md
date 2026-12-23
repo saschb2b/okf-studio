@@ -3,7 +3,7 @@ type: Feature
 title: Design-System Rendering
 description: Render an ODSF bundle's design artifacts (token swatches/specimens/scales, design status, and live HTML example previews) natively in the reader.
 tags: [feature, odsf, design-system, tokens, reader]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -14,7 +14,7 @@ This is feature-detected, never a mode: ODSF adds nothing OKF mandates, so Studi
 
 # Token visualizations
 
-The [indentation-aware parser](../architecture/okf-parsing.md) preserves a concept's `tokens` map into `extra`. The reader then renders it as a visualization chosen from the concept's `type`:
+The [parser](../architecture/okf-parsing.md) keeps a concept's `tokens` map as the author wrote it. The reader renders it as a visualization chosen from the concept's `type`:
 
 | Concept type | Visualization |
 |---|---|
@@ -40,7 +40,7 @@ The body also renders images: a local diagram inlined and click-to-zoom, a remot
 
 # Status and platform labels
 
-Beside the type badge, the reader surfaces two ODSF frontmatter fields when present. The **`status`** field is `stable`, `experimental`, or `deprecated`. The reader colors it only to flag the exception, so a stable system stays quiet. The **`applies_to`** field names the platforms and surfaces a concept governs.
+Beside the type badge, the reader surfaces two frontmatter fields. OKF defines **`status`** as `draft`, `stable` or `deprecated`, and ODSF adds `experimental`. The reader colors it only to flag the exception, so a stable system stays quiet. The ODSF field **`applies_to`** names the platforms and surfaces a concept governs.
 
 # Live example previews
 

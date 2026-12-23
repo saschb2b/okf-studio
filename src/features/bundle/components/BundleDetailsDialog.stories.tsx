@@ -28,7 +28,9 @@ export const Populated: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body);
     await expect(canvas.getByRole("dialog", { name: "Bundle details" })).toBeVisible();
-    await expect(canvas.getByText("ODSF 0.1 · OKF 0.1")).toBeVisible();
+    await expect(canvas.getByText("ODSF 0.2 · OKF 0.3")).toBeVisible();
+    await expect(canvas.getByText(/^A sample of the OKF Studio specification/)).toBeVisible();
+    await expect(canvas.getByText("MIT")).toBeVisible();
     await expect(canvas.getByRole("button", {
       name: /open validation report: conformant with warnings, 1 warning/i,
     })).toBeVisible();
@@ -55,12 +57,15 @@ export const NoOptionalMetadata: Story = {
       ...MOCK_BUNDLE,
       okfVersion: null,
       odsfVersion: null,
+      description: null,
+      license: null,
       extra: {},
     },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body);
     await expect(canvas.getByText("Not declared")).toBeVisible();
+    await expect(canvas.queryByText("License")).toBeNull();
     await expect(canvas.getByText("No additional bundle metadata is declared.")).toBeVisible();
     await userEvent.click(canvas.getByRole("tab", { name: "Profiles" }));
     await expect(canvas.getByText("No advisory profiles are declared.")).toBeVisible();

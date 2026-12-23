@@ -3,7 +3,7 @@ type: Feature
 title: Graph View
 description: A force-directed graph of a bundle's concepts (nodes colored by type, edges from cross-links) that the user pans, zooms, and explores.
 tags: [feature, graph, core, visualization]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:08:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -14,7 +14,7 @@ The center of the workspace renders the active bundle as an interactive force-di
 
 - **Node = concept.** Color comes from one of two modes (a Controls toggle). The first colors by `type` via the deterministic palette, the default-ish semantic coloring, and the legend doubles as a [type filter](search-and-filter.md). The second colors by detected cluster. Community detection with Louvain groups densely-interlinked concepts and gives each community one color, so emergent clusters read at a glance.
 - **Node size** scales with degree (how connected a concept is), so hubs stand out.
-- **Edge = cross-link** between concepts. Each edge draws in its source (citing) node's color (Gephi's convention, following the active color mode). Hub fans and cluster membership then read from the wiring as well as the dots. Selecting a point with up to twelve neighbors accents its incident edges. At larger hubs, hovering or keyboard-focusing a connected point highlights the link between the two. Canvas draws an arrowhead at each cited end, including both ends of a reciprocal link. Citation direction then appears exactly where the user looks, while the overview stays clean. A richly cross-linked bundle is dense enough that drawing *every* link reads as a hairball. So by default the graph draws a structural backbone, each concept's most significant edges, rather than all of them. A Controls *Links* setting trades readability for completeness. See [Implementation notes](#implementation-notes).
+- **Edge = cross-link** between concepts: a link in the text, or a [path in the frontmatter](../reference/okf-spec-summary.md#links-and-paths) that leads to a concept. Each edge draws in its source (citing) node's color (Gephi's convention, following the active color mode). Hub fans and cluster membership then read from the wiring as well as the dots. Selecting a point with up to twelve neighbors accents its incident edges. At larger hubs, hovering or keyboard-focusing a connected point highlights the link between the two. Canvas draws an arrowhead at each cited end, including both ends of a reciprocal link. Citation direction then appears exactly where the user looks, while the overview stays clean. A richly cross-linked bundle is dense enough that drawing *every* link reads as a hairball. So by default the graph draws a structural backbone, each concept's most significant edges, rather than all of them. A Controls *Links* setting trades readability for completeness. See [Implementation notes](#implementation-notes).
 - **Labels** fit the space around the points and controls. The selected concept gets first placement. The remaining space is shared across concept types and incoming and outgoing links. The graph measures the displayed font, tries several anchors, and keeps the previous anchor while it fits. Zoom in to reveal more titles. Long secondary titles use a distinguishing phrase. An active title wraps and a leader connects a displaced caption to its point.
 
 # Interaction

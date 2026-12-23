@@ -1,5 +1,23 @@
 # Update Log
 
+## 2026-12-23
+
+* **Update**. Studio follows [OKF 0.3](reference/okf-spec-summary.md). A YAML 1.2 parser reads the frontmatter, paths follow the rules of the format, and a path in the frontmatter that leads to a concept is an edge of the graph. A Markdown file without a `type` is no longer a page. A confirmation counts when it is at least as new as the last change. The [validation](features/validation.md) reports the errors and the advice of version 0.3. [New bundles](features/create-bundle.md) declare it. Older bundles still open, and the [upgrade notes](product/migration-notes.md#okf-03) list what looks different in them.
+
+* **Update**. Links to the Open Knowledge Format lead to its current home, [open-knowledge-format/open-knowledge-format](https://github.com/open-knowledge-format/open-knowledge-format). The specification has moved twice, and both older copies stop at version 0.2. Links to issues stay where the issues are.
+
+* **Update**. `scripts/okf-validate.mjs` runs the [parser of the app](architecture/okf-parsing.md) instead of rules of its own, so the command and the panel report the same findings. The command needs a Rust toolchain. CI runs it with `--strict`, which also fails on warnings and on a concept without a link.
+
+* **Update**. The [reliability profile](features/reliability-and-lifecycle.md) is at version 1.1.0. It leaves `superseded_by` to OKF, which defines the key as a single path. Studio still reads the older list of concept IDs.
+
+* **Fix**. [Lineage](features/lineage.md) left out concepts. The walk followed one route to its end before it tried the next, so a concept that a long route reached first could use up the depth limit. What lies behind it was then cut off, although a shorter route led there. The walk now goes level by level. In this bundle, the downstream list of 49 of 76 concepts was incomplete.
+
+* **Fix**. The provenance check of an [attested computation](architecture/okf-parsing.md#attested-computations) compares the whole text. SQL in front of the first parameter or behind the last one used to pass.
+
+* **Fix**. A redaction in the frontmatter leaves `(redacted)` in a [shareable copy](features/recipient-projections.md), so the copy stays readable. The earlier mark starts with a bracket, which YAML reads as a list.
+
+* **Fix**. Text size Large in [Settings](ux/settings.md) is 115%. Choosing it stored 120%.
+
 ## 2026-12-18
 
 * **Update**. The [AppImage launch checks](architecture/build-and-release.md) install desktop graphics libraries on the headless runners. The release workflow can repeat those checks and publish update metadata for an existing tag without rebuilding signed packages.

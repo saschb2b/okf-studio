@@ -13,8 +13,9 @@ import type { MouseEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { ScrollArea } from "@base-ui/react/scroll-area";
 import { useApp } from "@/shared/store.tsx";
+import { classifyLink, linkSelection } from "@/shared/links.ts";
+import { classifyBodyLinks } from "@/shared/render/bodyLinks.ts";
 import { renderMarkdown } from "@/shared/render/markdown.ts";
-import { classifyBodyLinks, classifyLink } from "@/features/reader/components/Reader.tsx";
 import {
   changeLogKind,
   newestLogEntries,
@@ -56,15 +57,9 @@ export function LogView() {
     if (!href) return;
     e.preventDefault(); // never let the webview navigate
     const link = classifyLink(href, "", bundle);
-    if (link.kind === "external") {
-      actions.openExternal(link.url);
-    } else if (link.kind === "concept") {
-      actions.selectConcept(link.id);
-    } else if (link.kind === "directory") {
-      const first = bundle?.concepts.find((x) => x.id.startsWith(`${link.dir}/`));
-      if (first) actions.selectConcept(first.id);
-    }
-    // anchor/asset/unresolved: inert here — the timeline has no such targets.
+    const selection = linkSelection(link);
+    if (selection !== null) actions.selectConcept(selection);
+    else if (link.kind === "external") actions.openExternal(link.url);
   }
 
   return (

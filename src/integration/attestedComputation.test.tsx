@@ -28,7 +28,7 @@ describe("attested computation", () => {
 
     // The contract, from the rail.
     expect(await screen.findByText("bigquery")).toBeVisible();
-    expect(screen.getByText("computations/recognized-revenue.sql")).toBeVisible();
+    expect(screen.getByText("/computations/recognized-revenue.sql")).toBeVisible();
 
     // The computation itself, in the body under the same heading an inline one
     // would use. This is what rendered nowhere before.

@@ -131,11 +131,11 @@ export const ContractUnreadable: Story = {
       source: null,
       attestation: null,
       verdict: "contract-unreadable",
-      contractError: { reason: "ambiguousComputation" },
+      contractError: { reason: "noComputation" },
     },
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/contract cannot be checked/i)).toBeVisible();
-    await expect(canvas.getByText(/would be a guess/i)).toBeVisible();
+    await expect(canvas.getByText(/nothing to compare a run against/i)).toBeVisible();
   },
 };

@@ -18,8 +18,6 @@ function contractErrorText(error: ContractError): string {
       return "The contract declares no runtime, so there is no way to interpret what ran.";
     case "noComputation":
       return "The contract names no computation, inline or stored, so there is nothing to compare a run against.";
-    case "ambiguousComputation":
-      return "The contract supplies both an inline computation and a stored one. Which of them ran would be a guess.";
     case "unreadableComputation":
       return `The stored computation could not be read: ${error.detail}`;
   }

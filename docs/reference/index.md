@@ -4,11 +4,11 @@ External specifications Studio must honor, the OKF ecosystem it builds on, imple
 
 # OKF ecosystem
 
-* [OKF Spec Summary](okf-spec-summary.md) - The OKF v0.1 rules Studio must honor.
+* [OKF Spec Summary](okf-spec-summary.md) - The rules of Open Knowledge Format 0.3 that Studio follows when it finds, reads and checks a bundle.
 * [OKF Reference HTML Visualizer](okf-reference-visualizer.md) - Google's single-file HTML consumer and Studio's reference counterpart.
-* [OKF Sample Bundles](okf-sample-bundles.md) - The GA4, Stack Overflow, and Bitcoin bundles used as additional fixtures.
+* [OKF Sample Bundles](okf-sample-bundles.md) - The four sample bundles of the OKF project, used as fixtures that Studio did not write itself.
 * [Advisory Profile Contract](advisory-profile-contract.md) - Local, version-pinned descriptors for optional fields, relationships, and health checks.
-* [Attested Computation Example](attested-computation-example.md) - A worked example of the OKF v0.2 type, and the fixture Studio's own attestation gate is exercised against.
+* [Attested Computation Example](attested-computation-example.md) - A worked example of the type `Attested Computation`, and the concept that Studio's own computation check is tested against.
 * [Glossary](glossary.md) - Terms used across the OKF Studio bundle.
 
 # Interoperability experiments

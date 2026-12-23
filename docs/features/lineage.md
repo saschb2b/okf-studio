@@ -3,7 +3,7 @@ type: Feature
 title: Lineage
 description: Trace filtered dependencies and downstream impact across bounded hops, then explain how any two concepts connect.
 tags: [feature, graph, traversal, lineage, relationships, reliability]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # User job
@@ -15,14 +15,16 @@ A reader needs answers that one-hop backlinks cannot give. What does this concep
 One control set applies to both lineage trees and path search:
 
 - **Direction** selects upstream dependencies, downstream impact, or both. Upstream follows links from the active concept. Downstream follows concepts that cite it.
-- **Relationship** selects all relationships, portable Markdown links, or one namespaced type from the active [Advisory Profiles](advisory-profiles.md). Known and unknown relationship types remain selectable.
+- **Relationship** selects all relationships, portable links, or one namespaced type from the active [Advisory Profiles](advisory-profiles.md). A portable link is a Markdown link in the text, or a [path in the frontmatter](../reference/okf-spec-summary.md#links-and-paths) that leads to a concept. Known and unknown relationship types remain selectable.
 - **Reliability** selects every state, only current concepts, or concepts that need caution. Studio derives the state from [Reliability and Lifecycle](reliability-and-lifecycle.md) metadata. The state stays advisory, and is not an OKF validity judgment.
 
 Portable links remain complete when the bundle declares no profile, or when a profile report is unavailable. A typed relationship can add a label and inverse to a portable link. Metadata-only or missing-target annotations remain visible as warnings instead of becoming hidden graph authority.
 
 # Traversal states and bounds
 
-Each tree row names the concept, relationship label, and derived reliability state. Incoming rows use the profile's inverse label when one exists. Traversal uses deterministic title and identity ordering with these fixed ceilings:
+Each tree row names the concept, relationship label, and derived reliability state. Incoming rows use the profile's inverse label when one exists.
+
+The tree grows one level at a time, so each concept is expanded where it is closest to the active one. A concept within reach is therefore never cut off because a longer route came to it first. Traversal uses deterministic title and identity ordering with these fixed ceilings:
 
 | Bound | Limit | Visible result |
 | --- | --- | --- |
@@ -49,6 +51,6 @@ Lineage is a pure frontend derivation over the already parsed, folder-grant-boun
 
 # Verification
 
-Pure tests cover upstream and downstream chains, shortest paths, cycle references, diamond reuse, and depth. They also cover hub and node budgets, typed filters, missing targets, reliability filters, directed path explanations, and exhausted path search. Story states cover the complete filter and path flow, caution-only empty results, and the narrow dock. A full-app journey opens the panel from the status bar, selects a typed relationship, explains a path, changes direction, and verifies the resulting empty state.
+Pure tests cover upstream and downstream chains, shortest paths, cycle references, diamond reuse, and depth. They also cover hub and node budgets, typed filters, missing targets, reliability filters, directed path explanations, and exhausted path search. The core and the frontend run the same [shared cases](../architecture/testing.md#shared-test-cases) for the distance between concepts. Story states cover the complete filter and path flow, caution-only empty results, and the narrow dock. A full-app journey opens the panel from the status bar, selects a typed relationship, explains a path, changes direction, and verifies the resulting empty state.
 
 Related behavior: [Concept Reader](concept-reader.md), [Typed Relationships](typed-relationships.md), [Graph View](graph-view.md), [Navigation](navigation.md), and the original [Lineage & Traversal proposal](../proposals/lineage-and-traversal.md).

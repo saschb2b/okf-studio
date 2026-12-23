@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Search, X } from "lucide-react";
+import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Checkbox } from "@base-ui/react/checkbox";
 import { Dialog } from "@base-ui/react/dialog";
+import { Select } from "@base-ui/react/select";
 import "./SettingsWorkspace.css";
 
 export type SettingsSectionId =
@@ -176,6 +178,67 @@ export function SettingRow({ id, title, description, control }: SettingRowProps)
       </div>
       <div className="setting-row__control">{control}</div>
     </div>
+  );
+}
+
+interface SettingsToggleProps {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}
+
+export function SettingsToggle({ label, checked, onCheckedChange }: SettingsToggleProps) {
+  return (
+    <Checkbox.Root
+      className="settings-toggle"
+      aria-label={label}
+      checked={checked}
+      onCheckedChange={onCheckedChange}
+    >
+      <span className="settings-toggle__thumb" aria-hidden="true" />
+    </Checkbox.Root>
+  );
+}
+
+interface SettingsSelectProps<Value extends string | number> {
+  label: string;
+  value: Value;
+  options: readonly Value[];
+  /** Also names a value that is not one of the options. */
+  optionLabel: (value: Value) => string;
+  onChange: (value: Value) => void;
+}
+
+export function SettingsSelect<Value extends string | number>({
+  label,
+  value,
+  options,
+  optionLabel,
+  onChange,
+}: SettingsSelectProps<Value>) {
+  return (
+    <Select.Root value={value} onValueChange={(next) => { if (next !== null) onChange(next); }}>
+      <Select.Trigger className="ui-select-trigger" aria-label={label}>
+        <Select.Value>{optionLabel(value)}</Select.Value>
+        <Select.Icon className="ui-select-icon" aria-hidden="true">
+          <ChevronDown size={14} />
+        </Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
+          <Select.Popup className="ui-select-popup">
+            {options.map((option) => (
+              <Select.Item key={option} value={option} className="ui-select-item">
+                <Select.ItemText>{optionLabel(option)}</Select.ItemText>
+                <Select.ItemIndicator className="ui-select-check">
+                  <Check size={13} aria-hidden="true" />
+                </Select.ItemIndicator>
+              </Select.Item>
+            ))}
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
   );
 }
 

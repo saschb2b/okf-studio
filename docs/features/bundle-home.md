@@ -3,7 +3,7 @@ type: Feature
 title: Bundle Home
 description: Resume active concepts, review authored change activity, handle deterministic attention items, and return to repository work.
 tags: [feature, home, activity, maintenance, git, navigation]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # User job
@@ -22,7 +22,7 @@ This is a bundle-authored history, not an operating-system audit. Studio does no
 
 ## Continue working
 
-Home first lists unique concepts active in the current tab session and its navigation history. On a newly opened session, it falls back to the newest authored concept timestamps. Selecting a row leaves Home and opens that concept through the shared graph, reader, and navigation selection.
+Home first lists unique concepts active in the current tab session and its navigation history. On a newly opened session, it falls back to the concepts that changed last, by the date in their frontmatter. Selecting a row leaves Home and opens that concept through the shared graph, reader, and navigation selection.
 
 The recent concepts list lasts for the current session.
 

@@ -3,7 +3,7 @@ type: Feature
 title: Bundle Connections
 description: Resolve external knowledge, exchange portable relationships, and inspect optional conventions from the surface where each task is used.
 tags: [feature, interoperability, connections, multilingual, json-ld, sidecars]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 language: en
 sidecars:
   assets/interop-sample.json:
@@ -34,7 +34,7 @@ The root extension is a map keyed by a local alias:
 ```yaml
 external_bundles:
   google-okf:
-    url: https://github.com/GoogleCloudPlatform/knowledge-catalog
+    url: https://github.com/open-knowledge-format/open-knowledge-format
     digest: okf-health-revision-0123456789abcdef # optional cached revision
     cache: external/google-okf                  # optional existing local cache
 ```

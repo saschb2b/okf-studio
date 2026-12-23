@@ -188,6 +188,8 @@ function horizontalOverflow(root: Element): Finding[] {
   for (const el of root.querySelectorAll<HTMLElement>("*")) {
     if (isScreenReaderOnly(el)) continue;
     if (el.scrollWidth <= el.clientWidth + 1) continue;
+    // Base UI keeps the value of a control in a visually hidden 1×1 input.
+    if (el.clientWidth <= 1) continue;
     const cs = getComputedStyle(el);
     if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;
     if (cs.textOverflow === "ellipsis") continue; // deliberate truncation

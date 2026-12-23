@@ -1,5 +1,7 @@
 ---
-okf_version: "0.2"
+okf_version: "0.3"
+title: OKF Studio product knowledge
+description: The specification of OKF Studio, a desktop reader for Open Knowledge Format bundles. Use it for questions about what the app does, how it is built and why.
 profiles:
   io.okf.access:
     version: "1.0.0"
@@ -8,14 +10,14 @@ profiles:
     version: "1.0.0"
     descriptor: "profiles/io.okf.evidence.json"
   io.okf.reliability:
-    version: "1.0.0"
+    version: "1.1.0"
     descriptor: "profiles/io.okf.reliability.json"
   io.okf.interop:
     version: "0.1.0"
     descriptor: "profiles/io.okf.interop.json"
 external_bundles:
   google-okf:
-    url: "https://github.com/GoogleCloudPlatform/knowledge-catalog"
+    url: "https://github.com/open-knowledge-format/open-knowledge-format"
 ---
 
 # OKF Studio product knowledge
@@ -86,9 +88,9 @@ This bundle describes the app. Start with [the overview](product/overview.md), [
 
 # Reference
 
-* [OKF Spec Summary](reference/okf-spec-summary.md) - The v0.1 rules Studio must honor.
+* [OKF Spec Summary](reference/okf-spec-summary.md) - The rules of Open Knowledge Format 0.3 that Studio follows when it finds, reads and checks a bundle.
 * [OKF Reference HTML Visualizer](reference/okf-reference-visualizer.md) - Google's single-file HTML consumer, the reference this app is the desktop counterpart to.
-* [OKF Sample Bundles](reference/okf-sample-bundles.md) - The GA4, Stack Overflow, and Bitcoin bundles used as additional fixtures.
+* [OKF Sample Bundles](reference/okf-sample-bundles.md) - The four sample bundles of the OKF project, used as fixtures that Studio did not write itself.
 * [Multilingual Variants Experiment](reference/multilingual-variants-experiment.md) - Source, hypothesis, tested conventions, and adoption gate for language variants.
 * [External Bundle References Experiment](reference/external-bundle-references-experiment.md) - Test explicit read-only resolution with namespaced identity.
 * [Semantic-Web Exchange Experiment](reference/semantic-web-exchange-experiment.md) - Source subset, round-trip evidence, loss accounting, and adoption gate for JSON-LD relationship exchange.

@@ -1,40 +1,36 @@
-//! A tolerant YAML-frontmatter subset, matching the key use OKF/ODSF concepts
-//! rely on. It handles top-level `key: value` scalars, quoted strings, inline
-//! `[a, b]` lists, `- item` block lists, and **indentation-nested maps and
-//! lists** (ODSF's `tokens:` tree, e.g. `tokens.colors.primary`). It never
-//! panics on anything it does not understand.
+//! The YAML frontmatter block at the top of a page.
 //!
-//! Known top-level keys are surfaced typed; every other top-level key is
-//! preserved into [`ParsedFrontmatter::extra`] as a `serde_json::Value`
-//! (scalars as strings, nested blocks as objects/arrays), honoring the OKF
-//! extension contract. Map order is preserved (serde_json `preserve_order`), so
-//! a downstream consumer sees tokens in the order the author wrote them.
+//! [`parse`] never fails. A block that is not valid YAML still yields the keys
+//! that can be recognized, and [`ParsedFrontmatter::problems`] says what is wrong
+//! with it.
+//!
+//! OKF keys are promoted into typed fields by the concept model. Every other key
+//! is preserved in [`ParsedFrontmatter::extra`] in the order it was written.
+
+mod lenient;
+mod yaml;
 
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
-/// Keys the data model promotes to typed fields; everything else goes to `extra`.
-///
-/// The v0.2 additions are promoted rather than left in `extra` because the model
-/// reads them structurally — a trust tier is computed over `verified`, staleness
-/// compares `stale_after` — and that cannot be done through an untyped value.
-pub const KNOWN_KEYS: [&str; 17] = [
+/// Keys that OKF defines for a concept. Any other key goes to `extra`.
+pub const KNOWN_KEYS: [&str; 18] = [
     "type",
     "title",
     "description",
     "resource",
     "tags",
     "timestamp",
-    // OKF v0.2 provenance, trust and lifecycle
+    // Provenance, trust and lifecycle
     "sources",
     "usage_window",
     "generated",
     "verified",
     "status",
+    "superseded_by",
     "stale_after",
-    // OKF v0.2 Attested Computation. Promoted as a set: leaving some of the
-    // contract in `extra` would show spec fields alongside producer extensions
-    // in the metadata inspector, which is exactly the distinction it draws.
+    // Attested Computation. Promoted as a set, so the metadata inspector shows
+    // the whole contract as spec fields and only producer keys as extensions.
     "runtime",
     "parameters",
     "computation",
@@ -42,87 +38,76 @@ pub const KNOWN_KEYS: [&str; 17] = [
     "attester",
 ];
 
-/// The parsed result: known keys are kept as raw value strings/lists keyed by
-/// name, and unknown keys land in `extra` as JSON values.
+/// Something wrong with the block itself, at a line of the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub line: usize,
+    pub kind: ProblemKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProblemKind {
+    /// The block is not a YAML mapping, for this reason.
+    Invalid(String),
+    /// This key occurs more than once. The last value is used.
+    DuplicateKey(String),
+    /// The value of this key reads as something else in a YAML parser.
+    NeedsQuotes(String),
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct ParsedFrontmatter {
-    /// Known scalar/list keys, stored as their raw parsed value.
     fields: BTreeMap<String, Value>,
-    /// Preserved unknown top-level keys (the extension contract).
+    /// Keys that OKF does not define for a concept.
     pub extra: BTreeMap<String, Value>,
+    pub problems: Vec<Problem>,
+}
+
+/// A null, an empty string and an empty list all mean that the key is absent.
+pub fn is_blank(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
 }
 
 impl ParsedFrontmatter {
-    /// A scalar key as a string slice, if it parsed to a string scalar. Looks
-    /// up both promoted known keys and preserved `extra` keys (so callers can
-    /// read e.g. `okf_version`, which is not a concept field).
-    pub fn scalar(&self, key: &str) -> Option<&str> {
-        match self.fields.get(key).or_else(|| self.extra.get(key)) {
-            Some(Value::String(s)) => Some(s.as_str()),
-            _ => None,
-        }
-    }
-
-    /// A known list key as a `Vec<String>` (empty if absent or not a list).
-    pub fn list(&self, key: &str) -> Vec<String> {
-        match self.fields.get(key) {
-            Some(Value::Array(items)) => items
-                .iter()
-                .map(|v| match v {
-                    Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                })
-                .collect(),
-            // A scalar where a list was expected is tolerated as a one-element list.
-            Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
-            _ => Vec::new(),
-        }
-    }
-
-    /// A key's raw parsed value, promoted or preserved.
-    ///
-    /// The v0.2 field families are nested maps and lists, so they cannot be read
-    /// through `scalar` or `list`; callers walk the value instead.
+    /// The value of a key, or `None` when the key is absent or blank.
     pub fn value(&self, key: &str) -> Option<&Value> {
-        self.fields.get(key).or_else(|| self.extra.get(key))
+        self.fields
+            .get(key)
+            .or_else(|| self.extra.get(key))
+            .filter(|value| !is_blank(value))
     }
 
-    /// A `{ by, at }` mapping, as `generated` and each `verified` entry are.
-    pub fn attribution(value: &Value) -> Option<crate::model::Attribution> {
-        let map = value.as_object()?;
-        let by = map.get("by").and_then(Value::as_str)?.trim();
-        if by.is_empty() {
-            return None;
-        }
-        Some(crate::model::Attribution {
-            by: by.to_string(),
-            at: map
-                .get("at")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|at| !at.is_empty())
-                .map(str::to_owned),
-        })
+    /// A key whose value is text, without surrounding whitespace.
+    pub fn scalar(&self, key: &str) -> Option<&str> {
+        self.value(key).and_then(Value::as_str).map(str::trim)
     }
 
-    /// Every entry of a list-valued key, tolerating a bare mapping as a
-    /// one-element list.
-    ///
-    /// The spec requires this for `verified`: a single verifier MAY be written
-    /// without the list dash and consumers MUST treat it as one element. The
-    /// same tolerance costs nothing on `sources` and `parameters`.
+    /// Every entry of a list. One item written without the list is a list with
+    /// one item.
     pub fn entries(&self, key: &str) -> Vec<&Value> {
         match self.value(key) {
             Some(Value::Array(items)) => items.iter().collect(),
-            Some(value @ Value::Object(_)) => vec![value],
-            _ => Vec::new(),
+            Some(value) => vec![value],
+            None => Vec::new(),
         }
     }
 
-    /// Return every parsed top-level value, regardless of whether it is a
-    /// recognized concept key. Bundle-root metadata has a different promoted
-    /// key set, so callers must be able to preserve concept-shaped keys there
-    /// instead of losing them inside this parser's private fields map.
+    /// The text entries of a list. A scalar is one entry, whatever it contains.
+    pub fn list(&self, key: &str) -> Vec<String> {
+        self.entries(key)
+            .into_iter()
+            .filter_map(text)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Every top-level value. Bundle metadata has its own set of known keys, so
+    /// its reader needs the ones this parser promotes for a concept too.
     pub fn all_values(&self) -> BTreeMap<String, Value> {
         self.fields
             .iter()
@@ -132,461 +117,424 @@ impl ParsedFrontmatter {
     }
 }
 
-/// Split a leading `---\n…\n---` frontmatter block from the body. Returns
-/// `(Some(frontmatter_src), body)` if a fenced block opens the file, else
-/// `(None, whole_text)`. Tolerates a leading BOM and CRLF line endings.
-pub fn split(text: &str) -> (Option<&str>, &str) {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+/// A value as trimmed text, or `None` when it is blank or not text.
+pub fn text(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+}
 
-    // The block must open on the very first line.
-    let after_open = if let Some(rest) = text.strip_prefix("---\n") {
-        rest
-    } else if let Some(rest) = text.strip_prefix("---\r\n") {
-        rest
-    } else {
+/// A value for display. Anything that is not text shows as JSON.
+pub fn written(value: &Value) -> String {
+    text(value).map_or_else(|| value.to_string(), str::to_owned)
+}
+
+/// One key of a mapping as trimmed text.
+pub fn field<'value>(map: &'value Map<String, Value>, key: &str) -> Option<&'value str> {
+    map.get(key).and_then(text)
+}
+
+/// One key of a mapping for display, whatever it contains.
+pub fn written_field(map: &Map<String, Value>, key: &str) -> Option<String> {
+    map.get(key).filter(|value| !is_blank(value)).map(written)
+}
+
+/// Split a page into its frontmatter block and its body.
+///
+/// The block starts on a first line that is exactly `---` and ends at the next
+/// such line. When that line is missing, the lines up to the first blank one are
+/// taken as the block if they look like keys, so the page keeps its title and
+/// type. [`is_unclosed`] reports that case.
+pub fn split(text: &str) -> (Option<&str>, &str) {
+    let text = without_bom(text);
+    let Some(rest) = after_opening_fence(text) else {
         return (None, text);
     };
-
-    // Find the closing fence: a line that is exactly `---`.
-    let mut search_from = 0;
-    while let Some(rel) = after_open[search_from..].find("---") {
-        let pos = search_from + rel;
-        let at_line_start = pos == 0 || after_open.as_bytes()[pos - 1] == b'\n';
-        let after = &after_open[pos + 3..];
-        let closes_line = after.is_empty()
-            || after.starts_with('\n')
-            || after.starts_with("\r\n")
-            || after.starts_with('\r');
-        if at_line_start && closes_line {
-            let fm = &after_open[..pos];
-            // Trim a trailing CR left before the fence newline handling.
-            let fm = fm.strip_suffix('\n').unwrap_or(fm);
-            let fm = fm.strip_suffix('\r').unwrap_or(fm);
-            let body = after
-                .strip_prefix("\r\n")
-                .or_else(|| after.strip_prefix('\n'))
-                .or_else(|| after.strip_prefix('\r'))
-                .unwrap_or(after);
-            return (Some(fm), body);
-        }
-        search_from = pos + 3;
+    if let Some((block, body)) = at_closing_fence(rest) {
+        return (Some(block), body);
     }
-
-    // No closing fence: treat the whole thing as having no frontmatter.
-    (None, text)
+    let end = rest
+        .find("\n\n")
+        .or_else(|| rest.find("\r\n\r\n"))
+        .unwrap_or(rest.len());
+    let block = &rest[..end];
+    let has_key = block
+        .lines()
+        .next()
+        .and_then(|line| line.split_once(':'))
+        .is_some_and(|(key, _)| !key.is_empty() && !key.contains(char::is_whitespace));
+    if has_key {
+        (Some(block), rest[end..].trim_start_matches(['\r', '\n']))
+    } else {
+        (None, text)
+    }
 }
 
-/// Parse the tolerant subset of a frontmatter source block.
+/// Whether the page starts with the line that opens a frontmatter block.
+pub fn opens_block(text: &str) -> bool {
+    after_opening_fence(without_bom(text)).is_some()
+}
+
+/// Whether the page opens a frontmatter block that never ends.
+pub fn is_unclosed(text: &str) -> bool {
+    after_opening_fence(without_bom(text)).is_some_and(|rest| at_closing_fence(rest).is_none())
+}
+
+fn without_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+fn after_opening_fence(text: &str) -> Option<&str> {
+    text.strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))
+}
+
+/// The block before the next line that is exactly `---`, and the text after it.
+fn at_closing_fence(rest: &str) -> Option<(&str, &str)> {
+    let mut start = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            let block = &rest[..start];
+            let block = block.strip_suffix('\n').unwrap_or(block);
+            let block = block.strip_suffix('\r').unwrap_or(block);
+            return Some((block, &rest[start + line.len()..]));
+        }
+        start += line.len();
+    }
+    None
+}
+
+/// Read a frontmatter block.
 pub fn parse(src: &str) -> ParsedFrontmatter {
-    let lines: Vec<&str> = src.split('\n').map(|l| l.trim_end_matches('\r')).collect();
-    let mut i = 0;
-    // Top-level keys live at indent 0; their children are more deeply indented.
-    let top = parse_map(&lines, &mut i, 0);
-
-    let mut out = ParsedFrontmatter::default();
-    for (key, value) in top {
+    let (entries, problems) = match yaml::load(src) {
+        Ok(loaded) => (loaded.entries, loaded.problems),
+        Err(problem) => (lenient::read(src), vec![problem]),
+    };
+    let mut parsed = ParsedFrontmatter {
+        problems,
+        ..ParsedFrontmatter::default()
+    };
+    for (key, value) in entries {
         if KNOWN_KEYS.contains(&key.as_str()) {
-            out.fields.insert(key, value);
+            parsed.fields.insert(key, value);
         } else {
-            out.extra.insert(key, value);
+            parsed.extra.insert(key, value);
         }
     }
-    out
-}
-
-/// Leading-space count (the indentation level). Tabs count as one space each;
-/// the spec uses spaces, so this is a tolerant approximation, not strict YAML.
-fn indent_of(line: &str) -> usize {
-    line.len() - line.trim_start().len()
-}
-
-/// A line that carries no key/value: blank or a `#` comment. Note a `#` *inside*
-/// a value (a hex color) is never seen here — we only test trimmed line starts.
-fn is_skippable(line: &str) -> bool {
-    let t = line.trim();
-    t.is_empty() || t.starts_with('#')
-}
-
-/// Parse a mapping whose keys sit at exactly `indent`. Consumes lines until one
-/// dedents below `indent` (or a list item appears at this level, which a map
-/// cannot contain). `*i` is left on the first unconsumed line.
-fn parse_map(lines: &[&str], i: &mut usize, indent: usize) -> Map<String, Value> {
-    let mut map = Map::new();
-    while *i < lines.len() {
-        let line = lines[*i];
-        if is_skippable(line) {
-            *i += 1;
-            continue;
-        }
-        let ind = indent_of(line);
-        if ind < indent {
-            break; // dedent: this block is done
-        }
-        if ind > indent {
-            *i += 1; // stray over-indent with no parent key: skip defensively
-            continue;
-        }
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("- ") || trimmed == "-" {
-            break; // a list at a map's level — not ours to consume
-        }
-        let Some(colon) = trimmed.find(':') else {
-            *i += 1;
-            continue;
-        };
-        let key = trimmed[..colon].trim().to_string();
-        if key.is_empty() {
-            *i += 1;
-            continue;
-        }
-        let rest = trimmed[colon + 1..].trim();
-        *i += 1;
-        let value = if rest.is_empty() {
-            // An empty value may be followed by a nested block (map or list).
-            parse_nested(lines, i, indent)
-        } else {
-            scalar_or_inline_list(rest)
-        };
-        map.insert(key, value);
-    }
-    map
-}
-
-/// After an empty-valued key, look ahead: if the next content line is more
-/// indented it is this key's nested block — a list when it starts with `- `,
-/// otherwise a map. If it is not more indented, the value is the empty string.
-fn parse_nested(lines: &[&str], i: &mut usize, parent_indent: usize) -> Value {
-    let mut j = *i;
-    while j < lines.len() && is_skippable(lines[j]) {
-        j += 1;
-    }
-    if j >= lines.len() {
-        return Value::String(String::new());
-    }
-    let child_indent = indent_of(lines[j]);
-    if child_indent <= parent_indent {
-        return Value::String(String::new());
-    }
-    *i = j;
-    let trimmed = lines[j].trim_start();
-    if trimmed.starts_with("- ") || trimmed == "-" {
-        Value::Array(parse_list(lines, i, child_indent))
-    } else {
-        Value::Object(parse_map(lines, i, child_indent))
-    }
-}
-
-/// Parse a block list whose `- item` lines sit at exactly `indent`.
-///
-/// Items are scalars (ODSF's paths, platform names, tags), inline flow maps, or
-/// **maps spread over the item's own lines**, which is how OKF v0.2 writes
-/// `sources`, `verified` and `parameters`:
-///
-/// ```yaml
-/// sources:
-///   - id: ga4-schema
-///     resource: https://example.com/ga4
-/// ```
-fn parse_list(lines: &[&str], i: &mut usize, indent: usize) -> Vec<Value> {
-    let mut items = Vec::new();
-    while *i < lines.len() {
-        let line = lines[*i];
-        if is_skippable(line) {
-            *i += 1;
-            continue;
-        }
-        if indent_of(line) != indent {
-            break;
-        }
-        let trimmed = line.trim_start();
-        let item = if let Some(rest) = trimmed.strip_prefix("- ") {
-            rest.trim()
-        } else if trimmed == "-" {
-            ""
-        } else {
-            break;
-        };
-        // `- key: value` opens a mapping whose remaining keys are indented to
-        // where this one starts, past the dash.
-        if let Some(entry) = list_item_map(lines, i, indent, item) {
-            items.push(entry);
-            continue;
-        }
-        items.push(Value::String(unquote(item)));
-        *i += 1;
-    }
-    items
-}
-
-/// A list entry that is a mapping, either inline or spread over the entry's own
-/// lines. Returns `None` when the entry is an ordinary scalar, and only then
-/// advances nothing, so the caller can fall through.
-fn list_item_map(lines: &[&str], i: &mut usize, indent: usize, item: &str) -> Option<Value> {
-    if let Some(flow) = parse_flow_map(item) {
-        *i += 1;
-        return Some(Value::Object(flow));
-    }
-    // A block entry: the dash line carries the first pair, and any further pairs
-    // are indented to the column where that first key started.
-    let colon = item.find(':')?;
-    let key = item[..colon].trim();
-    if key.is_empty() || key.contains(' ') {
-        // `- some prose: with a colon` is a scalar, not a mapping. Requiring a
-        // space-free key keeps a citation line like
-        // "internal interview, 2026-01-10: see notes" from becoming a map.
-        return None;
-    }
-    let mut map = Map::new();
-    let rest = item[colon + 1..].trim();
-    // "- " is two characters, so the entry's keys align there.
-    let child_indent = indent + 2;
-    *i += 1;
-    map.insert(
-        key.to_string(),
-        if rest.is_empty() {
-            parse_nested(lines, i, child_indent)
-        } else {
-            scalar_or_inline_list(rest)
-        },
-    );
-    for (key, value) in parse_map(lines, i, child_indent) {
-        map.insert(key, value);
-    }
-    Some(Value::Object(map))
-}
-
-/// An inline `{ k: v, k2: v2 }` flow mapping.
-///
-/// OKF v0.2 writes `generated`, `verified` entries, `usage_window` and
-/// `parameters` this way, and the spec's own examples use it throughout, so a
-/// consumer that keeps it as a raw string reads none of those fields.
-fn parse_flow_map(rest: &str) -> Option<Map<String, Value>> {
-    let inner = rest.strip_prefix('{')?.strip_suffix('}')?;
-    let mut map = Map::new();
-    for pair in split_flow_entries(inner) {
-        let pair = pair.trim();
-        if pair.is_empty() {
-            continue;
-        }
-        let Some(colon) = pair.find(':') else {
-            continue;
-        };
-        let key = pair[..colon].trim();
-        if key.is_empty() {
-            continue;
-        }
-        map.insert(
-            key.to_string(),
-            scalar_or_inline_list(pair[colon + 1..].trim()),
-        );
-    }
-    // Braces alone do not make a mapping. An ODSF token reference is a braced
-    // scalar — `{colors.bgColor-success-emphasis}` — and must survive verbatim
-    // for the consumer to resolve, so a brace pair yielding no `key: value` pair
-    // is not a flow map.
-    (!map.is_empty()).then_some(map)
-}
-
-/// Split a flow mapping's body on commas that are not inside a nested `{}`,
-/// `[]`, or a quoted string. An actor like `reference_agent/gemini-2.5-pro` has
-/// no comma, but a title legitimately does.
-fn split_flow_entries(inner: &str) -> Vec<String> {
-    let mut entries = Vec::new();
-    let mut current = String::new();
-    let mut depth = 0_usize;
-    let mut quote: Option<char> = None;
-    for character in inner.chars() {
-        match (quote, character) {
-            (Some(open), c) if c == open => {
-                quote = None;
-                current.push(c);
-            }
-            (Some(_), c) => current.push(c),
-            (None, c @ ('"' | '\'')) => {
-                quote = Some(c);
-                current.push(c);
-            }
-            (None, c @ ('{' | '[')) => {
-                depth += 1;
-                current.push(c);
-            }
-            (None, c @ ('}' | ']')) => {
-                depth = depth.saturating_sub(1);
-                current.push(c);
-            }
-            (None, ',') if depth == 0 => {
-                entries.push(std::mem::take(&mut current));
-            }
-            (None, c) => current.push(c),
-        }
-    }
-    if !current.trim().is_empty() {
-        entries.push(current);
-    }
-    entries
-}
-
-/// An inline `[a, b]` list, or a scalar string (quotes stripped).
-fn scalar_or_inline_list(rest: &str) -> Value {
-    if rest.starts_with('[') {
-        Value::Array(
-            parse_inline_list(rest)
-                .into_iter()
-                .map(Value::String)
-                .collect(),
-        )
-    } else if let Some(flow) = parse_flow_map(rest) {
-        // `generated: { by: …, at: … }` and `usage_window: { from: …, to: … }`.
-        Value::Object(flow)
-    } else {
-        Value::String(unquote(rest))
-    }
-}
-
-/// Parse an inline `[a, b, c]` list. Tolerates a missing closing bracket.
-fn parse_inline_list(s: &str) -> Vec<String> {
-    let inner = s.trim_start_matches('[').trim_end_matches(']');
-    inner
-        .split(',')
-        .map(|part| unquote(part.trim()))
-        .filter(|p| !p.is_empty())
-        .collect()
-}
-
-/// Strip a single pair of matching surrounding quotes, if present.
-fn unquote(s: &str) -> String {
-    let bytes = s.as_bytes();
-    if bytes.len() >= 2 {
-        let first = bytes[0];
-        let last = bytes[bytes.len() - 1];
-        if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
-            return s[1..s.len() - 1].to_string();
-        }
-    }
-    s.to_string()
+    parsed
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
-    #[test]
-    fn splits_frontmatter_and_body() {
-        let (fm, body) = split("---\ntype: Foo\n---\n# Body\n");
-        assert_eq!(fm, Some("type: Foo"));
-        assert_eq!(body, "# Body\n");
+    /// Every key of a block, which is what most of these tests are about.
+    fn values(src: &str) -> Value {
+        Value::Object(parse(src).all_values().into_iter().collect())
+    }
+
+    fn problems(src: &str) -> Vec<ProblemKind> {
+        parse(src).problems.into_iter().map(|p| p.kind).collect()
     }
 
     #[test]
-    fn no_frontmatter_returns_whole_body() {
-        let (fm, body) = split("# Just a body\n");
-        assert!(fm.is_none());
-        assert_eq!(body, "# Just a body\n");
-    }
-
-    #[test]
-    fn tolerates_bom() {
-        let (fm, _) = split("\u{feff}---\ntype: Foo\n---\nx");
-        assert_eq!(fm, Some("type: Foo"));
-    }
-
-    #[test]
-    fn parses_scalars_quotes_and_lists() {
-        let fm = parse("type: Reference\ntitle: \"Hello\"\ntags: [a, b]\nokf_version: \"0.1\"");
-        assert_eq!(fm.scalar("type"), Some("Reference"));
-        assert_eq!(fm.scalar("title"), Some("Hello"));
-        assert_eq!(fm.list("tags"), vec!["a", "b"]);
-        // Unknown key preserved in extra.
+    fn splits_the_block_from_the_body() {
         assert_eq!(
-            fm.extra.get("okf_version"),
-            Some(&Value::String("0.1".into()))
+            split("---\ntype: Foo\n---\n# Body\n"),
+            (Some("type: Foo"), "# Body\n")
+        );
+        assert_eq!(
+            split("\u{feff}---\r\ntype: Foo\r\n---\r\n# Body\r\n"),
+            (Some("type: Foo"), "# Body\r\n")
+        );
+        assert_eq!(split("---\n---\nBody"), (Some(""), "Body"));
+        assert_eq!(split("# Only a body\n"), (None, "# Only a body\n"));
+    }
+
+    #[test]
+    fn ends_the_block_only_at_a_line_that_is_exactly_the_fence() {
+        let page = "---\ntitle: a --- b\n--- \n----\nx: 1\n---\nBody";
+        assert_eq!(
+            split(page),
+            (Some("title: a --- b\n--- \n----\nx: 1"), "Body")
+        );
+        assert!(!is_unclosed(page));
+    }
+
+    #[test]
+    fn keeps_the_keys_of_a_block_that_never_ends() {
+        let page = "---\ntype: Foo\ntitle: Draft\n\n# Heading\n";
+        assert!(is_unclosed(page));
+        assert_eq!(
+            split(page),
+            (Some("type: Foo\ntitle: Draft"), "# Heading\n")
+        );
+
+        // A page that opens with a horizontal rule has no keys to keep.
+        let rule = "---\nSome prose.\n";
+        assert!(is_unclosed(rule));
+        assert_eq!(split(rule), (None, rule));
+    }
+
+    #[test]
+    fn reads_the_ways_yaml_writes_a_list() {
+        // An unindented list is what most YAML libraries write by default.
+        for src in [
+            "tags: [a, b]\ntype: Foo",
+            "tags:\n  - a\n  - b\ntype: Foo",
+            "tags:\n- a\n- b\ntype: Foo",
+            "tags: [\n  a,\n  b,\n]\ntype: Foo",
+        ] {
+            assert_eq!(values(src), json!({ "tags": ["a", "b"], "type": "Foo" }));
+        }
+        assert_eq!(
+            values(
+                "sources:\n- id: s\n  resource: https://example.com/a:b\n- resource: x\ntype: Foo"
+            ),
+            json!({
+                "sources": [{ "id": "s", "resource": "https://example.com/a:b" }, { "resource": "x" }],
+                "type": "Foo"
+            })
+        );
+        assert_eq!(
+            values("verified: [{ by: human:a, at: 2026-01-02 }, { by: b/1 }]"),
+            json!({ "verified": [{ "by": "human:a", "at": "2026-01-02" }, { "by": "b/1" }] })
+        );
+        assert_eq!(
+            values("matrix:\n  - [1, 2]\n  - - 3"),
+            json!({ "matrix": [["1", "2"], ["3"]] })
         );
     }
 
     #[test]
-    fn parses_block_lists() {
-        let fm = parse("tags:\n  - one\n  - two\ntype: Foo");
-        assert_eq!(fm.list("tags"), vec!["one", "two"]);
+    fn reads_text_the_way_yaml_defines_it() {
+        assert_eq!(
+            values(concat!(
+                "comment: value # a note\n",
+                "quoted: \"a, b # c\"\n",
+                "escaped: \"caf\\u00e9\\tbar\"\n",
+                "single: 'it''s'\n",
+                "literal: |\n  one\n  two\n",
+                "folded: >-\n  one\n  two\n",
+                "wrapped: one\n  two\n",
+                "\"quoted key\": x\n",
+            )),
+            json!({
+                "comment": "value",
+                "quoted": "a, b # c",
+                "escaped": "café\tbar",
+                "single": "it's",
+                "literal": "one\ntwo\n",
+                "folded": "one two",
+                "wrapped": "one two",
+                "quoted key": "x",
+            })
+        );
+        assert_eq!(
+            values("base: &b { by: a/1 }\nother: *b"),
+            json!({ "base": { "by": "a/1" }, "other": { "by": "a/1" } })
+        );
+    }
+
+    #[test]
+    fn keeps_the_written_text_of_numbers_dates_and_flags() {
+        assert_eq!(
+            values("version: 1.10\nflag: true\nat: 2026-01-02\nn: 0x1F"),
+            json!({ "version": "1.10", "flag": "true", "at": "2026-01-02", "n": "0x1F" })
+        );
+    }
+
+    #[test]
+    fn treats_null_blank_and_empty_values_as_absent() {
+        let fm =
+            parse("title: ~\ndescription: null\nresource:\ntags: []\nstatus: \"  \"\ntype: Foo");
+        for key in ["title", "description", "resource", "tags", "status"] {
+            assert_eq!(fm.value(key), None, "{key}");
+            assert_eq!(fm.scalar(key), None, "{key}");
+            assert!(fm.entries(key).is_empty(), "{key}");
+        }
         assert_eq!(fm.scalar("type"), Some("Foo"));
+        // A quoted null is text.
+        assert_eq!(parse("title: \"null\"").scalar("title"), Some("null"));
     }
 
     #[test]
-    fn unclosed_block_does_not_panic() {
-        let _ = parse("type:\n  -");
-        let _ = split("---\ntype: x\n");
-    }
-
-    #[test]
-    fn parses_nested_token_map() {
-        // ODSF's `tokens:` is a nested map; it must survive into `extra` as a
-        // JSON object, in author order, with hex values intact (no `#` stripping).
-        let fm = parse(
-            "type: Color\ntokens:\n  colors:\n    primary: \"#1f2328\"\n    accent: \"#0969da\"\n",
-        );
-        assert_eq!(fm.scalar("type"), Some("Color"));
-        let tokens = fm.extra.get("tokens").expect("tokens preserved");
-        let colors = tokens.get("colors").expect("colors group");
+    fn reads_one_item_as_a_list_with_one_item() {
+        assert_eq!(parse("tags: a, b").list("tags"), ["a, b"]);
         assert_eq!(
-            colors.get("primary"),
-            Some(&Value::String("#1f2328".into()))
+            parse("verified: { by: human:a }").entries("verified").len(),
+            1
         );
-        assert_eq!(colors.get("accent"), Some(&Value::String("#0969da".into())));
-        // Author order preserved (preserve_order): primary before accent.
-        let order: Vec<&str> = colors
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        assert_eq!(order, vec!["primary", "accent"]);
+        assert_eq!(parse("tags: [a, \"\", ~, b]").list("tags"), ["a", "b"]);
     }
 
     #[test]
-    fn parses_composite_typography_tokens() {
-        // A three-level nest: tokens.typography.body.fontSize.
-        let fm = parse(
-            "tokens:\n  typography:\n    body:\n      fontFamily: \"Inter, sans-serif\"\n      fontSize: \"16px\"\n      lineHeight: \"1.5\"\ntype: Typography\n",
-        );
-        let body = fm.extra["tokens"]["typography"]["body"].clone();
-        assert_eq!(body["fontSize"], Value::String("16px".into()));
-        assert_eq!(body["lineHeight"], Value::String("1.5".into()));
-        // A key after the nested block returns to the top level.
-        assert_eq!(fm.scalar("type"), Some("Typography"));
+    fn keeps_unknown_keys_and_the_order_inside_them() {
+        let fm = parse("type: Color\nstatus: stable\ntokens:\n  colors:\n    primary: \"#1f2328\"\n    accent: \"#0969da\"\n");
+        assert_eq!(fm.extra.keys().collect::<Vec<_>>(), ["tokens"]);
+        let colors = fm.extra["tokens"]["colors"].as_object().expect("colors");
+        assert_eq!(colors.keys().collect::<Vec<_>>(), ["primary", "accent"]);
+        assert_eq!(colors["primary"], "#1f2328");
     }
 
     #[test]
-    fn parses_component_token_refs_and_examples() {
-        let fm = parse(
-            "type: Component\nexamples:\n  - /components/button.example.html\ntokens:\n  button-primary:\n    background: \"{colors.bgColor-success-emphasis}\"\n    color: \"{colors.fgColor-onEmphasis}\"\n",
+    fn keeps_design_values_that_yaml_reads_as_something_else() {
+        let src = concat!(
+            "tokens:\n",
+            "  primary: #1f2328\n",
+            "  on-primary: {colors.white}\n",
+            "  ramp:\n",
+            "    - #fff # lightest\n",
+            "  empty: # a comment\n",
+            "  flags: {a: }\n",
         );
-        // The example list lands in extra as a string array.
         assert_eq!(
-            fm.extra["examples"],
-            Value::Array(vec![Value::String(
-                "/components/button.example.html".into()
-            )]),
+            values(src),
+            json!({ "tokens": {
+                "primary": "#1f2328",
+                "on-primary": "{colors.white}",
+                "ramp": ["#fff"],
+                "empty": "",
+                "flags": { "a": "" },
+            }})
         );
-        // Token reference syntax is preserved verbatim for the consumer to resolve.
         assert_eq!(
-            fm.extra["tokens"]["button-primary"]["background"],
-            Value::String("{colors.bgColor-success-emphasis}".into()),
+            problems(src),
+            [
+                ProblemKind::NeedsQuotes("tokens.primary".into()),
+                ProblemKind::NeedsQuotes("tokens.on-primary".into()),
+                ProblemKind::NeedsQuotes("tokens.ramp".into()),
+            ]
         );
     }
 
     #[test]
-    fn parses_status_and_applies_to() {
-        let fm = parse("type: Component\nstatus: stable\napplies_to: [web, ios]\n");
-        // `status` is a promoted OKF v0.2 lifecycle field, and ODSF is a profile
-        // of OKF, so a component's status reads as the spec field rather than as
-        // a producer extension. `applies_to` stays an ODSF extension.
-        assert_eq!(fm.scalar("status"), Some("stable"));
-        assert!(!fm.extra.contains_key("status"));
+    fn reports_a_text_key_that_reads_as_a_number_or_a_flag() {
+        let fm = parse("type: Note\nokf_version: 0.3\ntitle: 2026\ncount: 5\nstatus: \"true\"");
+        assert_eq!(fm.scalar("okf_version"), Some("0.3"));
         assert_eq!(
-            fm.extra["applies_to"],
-            Value::Array(vec![
-                Value::String("web".into()),
-                Value::String("ios".into())
-            ]),
+            fm.problems,
+            [
+                Problem {
+                    line: 3,
+                    kind: ProblemKind::NeedsQuotes("okf_version".into())
+                },
+                Problem {
+                    line: 4,
+                    kind: ProblemKind::NeedsQuotes("title".into())
+                },
+            ]
         );
+    }
+
+    #[test]
+    fn uses_the_last_of_two_equal_keys_and_reports_it() {
+        let src = "type: A\ngenerated: { by: a/1, by: b/1 }\ntype: B";
+        assert_eq!(
+            values(src),
+            json!({ "generated": { "by": "b/1" }, "type": "B" })
+        );
+        assert_eq!(
+            parse(src).problems,
+            [
+                Problem {
+                    line: 3,
+                    kind: ProblemKind::DuplicateKey("generated.by".into())
+                },
+                Problem {
+                    line: 4,
+                    kind: ProblemKind::DuplicateKey("type".into())
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_a_page_readable_when_its_block_is_not_yaml() {
+        let fm = parse(concat!(
+            "type: Note # kept\n",
+            "title: Orders: the long story\n",
+            "tags:\n- a\n- b\n",
+            "generated: { by: a/1, at: 2026-01-02 }\n",
+            "sources:\n  - id: s\n    resource: https://example.com\n",
+            "description: \"Last\"\n",
+        ));
+        assert_eq!(fm.scalar("type"), Some("Note"));
+        assert_eq!(fm.scalar("title"), Some("Orders: the long story"));
+        assert_eq!(fm.scalar("description"), Some("Last"));
+        assert_eq!(fm.list("tags"), ["a", "b"]);
+        assert_eq!(
+            fm.value("generated"),
+            Some(&json!({ "by": "a/1", "at": "2026-01-02" }))
+        );
+        assert_eq!(
+            fm.value("sources"),
+            Some(&json!([{ "id": "s", "resource": "https://example.com" }]))
+        );
+        assert_eq!(
+            fm.problems,
+            [Problem {
+                line: 3,
+                kind: ProblemKind::Invalid(
+                    "a value that contains a colon and a space needs quotes".into()
+                )
+            }]
+        );
+    }
+
+    #[test]
+    fn rejects_a_block_that_is_not_one_mapping() {
+        for src in [
+            "- a\n- b",
+            "just text",
+            "a: 1\n...\nb: 2",
+            "? [a]\n: 1",
+            "a: &x [*x]",
+        ] {
+            assert!(
+                matches!(problems(src).as_slice(), [ProblemKind::Invalid(_)]),
+                "{src:?}"
+            );
+        }
+        for src in ["", "# only a comment", "~"] {
+            assert!(problems(src).is_empty(), "{src:?}");
+            assert_eq!(values(src), json!({}));
+        }
+    }
+
+    #[test]
+    fn bounds_nesting_and_alias_expansion() {
+        let deep = format!("a: {}{}", "[".repeat(5_000), "]".repeat(5_000));
+        let indented = (0..500).fold(String::new(), |mut src, level| {
+            src.push_str(&" ".repeat(level));
+            src.push_str("k:\n");
+            src
+        });
+        let mut bomb = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+        for level in 1..12 {
+            let alias = format!("*a{}", level - 1);
+            bomb.push_str(&format!(
+                "a{level}: &a{level} [{}]\n",
+                [alias.as_str(); 10].join(", ")
+            ));
+        }
+        // Each alias nests one level deeper than the value it repeats.
+        let mut ladder = String::from("a0: &a0 [x]\n");
+        for level in 1..200 {
+            ladder.push_str(&format!("a{level}: &a{level} [*a{}]\n", level - 1));
+        }
+        for src in [deep, indented, bomb, ladder] {
+            let fm = parse(&src);
+            assert!(matches!(
+                fm.problems.as_slice(),
+                [Problem {
+                    kind: ProblemKind::Invalid(_),
+                    ..
+                }]
+            ));
+            serde_json::to_string(&fm.all_values()).expect("bounded value");
+        }
     }
 }

@@ -96,15 +96,19 @@
   height: 8px;
   border-radius: 50%;
 }
-/* Lifecycle status (ODSF): quiet by default — colored text only to flag the
-   exception, experimental and (especially) deprecated. Stable is the expected
-   baseline and reads as plain text. */
+/* Lifecycle status: quiet by default — colored text only to flag the exception.
+   Stable is the expected baseline and reads as plain text. */
 .status-label {
   text-transform: capitalize;
 }
-.status-label[data-status="experimental"] {
+.status-label[data-status="experimental"],
+.status-label[data-status="unknown"] {
   color: var(--warn);
   font-weight: 500;
+}
+/* A status from outside OKF is shown as its author wrote it. */
+.status-label[data-status="unknown"] {
+  text-transform: none;
 }
 .status-label[data-status="deprecated"] {
   color: var(--error);
@@ -222,13 +226,6 @@
   overflow-wrap: anywhere;
 }
 
-.reader-resource-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  align-items: center;
-}
-
 .reader-action-group {
   margin-inline-start: auto;
   display: inline-flex;
@@ -339,6 +336,17 @@
   content: "⊘";
   margin-left: 0.15em;
   font-size: 0.8em;
+}
+/* A file that Studio does not open, or a target outside the bundle. Nothing is
+   wrong with such a link, so it reads as text with a quiet dotted line. */
+.markdown a[data-link="file"],
+.markdown a[data-link="outside"] {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--text-dim);
+  text-decoration-thickness: from-font;
+  text-underline-offset: 2px;
+  cursor: default;
 }
 /* External link: a clear outbound arrow, in the link color, so "leaves the app"
    reads at a glance (the arrow, not color, is the cue). Paired with a

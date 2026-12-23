@@ -1,4 +1,5 @@
-import { NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
+import { mockBundle, mockConcept } from "@/mock/conceptFixtures.ts";
+import lineageCorpusJson from "@/test/fixtures/lineage-levels.json?raw";
 import { describe, it, expect } from "vitest";
 import {
   explainedPathBetween,
@@ -7,27 +8,13 @@ import {
   pathBetween,
   profileRelationFilterKey,
   unlinkedMentions,
+  type LineageDir,
+  type LineageNode,
 } from "@/features/reader/lineage.ts";
 import type { Bundle, Concept, ProfileReport } from "@/shared/types.ts";
 
 function concept(partial: Partial<Concept> & { id: string }): Concept {
-  return {
-    type: "Note",
-    title: partial.id,
-    description: "",
-    tags: [],
-    timestamp: null,
-    resource: null,
-    extra: {},
-    body: "",
-    links: [],
-    externalLinks: [],
-    brokenLinks: [],
-    citedBy: [],
-    ...NO_PROVENANCE,
-    degree: 0,
-    ...partial,
-  };
+  return mockConcept({ type: "Note", title: partial.id, description: "", ...partial });
 }
 
 /** Build a bundle from concepts, deriving citedBy from links so both directions
@@ -41,18 +28,7 @@ function bundleOf(concepts: Concept[]): Bundle {
     }
   }
   for (const c of concepts) c.degree = c.links.length + c.citedBy.length;
-  return {
-    root: "/b",
-    name: "b",
-    okfVersion: "0.1",
-    odsfVersion: null,
-    extra: {},
-    concepts,
-    indexes: [],
-    log: [],
-    issues: [],
-    confidence: "confident",
-  };
+  return mockBundle({ concepts });
 }
 
 // a -> b -> c -> d  (a chain), plus a -> e
@@ -76,7 +52,35 @@ function profileReport(
   };
 }
 
+interface LineageCorpusCase {
+  name: string;
+  links: Record<string, string[]>;
+  root: string;
+  direction: LineageDir;
+  depth: number;
+  /** How far away each relative is. crates/okf-core/src/lineage.rs reads it too. */
+  levels: Record<string, number>;
+}
+
+const lineageCorpus = JSON.parse(lineageCorpusJson) as LineageCorpusCase[];
+
+/** The depth at which the tree expands each concept, without the root. */
+function levelsOf(node: LineageNode, depth = 0): Record<string, number> {
+  return Object.assign(
+    {},
+    depth > 0 && !node.reference ? { [node.id]: depth } : {},
+    ...node.children.map((child) => levelsOf(child, depth + 1)),
+  ) as Record<string, number>;
+}
+
 describe("lineage trees", () => {
+  it.each(lineageCorpus)("$name", ({ links, root, direction, depth, levels }) => {
+    const ids = [...new Set([...Object.keys(links), ...Object.values(links).flat()])];
+    const bundle = bundleOf(ids.map((id) => concept({ id, links: links[id] ?? [] })));
+    const tree = lineageTree(bundle, root, direction, depth);
+    expect(tree && levelsOf(tree)).toEqual(levels);
+  });
+
   it("walks upstream (dependencies) transitively", () => {
     const tree = lineageTree(chain, "a", "up");
     expect(tree?.id).toBe("a");
@@ -189,7 +193,7 @@ describe("lineage trees", () => {
     ]);
     const caution = lineageTree(reliability, "root", "up", undefined, {
       validity: "caution",
-      asOfDay: "2026-07-23",
+      now: Date.parse("2026-07-23"),
     });
     expect(caution?.children.map((node) => [node.id, node.state])).toEqual([
       ["old", "deprecated"],

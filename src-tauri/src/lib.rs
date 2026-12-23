@@ -585,7 +585,6 @@ async fn attest_computation_run(
     bundle_root: String,
     concept_id: String,
     receipt: std::collections::BTreeMap<String, String>,
-    today: String,
 ) -> Result<okf_core::attest::AttestationReport, String> {
     let authorized_root = grants.authorize_bundle(Path::new(&bundle_root))?;
     if receipt.len() > MAX_RECEIPT_FIELDS {
@@ -608,7 +607,7 @@ async fn attest_computation_run(
             &authorized_root,
             concept,
             &receipt,
-            &today,
+            okf_core::timestamp::Timestamp::now(),
         ))
     })
     .await

@@ -1,7 +1,7 @@
 ---
 type: Attested Computation
 title: Attested Computation Example
-description: A worked example of the OKF v0.2 type, and the fixture Studio's own attestation gate is exercised against.
+description: A worked example of the type `Attested Computation`, and the concept that Studio's own computation check is tested against.
 tags: [reference, okf, attestation]
 runtime: bigquery
 parameters:
@@ -13,7 +13,7 @@ executor:
   receipt: [job_id, executed_sql, result]
 attester:
   resource: /reference/computations/recognized-revenue-attester.py
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T04:00:00Z }
 ---
 
 # What this is

@@ -74,10 +74,10 @@ const MAX_COMPUTATION_BYTES: usize = 512 * 1024;
 /// This deliberately does **not** consult [`ALLOWED_EXTENSIONS`]. A computation
 /// is `.sql`, `.py`, `.jq` — anything the runtime takes — so an extension
 /// allowlist cannot express what is permitted here. The authorization is the
-/// declaration itself: the caller passes a [`Concept`], and the only path this
-/// will read is the one that concept's own `computation` field names. Widening
-/// the general text door to every extension would have granted far more, since
-/// that door takes a caller-supplied path.
+/// declaration itself: the caller passes a [`crate::Concept`], and the only path
+/// this will read is the one that the parser resolved from that concept's own
+/// `computation` field. Widening the general text door to every extension would
+/// have granted far more, since that door takes a caller-supplied path.
 ///
 /// Root confinement still applies, through the same `resolve_in_root` gate as
 /// every other asset read, so a bundle that declares `../../.ssh/id_rsa` gets
@@ -86,8 +86,7 @@ const MAX_COMPUTATION_BYTES: usize = 512 * 1024;
 /// The bytes are returned for display. Studio does not execute them; see
 /// `docs/architecture/okf-parsing.md`.
 pub fn read_declared_computation(root: &Path, concept: &crate::Concept) -> Option<String> {
-    let declared = concept.computation.as_ref()?.computation.as_deref()?;
-    let target = resolve_in_root(root, declared)?;
+    let target = resolve_in_root(root, &concept.path_field("computation")?.path)?;
     // Checked before reading, so a huge file is not pulled into memory first.
     if std::fs::metadata(&target).ok()?.len() as usize > MAX_COMPUTATION_BYTES {
         return None;
@@ -169,15 +168,18 @@ mod tests {
         );
     }
 
-    /// Builds a concept declaring `path` as its computation.
+    /// A concept whose computation resolves to `path`.
     fn declaring(path: Option<&str>) -> crate::Concept {
         crate::Concept {
             concept_type: crate::ATTESTED_COMPUTATION_TYPE.to_string(),
-            computation: Some(crate::ComputationContract {
-                runtime: "bigquery".to_string(),
-                computation: path.map(str::to_string),
-                ..Default::default()
-            }),
+            path_fields: path
+                .map(|path| crate::PathField {
+                    field: "computation".to_string(),
+                    path: path.to_string(),
+                    concept_id: None,
+                })
+                .into_iter()
+                .collect(),
             ..Default::default()
         }
     }

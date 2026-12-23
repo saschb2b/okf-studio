@@ -35,6 +35,22 @@ export const General: Story = {
   },
 };
 
+export const ReaderTextSize: Story = {
+  render: () => (
+    <WithStore>
+      <OpenSettings initialSection="reading" />
+    </WithStore>
+  ),
+  play: async ({ canvasElement }) => {
+    const screen = within(canvasElement.ownerDocument.body);
+    const size = await screen.findByRole("combobox", { name: "Reader text size" });
+    await waitFor(() => expect(size).toBeVisible());
+    await userEvent.click(size);
+    await userEvent.click(await screen.findByRole("option", { name: "Large" }));
+    await expect(size).toHaveTextContent("Large");
+  },
+};
+
 export const SearchToSetting: Story = {
   render: () => (
     <WithStore>

@@ -1,7 +1,8 @@
-//! Deterministic compatibility assertions over reduced third-party OKF bundles.
+//! Deterministic compatibility assertions over third-party OKF bundles.
 
 use okf_core::model::IssueLevel;
 use okf_core::read_bundle;
+use okf_core::timestamp::is_date;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
 struct Manifest {
-    source: Source,
+    sources: BTreeMap<String, Source>,
     bundles: Vec<Fixture>,
 }
 
@@ -26,6 +27,8 @@ struct Source {
 struct Fixture {
     id: String,
     path: String,
+    /// Absent when the bundle was written for this corpus.
+    source: Option<String>,
     expected: Expected,
 }
 
@@ -67,16 +70,18 @@ fn pinned_producer_corpus_matches_declared_graph_validation_and_extensions() {
     )
     .expect("producer manifest should be valid JSON");
 
-    assert_eq!(
-        manifest.source.repository,
-        "https://github.com/GoogleCloudPlatform/knowledge-catalog"
-    );
-    assert_eq!(manifest.source.commit.len(), 40, "source must pin a commit");
-    assert_eq!(manifest.source.retrieved_on, "2026-07-23");
-    assert_eq!(manifest.source.license, "Apache-2.0");
-    assert!(root.join("LICENSE-Apache-2.0.txt").is_file());
+    for (id, source) in &manifest.sources {
+        assert!(source.repository.starts_with("https://github.com/"), "{id}");
+        assert_eq!(source.commit.len(), 40, "{id} must pin a commit");
+        assert!(is_date(&source.retrieved_on), "{id}");
+        let license = format!("LICENSE-{}.txt", source.license);
+        assert!(root.join(license).is_file(), "{id} needs its license text");
+    }
 
     for fixture in manifest.bundles {
+        if let Some(source) = &fixture.source {
+            assert!(manifest.sources.contains_key(source), "{}", fixture.id);
+        }
         let bundle = read_bundle(&root.join(&fixture.path));
         let expected = fixture.expected;
 

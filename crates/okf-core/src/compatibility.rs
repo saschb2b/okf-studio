@@ -5,7 +5,8 @@
 //! file.
 
 use crate::links;
-use crate::model::{Bundle, Issue, IssueLevel};
+use crate::model::{Bundle, Issue, IssueCode, IssueLevel};
+use crate::paths::{self, Reference};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::ops::Range;
@@ -85,7 +86,7 @@ pub fn analyze(bundle: &Bundle) -> CompatibilityReport {
     let ids = bundle
         .concepts
         .iter()
-        .map(|concept| concept.id.clone())
+        .map(|concept| concept.id.as_str())
         .collect::<HashSet<_>>();
 
     for index in bundle.indexes.iter().filter(|index| index.synthesized) {
@@ -128,11 +129,10 @@ pub fn analyze(bundle: &Bundle) -> CompatibilityReport {
             if !href.starts_with('/') || !seen_portable_links.insert(href.clone()) {
                 continue;
             }
-            let without_anchor = href.split('#').next().unwrap_or(&href);
-            let Some(target_id) = links::resolve(without_anchor, &concept.id) else {
+            let Reference::Path(path) = paths::resolve(&href, &concept.id) else {
                 continue;
             };
-            if !ids.contains(&target_id) {
+            if !path.strip_suffix(".md").is_some_and(|id| ids.contains(id)) {
                 continue;
             }
             let replacement = relative_target(&concept.id, &href);
@@ -153,7 +153,7 @@ pub fn analyze(bundle: &Bundle) -> CompatibilityReport {
                 file: file.clone(),
                 concept_id: Some(concept.id.clone()),
                 message: format!(
-                    "Bundle-absolute link {href} resolves in Studio but a relative target travels more reliably between OKF consumers."
+                    "OKF reads {href} from the bundle root. GitHub and most Markdown viewers read it from the root of the repository, so a relative link works in more places."
                 ),
                 repair,
             });
@@ -227,28 +227,20 @@ fn inline_destination_span(
 }
 
 fn finding_from_issue(issue: &Issue) -> CompatibilityFinding {
-    let message = issue.message.clone();
-    let file = message
-        .split_once(':')
-        .map(|(file, _)| file.to_string())
-        .or_else(|| issue.concept_id.as_ref().map(|id| format!("{id}.md")))
-        .unwrap_or_else(|| "bundle".to_string());
-    let (rule_id, category) = if message.contains("link target not found") {
-        ("okf.conformance.link-target", CompatibilityCategory::Link)
-    } else if message.contains("index.md") {
-        (
+    let (rule_id, category) = match issue.code {
+        IssueCode::BrokenLink | IssueCode::BrokenPath | IssueCode::PathFromRoot => {
+            ("okf.conformance.link-target", CompatibilityCategory::Link)
+        }
+        IssueCode::IndexFrontmatter | IssueCode::MissingVersion => (
             "okf.conformance.index-frontmatter",
             CompatibilityCategory::Index,
-        )
-    } else if message.contains("log heading") {
-        ("okf.conformance.log-date", CompatibilityCategory::Parser)
-    } else if message.contains("frontmatter") || message.contains("'type'") {
-        (
+        ),
+        IssueCode::LogHeading => ("okf.conformance.log-date", CompatibilityCategory::Parser),
+        IssueCode::InvalidFrontmatter | IssueCode::DuplicateKey | IssueCode::NotAConcept => (
             "okf.conformance.concept-frontmatter",
             CompatibilityCategory::Parser,
-        )
-    } else {
-        ("okf.conformance.parser", CompatibilityCategory::Parser)
+        ),
+        _ => ("okf.conformance.parser", CompatibilityCategory::Parser),
     };
 
     CompatibilityFinding {
@@ -259,9 +251,9 @@ fn finding_from_issue(issue: &Issue) -> CompatibilityFinding {
             IssueLevel::Warning => CompatibilityLevel::Warning,
         },
         basis: CompatibilityBasis::OkfConformance,
-        file,
+        file: issue.path.clone(),
         concept_id: issue.concept_id.clone(),
-        message,
+        message: issue.message.clone(),
         repair: None,
     }
 }
@@ -333,14 +325,15 @@ mod tests {
     #[test]
     fn groups_conformance_portability_and_preserved_extensions() {
         let fixture = Fixture::new();
-        fixture.write("index.md", "# Fixture\n");
+        fixture.write("index.md", "---\nokf_version: \"0.3\"\n---\n# Fixture\n");
+        fixture.write("README.md", "# Not a concept\n");
         fixture.write(
             "target.md",
             "---\ntype: Reference\ntitle: Target\n---\n\nTarget.\n",
         );
         fixture.write(
             "nested/source.md",
-            "---\ntitle: Source\nproducer:\n  reviewed: true\n---\n\n[Target](/target.md#detail) [Missing](missing.md)\n",
+            "---\ntype: Guide\nproducer:\n  reviewed: true\n---\n\n[Target](/target.md#detail) [Missing](missing.md)\n",
         );
 
         let report = analyze(&read_bundle(&fixture.0));

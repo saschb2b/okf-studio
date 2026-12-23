@@ -1,3 +1,10 @@
+// How far a concept can be relied on, in one state.
+//
+// Two sources feed it: the lifecycle that OKF itself defines (`status`,
+// `superseded_by`, `stale_after`), and the optional `io.okf.reliability` profile,
+// which adds confidence, effective dates, a review date and contradictions.
+
+import { isKnownStatus, isStale } from "@/shared/trust.ts";
 import type { Concept, ProfileReport } from "@/shared/types.ts";
 
 export const RELIABILITY_PROFILE_NAMESPACE = "io.okf.reliability";
@@ -16,11 +23,26 @@ export type ReliabilityState =
   | "review-overdue"
   | "not-yet-effective"
   | "expired"
+  | "unknown-status"
   | "deprecated"
   | "superseded"
   | "retired";
 
+export const RELIABILITY_LABEL: Record<ReliabilityState, string> = {
+  "current": "Current",
+  "uncertain": "Uncertain",
+  "contradicted": "Contradicted",
+  "review-overdue": "Review overdue",
+  "not-yet-effective": "Not yet effective",
+  "expired": "Outside effective period",
+  "unknown-status": "Unknown status",
+  "deprecated": "Deprecated",
+  "superseded": "Superseded",
+  "retired": "Retired",
+};
+
 export interface ReliabilityAssessment {
+  /** Whether the concept uses the profile. OKF's own fields do not count. */
   hasMetadata: boolean;
   state: ReliabilityState;
   lifecycle: LifecycleValue | null;
@@ -47,6 +69,13 @@ function stringList(concept: Concept, key: string): string[] {
   ).map((item) => item.trim()))];
 }
 
+/** What replaces the concept: the path that OKF defines, as a concept id if it leads to one. */
+function okfReplacement(concept: Concept): string[] {
+  const target = concept.pathFields.find((entry) => entry.field === "superseded_by");
+  const replacement = target?.conceptId ?? concept.supersededBy;
+  return replacement ? [replacement] : [];
+}
+
 function validDay(value: string | null): value is string {
   return value !== null && /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value);
 }
@@ -71,8 +100,9 @@ function typedTargets(
 export function assessReliability(
   concept: Concept,
   report: ProfileReport | null | undefined,
-  asOfDay: string,
+  now = Date.now(),
 ): ReliabilityAssessment {
+  const today = new Date(now).toISOString().slice(0, 10);
   const diagnostics: string[] = [];
   const lifecycleRaw = stringValue(concept, "lifecycle");
   const lifecycle = lifecycleRaw && [
@@ -121,9 +151,16 @@ export function assessReliability(
     ...stringList(concept, "contradicts"),
     ...typedTargets(report, concept.id, "contradicts"),
   ])].sort();
-  const supersededBy = [...new Set([
+  const authoredReplacements = [
+    // The core leaves a list in `extra`, because OKF defines a single path.
     ...stringList(concept, "superseded_by"),
     ...typedTargets(report, concept.id, "supersedes"),
+  ];
+  const deprecated = concept.status === "deprecated" || lifecycle === "deprecated";
+  const supersededBy = [...new Set([
+    // OKF gives `superseded_by` no meaning on a concept that is still in use.
+    ...(deprecated || lifecycle === "superseded" ? okfReplacement(concept) : []),
+    ...authoredReplacements,
   ])].sort();
   if (lifecycle === "active" && supersededBy.length > 0) {
     diagnostics.push("An active concept also declares a replacement.");
@@ -135,13 +172,16 @@ export function assessReliability(
   let state: ReliabilityState = "current";
   if (lifecycle === "retired") state = "retired";
   else if (lifecycle === "superseded" || supersededBy.length > 0) state = "superseded";
-  else if (lifecycle === "deprecated") state = "deprecated";
+  else if (deprecated) state = "deprecated";
+  else if (!isKnownStatus(concept.status)) state = "unknown-status";
   else if (contradictedBy.length > 0) state = "contradicted";
-  else if (validDay(effectiveFrom) && effectiveFrom.slice(0, 10) > asOfDay) {
+  else if (validDay(effectiveFrom) && effectiveFrom.slice(0, 10) > today) {
     state = "not-yet-effective";
-  } else if (validDay(effectiveUntil) && effectiveUntil.slice(0, 10) < asOfDay) {
+  } else if (validDay(effectiveUntil) && effectiveUntil.slice(0, 10) < today) {
     state = "expired";
-  } else if (validDay(reviewAfter) && reviewAfter.slice(0, 10) < asOfDay) {
+  } else if (
+    isStale(concept, now) || (validDay(reviewAfter) && reviewAfter.slice(0, 10) < today)
+  ) {
     state = "review-overdue";
   } else if (validConfidence !== null && validConfidence < 1) {
     state = "uncertain";
@@ -155,7 +195,7 @@ export function assessReliability(
       effectiveUntil,
       reviewAfter,
       ...contradictedBy,
-      ...supersededBy,
+      ...authoredReplacements,
     ].some((value) => value !== null && value !== undefined),
     state,
     lifecycle,
@@ -178,9 +218,9 @@ export interface ReliabilityFinding {
 export function reliabilityFindings(
   concepts: readonly Concept[],
   report: ProfileReport | null | undefined,
-  asOfDay: string,
+  now = Date.now(),
 ): ReliabilityFinding[] {
-  const findings = concepts.flatMap((concept) => assessReliability(concept, report, asOfDay)
+  const findings = concepts.flatMap((concept) => assessReliability(concept, report, now)
     .diagnostics.map((message, index) => ({
       ruleId: `reliability.metadata.${index + 1}`,
       conceptIds: [concept.id],

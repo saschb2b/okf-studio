@@ -1,30 +1,29 @@
-// Shared concept fixtures.
+// Shared concept and bundle fixtures.
 //
-// `Concept` carries the OKF v0.2 field families, and they are required rather
-// than optional because the core always serializes them — an empty `sources` is
-// `[]` and an absent `generated` is `null`. That is right for the contract and
-// tedious for a fixture, so one builder holds the neutral shape and every caller
-// names only what its test is about.
+// The core always serializes every OKF field: an empty `sources` is `[]` and an
+// absent `generated` is `null`. That is right for the contract and tedious for a
+// fixture, so one builder holds the neutral shape and every caller names only
+// what its test is about.
 
-import type { Concept } from "@/shared/types.ts";
+import type { Bundle, Concept } from "@/shared/types.ts";
 
 /**
- * The v0.2 families as a concept that declares none of them: no provenance, no
- * confirmation, stable, never stale. This is what a v0.1 document parses to, so
- * it is a real shape rather than a filler.
+ * A concept that declares none of the optional OKF fields: no provenance, no
+ * confirmation, stable, never stale. A page with only a `type` parses to this.
  */
 export const NO_PROVENANCE = {
+  changedAt: null,
   sources: [],
   usageWindow: null,
   generated: null,
   verified: [],
   status: "stable",
+  supersededBy: null,
   staleAfter: null,
+  staleAt: null,
   computation: null,
-} as const satisfies Pick<
-  Concept,
-  "sources" | "usageWindow" | "generated" | "verified" | "status" | "staleAfter" | "computation"
->;
+  pathFields: [],
+} as const satisfies Partial<Concept>;
 
 export function mockConcept(overrides: Partial<Concept> = {}): Concept {
   return {
@@ -43,6 +42,25 @@ export function mockConcept(overrides: Partial<Concept> = {}): Concept {
     brokenLinks: [],
     citedBy: [],
     degree: 0,
+    ...overrides,
+  };
+}
+
+export function mockBundle(overrides: Partial<Bundle> = {}): Bundle {
+  return {
+    root: "/bundle",
+    name: "Test bundle",
+    description: null,
+    license: null,
+    okfVersion: "0.3",
+    odsfVersion: null,
+    extra: {},
+    concepts: [],
+    indexes: [],
+    log: [],
+    linkedFiles: [],
+    issues: [],
+    confidence: "confident",
     ...overrides,
   };
 }

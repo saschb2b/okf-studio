@@ -3,7 +3,7 @@ type: Feature
 title: Validation
 description: Surface OKF conformance (errors and warnings) in the UI without ever refusing to render the bundle.
 tags: [feature, validation, conformance]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
@@ -12,16 +12,29 @@ Runs the [OKF conformance check](../reference/okf-spec-summary.md) over each bun
 
 # What it checks
 
-- **Errors (hard rule):** a non-reserved `.md` file with no frontmatter block, or a frontmatter block missing a non-empty `type`. These are the only failures the spec defines.
-- **Warnings (soft):** a broken cross-link, or a `log.md` date that is not ISO `YYYY-MM-DD`. The [Log View](log-view.md) shows the dated history. Also an `index.md` carrying frontmatter where it shouldn't, or a reserved filename used as a concept. Reported, never fatal.
+An **error** breaks a rule that decides whether the bundle conforms to OKF:
+
+- A frontmatter block that is not a valid YAML mapping, or that has the same key twice.
+- An `index.md` below the bundle root, or a `log.md`, that has frontmatter.
+- A heading in a `log.md` that is not a date in the form `YYYY-MM-DD`.
+
+A **warning** names something that readers ignore or can misread. The bundle still conforms:
+
+- A `.md` file without a `type`. It is [not a concept](../reference/okf-spec-summary.md#what-a-bundle-contains), so Studio does not show it. A `README.md` in a bundle is a normal case.
+- A link or a path field that leads to nothing in the bundle.
+- A timestamp, actor, status or footnote that readers cannot use, and an incomplete entry in `sources`, `verified` or `parameters`.
+- An unquoted value that YAML tools read as something other than text, and `tags` that are not a list.
+- A bundle root without an `okf_version`, and a [log](log-view.md) that is not in order.
+- An [attested computation](../reference/attested-computation-example.md) without a runtime, or without exactly one computation.
+
+Each kind of finding has a stable name, such as `broken-link`.
 
 # How it surfaces
 
 - The title bar's **Bundle details** Info action carries a small status mark: pass, warning, or error. Its accessible name and tooltip state the result without relying on colour. The dialog expands that mark into **Conformant**, **Conformant with warnings**, or **Not conformant**, gives the exact issue counts, and opens the full validation report. Core status therefore stays with the bundle's identity, format, and size instead of being split across the footer.
-- A **validation panel** lists each issue with its file and a one-line explanation. Clicking an issue jumps to the concept. Issues render as **flat problems-list rows**, the VS Code pattern: a severity dot, the message, and the concept id dimmed beneath. An Errors or Warnings heading groups them and carries the severity color once. No per-row severity word repeats it, and no card chrome surrounds what is a list.
-- Inline cues: a concept with an error gets a marked node in the [graph](graph-view.md). A [broken link](concept-reader.md) renders, and its styling marks it unresolved.
-- The [Compatibility Clinic](compatibility-clinic.md) includes these same findings beside separate portability and extension groups. Its machine-readable export retains the distinction instead of promoting advice into an OKF error.
+- The [Compatibility Clinic](compatibility-clinic.md) panel lists each finding as a flat row, the way a code editor lists problems: a severity dot, the message, the file and the rule. Clicking a finding opens its concept. The panel keeps these findings apart from portability advice and preserved metadata, and so does its machine-readable export.
+- The [graph](graph-view.md) marks a concept that has a broken link, and the [reader](concept-reader.md) shows the link itself as unresolved.
 
-# Relationship to the CLI
+# The command line
 
-The same logic as the bundled `scripts/okf-validate.mjs` checker, reimplemented in the [Rust core](../architecture/okf-parsing.md). The CLI stays the canonical, scriptable checker, and replacing it is a [non-goal](../product/scope-and-non-goals.md). The app's panel is the interactive view of the same rules.
+`node scripts/okf-validate.mjs <bundle>` prints the same findings in a terminal. The script runs the parser and the rules of the [Rust core](../architecture/okf-parsing.md), so the panel and the command cannot disagree. It needs a Rust toolchain. `--strict` also fails on warnings and on concepts without a link, and `--json` prints the findings for other tools. The continuous integration of Studio checks this specification with `--strict`.

@@ -7,21 +7,23 @@
 // freshly opened bundle. The synthetic selection id is "index" (root) or
 // "<dir>/index"; see selectors.ts.
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileCode2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { FolderPath } from "@/features/bundle/components/FolderPath.tsx";
+import { classifyLink, linkSelection } from "@/shared/links.ts";
 import { useApp } from "@/shared/store.tsx";
-import { conceptById, indexIdForDir } from "@/shared/selectors.ts";
+import {
+  closedEntryReason,
+  conceptById,
+  entrySelection,
+  indexIdForDir,
+} from "@/shared/selectors.ts";
+import { classifyBodyLinks } from "@/shared/render/bodyLinks.ts";
 import { renderMarkdown } from "@/shared/render/markdown.ts";
 import { buildTokenIndex } from "@/shared/odsf.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import { classifyBodyLinks, classifyLink } from "@/features/reader/components/Reader.tsx";
-import type { IndexEntry, IndexNode } from "@/shared/types.ts";
+import type { IndexNode } from "@/shared/types.ts";
 import "./FolderHome.css";
-
-function entryId(entry: IndexEntry) {
-  return entry.kind === "directory" ? indexIdForDir(entry.target) : entry.target;
-}
 
 export function FolderHome({ node, opening = false }: { node: IndexNode; opening?: boolean }) {
   const { state, actions } = useApp();
@@ -36,10 +38,8 @@ export function FolderHome({ node, opening = false }: { node: IndexNode; opening
   const intro = node.intro ? renderMarkdown(node.intro, tokenIndex) : "";
   const introHtml = intro && !opening ? classifyBodyLinks(intro, fromId, bundle) : intro;
 
-  /** Open a child entry: a concept selects it; a directory opens its home. */
-  function openEntry(entry: IndexEntry, e?: MouseEvent<HTMLElement>) {
-    const id = entryId(entry);
-    if (!opening && e && (e.ctrlKey || e.metaKey)) {
+  function openEntry(id: string, e: MouseEvent<HTMLElement>) {
+    if (!opening && (e.ctrlKey || e.metaKey)) {
       actions.openInNewTab(id, { background: !e.shiftKey });
     } else {
       actions.selectConcept(id);
@@ -52,13 +52,11 @@ export function FolderHome({ node, opening = false }: { node: IndexNode; opening
     const anchor = (e.target as HTMLElement).closest("a");
     const href = anchor?.getAttribute("href");
     if (!href) return;
-    const link = classifyLink(href, fromId, bundle);
-    if (link.kind === "unresolved" || link.kind === "asset") return;
     e.preventDefault();
+    const link = classifyLink(href, fromId, bundle);
+    const id = linkSelection(link);
     if (link.kind === "external") actions.openExternal(link.url);
-    else if (link.kind === "concept") actions.selectConcept(link.id);
-    else if (link.kind === "directory") actions.selectConcept(indexIdForDir(link.dir));
-    // "anchor" has no target within a home; ignore.
+    else if (id !== null) actions.selectConcept(id);
   }
 
   return (
@@ -95,22 +93,30 @@ export function FolderHome({ node, opening = false }: { node: IndexNode; opening
             <ul className="fh-list">
               {sec.entries.map((entry, ei) => {
                 const isDir = entry.kind === "directory";
-                const concept = isDir ? null : conceptById(bundle, entry.target);
+                const id = entrySelection(bundle, entry);
+                const concept = entry.kind === "concept" ? conceptById(bundle, entry.target) : null;
                 // The index entry's own description wins; fall back to the
                 // concept's when the entry left it blank.
                 const desc =
                   entry.description !== "" ? entry.description : (concept?.description ?? "");
+                const reason = id === null ? closedEntryReason(entry) : null;
                 return (
                   <li key={ei}>
                     <button
                       type="button"
-                      aria-pressed={opening ? state.activeConceptId === entryId(entry) : undefined}
-                      aria-label={desc ? `${entry.title} ${desc}` : entry.title}
-                      className={`fh-row${isDir ? " is-dir" : ""}`}
-                      onClick={(e) => openEntry(entry, e)}
+                      aria-pressed={opening && id !== null ? state.activeConceptId === id : undefined}
+                      aria-disabled={id === null || undefined}
+                      aria-label={[entry.title, desc, reason && `(${reason})`].filter(Boolean).join(" ")}
+                      title={reason ?? undefined}
+                      className={`fh-row${isDir ? " is-dir" : ""}${id === null ? " is-closed" : ""}`}
+                      onClick={(e) => {
+                        if (id !== null) openEntry(id, e);
+                      }}
                     >
                       <span className="fh-mark" aria-hidden="true">
-                        {isDir ? (
+                        {entry.kind === "file" ? (
+                          <FileCode2 size={15} />
+                        ) : isDir ? (
                           <ChevronRight size={15} />
                         ) : (
                           <span

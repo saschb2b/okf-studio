@@ -2,7 +2,8 @@
 //
 // Renders the root IndexNode's sections. Entries of kind "concept" are clickable
 // and select the concept; entries of kind "directory" expand/collapse to reveal
-// the IndexNode whose `dir` matches the entry's `target`. Synthesized indexes are
+// the IndexNode whose `dir` matches the entry's `target`. A file, or a target that
+// is not in the bundle, is a dim row that does not open. Synthesized indexes are
 // marked subtly. The entry for state.activeConceptId is highlighted. When a query
 // or filter is active, entries whose target is not in filteredConceptIds are
 // dimmed (directories are kept so their matching descendants stay reachable).
@@ -20,11 +21,18 @@ import type {
   RefObject,
   SetStateAction,
 } from "react";
-import { ChevronDown, ChevronRight, FolderOpen, House } from "lucide-react";
+import { ChevronDown, ChevronRight, FileCode2, FolderOpen, House } from "lucide-react";
 import { useApp } from "@/shared/store.tsx";
-import { conceptById, distinctTypes, filteredConceptIds, indexIdForDir } from "@/shared/selectors.ts";
+import {
+  closedEntryReason,
+  conceptById,
+  distinctTypes,
+  entrySelection,
+  filteredConceptIds,
+  indexIdForDir,
+} from "@/shared/selectors.ts";
 import { buildTypePalette, resolveDark } from "@/shared/theme.ts";
-import type { Bundle, IndexEntry, IndexNode, IndexSection } from "@/shared/types.ts";
+import type { Bundle, IndexNode, IndexSection } from "@/shared/types.ts";
 
 /** Pick the root index: prefer the empty / "." dir, else the first node. */
 function rootNode(indexes: IndexNode[]): IndexNode | null {
@@ -61,7 +69,7 @@ function openableChild(
 }
 
 /**
- * The subfolder a section is a door to: its concept entries all live under one
+ * The subfolder a section is a door to: its entries all live under one
  * directory that has an index node. Null when the section mixes folders, holds
  * directory entries, or its directory has no index. This lets a section heading
  * like "Product" open the product/ folder home, not just the entries below it.
@@ -73,7 +81,7 @@ function sectionFolderDir(
 ): string | null {
   const dirs = new Set<string>();
   for (const e of sec.entries) {
-    if (e.kind !== "concept") return null;
+    if (e.kind === "directory") return null;
     const slash = e.target.lastIndexOf("/");
     dirs.add(slash > 0 ? e.target.slice(0, slash) : "");
   }
@@ -147,6 +155,30 @@ function renderableSections(indexes: IndexNode[], node: IndexNode): IndexSection
     out.push(entries.length === sec.entries.length ? sec : { ...sec, entries });
   }
   return out;
+}
+
+/** Whether the tree lists one of these concepts, however deep it is folded away.
+ *  A directory that no index links to is not in the tree. */
+function treeLists(indexes: IndexNode[], root: IndexNode, ids: Set<string>): boolean {
+  const reached = [root];
+  // `reached` grows while it is walked.
+  for (const node of reached) {
+    for (const section of node.sections) {
+      for (const { kind, target } of section.entries) {
+        if (kind === "concept" && ids.has(target)) return true;
+      }
+      const children = [
+        sectionChildNode(indexes, node, section),
+        ...section.entries
+          .filter((entry) => entry.kind === "directory")
+          .map((entry) => nodeFor(indexes, entry.target)),
+      ];
+      for (const child of children) {
+        if (child && reached.every(({ dir }) => dir !== child.dir)) reached.push(child);
+      }
+    }
+  }
+  return false;
 }
 
 /** Concepts under each directory (every ancestor gets credit), so directory
@@ -224,7 +256,8 @@ function expandPathTo(
 /** A single flattened, currently-visible row used for keyboard navigation. */
 interface Row {
   key: string;
-  entry: IndexEntry;
+  /** What opening the row selects, or null when it does not open. */
+  selection: string | null;
   depth: number;
   /** For directory rows that resolve to a node, the node's expand key. */
   expandKey?: string;
@@ -234,7 +267,7 @@ interface Row {
 
 /** Walk the (lazily expanded) tree to produce the visible rows, in order. */
 function flatten(
-  indexes: IndexNode[],
+  bundle: Bundle,
   node: IndexNode,
   expanded: Set<string>,
   depth: number,
@@ -242,13 +275,13 @@ function flatten(
   out: Row[],
   ancestors: readonly string[],
 ): void {
+  const { indexes } = bundle;
   const path = [...ancestors, node.dir];
   const sections = renderableSections(indexes, node);
   for (let si = 0; si < sections.length; si++) {
     const sec = sections[si];
-    // A folder-door heading is a treeitem in its own right — modeled as a
-    // synthetic concept row targeting the folder-home id, so the existing
-    // roving-tabindex / open-on-Enter machinery carries it for free.
+    // A folder-door heading is a treeitem in its own right: it opens the home of
+    // its folder and takes part in the roving tabindex like every other row.
     const folderDir = sec.heading
       ? sectionFolderDir(indexes, sec, node.dir)
       : null;
@@ -256,7 +289,7 @@ function flatten(
       const target = indexIdForDir(folderDir);
       out.push({
         key: headingKeyOf(pathKey, si, target),
-        entry: { title: sec.heading, target, description: "", kind: "concept" },
+        selection: target,
         depth,
         hasChildren: false,
         expanded: false,
@@ -265,7 +298,7 @@ function flatten(
     const sectionChild = sectionChildNode(indexes, node, sec);
     if (sectionChild) {
       flatten(
-        indexes,
+        bundle,
         sectionChild,
         expanded,
         depth + 1,
@@ -278,23 +311,24 @@ function flatten(
     for (let ei = 0; ei < sec.entries.length; ei++) {
       const entry = sec.entries[ei];
       const key = rowKeyOf(pathKey, si, ei, entry.target);
+      const selection = entrySelection(bundle, entry);
       if (entry.kind === "directory") {
         const child = openableChild(indexes, entry.target, path);
         const expandKey = child ? expandKeyOf(pathKey, entry.target) : undefined;
         const isOpen = !!expandKey && expanded.has(expandKey);
         out.push({
           key,
-          entry,
+          selection,
           depth,
           expandKey,
           hasChildren: !!child,
           expanded: isOpen,
         });
         if (child && isOpen) {
-          flatten(indexes, child, expanded, depth + 1, expandKey, out, path);
+          flatten(bundle, child, expanded, depth + 1, expandKey, out, path);
         }
       } else {
-        out.push({ key, entry, depth, hasChildren: false, expanded: false });
+        out.push({ key, selection, depth, hasChildren: false, expanded: false });
       }
     }
   }
@@ -397,29 +431,23 @@ export function IndexTree() {
   const filtering =
     !!state.query || state.hiddenTypes.length > 0 || !!state.activeTag;
 
-  // Does anything listed in the index (expanded or not) survive the filter?
-  // When it doesn't, every row is dimmed and the tree reads as a dead end, so
-  // a notice explains it and routes to the launcher (the full-text search).
-  const indexHasMatch =
-    !filtering ||
-    bundle.indexes.some((n) =>
-      n.sections.some((s) =>
-        s.entries.some((e) => e.kind === "concept" && visibleIds.has(e.target)),
-      ),
-    );
+  // When nothing in the tree survives the filter, every row is dimmed and the
+  // tree reads as a dead end, so a notice explains it and routes to the launcher
+  // (the full-text search).
+  const indexHasMatch = !filtering || treeLists(bundle.indexes, root, visibleIds);
 
   const rows: Row[] = [];
-  flatten(bundle.indexes, root, expanded, 0, "root", rows, []);
+  flatten(bundle, root, expanded, 0, "root", rows, []);
 
-  // The roving tabindex target: the focused row if still visible, else the
-  // active concept's row, else the first row.
+  // The roving tabindex target: the focused row if still visible, else the row
+  // of what is open, else the first row.
   const focusIdx = (() => {
     if (focusKey) {
       const i = rows.findIndex((r) => r.key === focusKey);
       if (i >= 0) return i;
     }
     const a = rows.findIndex(
-      (r) => r.entry.kind === "concept" && r.entry.target === state.activeConceptId,
+      (r) => r.selection !== null && r.selection === state.activeConceptId,
     );
     return a >= 0 ? a : 0;
   })();
@@ -434,14 +462,11 @@ export function IndexTree() {
   }
 
   function openRow(row: Row) {
-    if (row.entry.kind === "concept") {
-      actions.selectConcept(row.entry.target);
-    } else {
-      // A directory is an openable root: open its folder home and reveal its
-      // contents. Left/Right still collapse/expand without navigating.
-      actions.selectConcept(indexIdForDir(row.entry.target));
-      if (row.expandKey && !row.expanded) toggle(row.expandKey);
-    }
+    if (row.selection === null) return;
+    actions.selectConcept(row.selection);
+    // Opening a directory also reveals its contents. Left/Right collapse and
+    // expand it without navigating.
+    if (row.expandKey && !row.expanded) toggle(row.expandKey);
   }
 
   function moveFocus(i: number) {
@@ -539,7 +564,9 @@ export function IndexTree() {
           <p className="sb-tree-empty-line">
             {visibleIds.size === 0
               ? "No concepts match the current search and filters."
-              : `${visibleIds.size} concept${visibleIds.size === 1 ? "" : "s"} match, but none are listed in this index.`}
+              : visibleIds.size === 1
+                ? "1 concept matches, but it is not listed in this index."
+                : `${visibleIds.size} concepts match, but none are listed in this index.`}
           </p>
           {visibleIds.size > 0 && (
             <button
@@ -561,7 +588,7 @@ export function IndexTree() {
         onKeyDown={onKeyDown}
       >
         <TreeNode
-          indexes={bundle.indexes}
+          bundle={bundle}
           node={root}
           depth={0}
           pathKey="root"
@@ -597,7 +624,7 @@ function DirCount({ count }: { count: number | undefined }) {
 }
 
 function TreeNode({
-  indexes,
+  bundle,
   node,
   depth,
   pathKey,
@@ -613,7 +640,7 @@ function TreeNode({
   ancestors,
   onOpenConcept,
 }: {
-  indexes: IndexNode[];
+  bundle: Bundle;
   node: IndexNode;
   depth: number;
   pathKey: string;
@@ -630,6 +657,7 @@ function TreeNode({
   ancestors: readonly string[];
   onOpenConcept: (id: string, e?: ReactMouseEvent<HTMLElement>) => void;
 }) {
+  const { indexes } = bundle;
   const focusedKey = rows[focusIdx]?.key;
   const path = [...ancestors, node.dir];
 
@@ -654,7 +682,7 @@ function TreeNode({
             )}
             {sectionChild ? (
               <TreeNode
-                indexes={indexes}
+                bundle={bundle}
                 node={sectionChild}
                 depth={depth + 1}
                 pathKey={`${pathKey}/section:${sectionChild.dir}`}
@@ -674,47 +702,47 @@ function TreeNode({
               <ul className="sb-tree-entries" role="group">
                 {sec.entries.map((entry, ei) => {
                   const key = rowKeyOf(pathKey, si, ei, entry.target);
+                  const id = entrySelection(bundle, entry);
+                  const active = id !== null && id === activeId;
+                  const hint = entry.description || entry.title;
+                  const title = id === null ? `${hint} (${closedEntryReason(entry)})` : hint;
                   if (entry.kind === "directory") {
-                    // `target` is whether the directory exists at all (a row
-                    // for a missing one reads as dim and dead); `child` is
-                    // whether it also opens beneath this row.
-                    const target = nodeFor(indexes, entry.target);
+                    // `child` is whether the directory also opens beneath this row.
                     const child = openableChild(indexes, entry.target, path);
                     const expandKey = child
                       ? expandKeyOf(pathKey, entry.target)
                       : undefined;
                     const isOpen = !!expandKey && expanded.has(expandKey);
-                    const dirActive = activeId === indexIdForDir(entry.target);
                     return (
                       <li key={key} role="none" className="sb-tree-li">
                         <button
                           type="button"
                           role="treeitem"
-                          aria-selected={dirActive}
-                          aria-current={dirActive ? "true" : undefined}
+                          aria-selected={active}
+                          aria-current={active ? "true" : undefined}
+                          aria-disabled={id === null || undefined}
                           aria-expanded={child ? isOpen : undefined}
                           aria-level={depth + 1}
                           data-row-key={key}
                           tabIndex={key === focusedKey ? 0 : -1}
                           className={`sb-tree-item sb-tree-dir${
-                            target ? "" : " is-missing"
-                          }${dirActive ? " is-active" : ""}`}
+                            id === null ? " is-closed" : ""
+                          }${active ? " is-active" : ""}`}
                           style={indent(depth)}
-                          title={entry.description || entry.title}
+                          title={title}
                           // A directory is an openable root: open its folder home.
                           // A plain click also expands it (to reveal contents); a
                           // click that collapses does not navigate. Ctrl/Cmd+click
                           // opens the home in a background tab.
                           onClick={(e) => {
+                            if (id === null) return;
                             if (e.ctrlKey || e.metaKey) {
-                              onOpenConcept(indexIdForDir(entry.target), e);
+                              onOpenConcept(id, e);
                               return;
                             }
                             const willExpand = !!expandKey && !isOpen;
                             if (expandKey) toggle(expandKey);
-                            if (!expandKey || willExpand) {
-                              onOpenConcept(indexIdForDir(entry.target), e);
-                            }
+                            if (!expandKey || willExpand) onOpenConcept(id, e);
                           }}
                         >
                           <span className="sb-twisty" aria-hidden="true">
@@ -727,7 +755,7 @@ function TreeNode({
                             ) : null}
                           </span>
                           <span className="sb-tree-label">{entry.title}</span>
-                          {target?.synthesized && (
+                          {nodeFor(indexes, entry.target)?.synthesized && (
                             <span
                               className="sb-synth"
                               title="Synthesized index (no index.md in this directory)"
@@ -741,7 +769,7 @@ function TreeNode({
                           isOpen &&
                           (child.sections.some((s) => s.entries.length > 0) ? (
                             <TreeNode
-                              indexes={indexes}
+                              bundle={bundle}
                               node={child}
                               depth={depth + 1}
                               pathKey={expandKey}
@@ -772,8 +800,6 @@ function TreeNode({
                     );
                   }
 
-                  // concept entry
-                  const active = entry.target === activeId;
                   const dimmed = filtering && !visibleIds.has(entry.target);
                   const dot = dotFor(entry.target);
                   return (
@@ -784,16 +810,20 @@ function TreeNode({
                         aria-selected={active}
                         aria-level={depth + 1}
                         aria-current={active ? "true" : undefined}
+                        aria-disabled={id === null || undefined}
                         data-row-key={key}
                         tabIndex={key === focusedKey ? 0 : -1}
                         className={`sb-tree-item sb-tree-concept${
-                          active ? " is-active" : ""
-                        }${dimmed ? " is-dimmed" : ""}`}
+                          id === null ? " is-closed" : ""
+                        }${active ? " is-active" : ""}${dimmed ? " is-dimmed" : ""}`}
                         style={indent(depth)}
-                        title={entry.description || entry.title}
-                        onClick={(e) => onOpenConcept(entry.target, e)}
+                        title={title}
+                        onClick={(e) => {
+                          if (id !== null) onOpenConcept(id, e);
+                        }}
                       >
                         <span className="sb-twisty sb-leaf" aria-hidden="true">
+                          {entry.kind === "file" && <FileCode2 size={12} />}
                           {dot && (
                             <span className="sb-tree-dot" style={{ background: dot }} />
                           )}

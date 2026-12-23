@@ -1,4 +1,4 @@
-import { NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
+import { mockBundle, NO_PROVENANCE } from "@/mock/conceptFixtures.ts";
 import { describe, expect, it } from "vitest";
 import type { Bundle, Concept } from "@/shared/types.ts";
 import { conceptNeedsInteropReport } from "./interop.ts";
@@ -24,18 +24,7 @@ function concept(id: string, extra: Record<string, unknown> = {}): Concept {
 }
 
 function bundle(concepts: Concept[]): Bundle {
-  return {
-    root: "/bundle",
-    name: "Test bundle",
-    okfVersion: "0.1",
-    odsfVersion: null,
-    confidence: "confident",
-    extra: {},
-    concepts,
-    indexes: [],
-    log: [],
-    issues: [],
-  };
+  return mockBundle({ concepts });
 }
 
 describe("conceptNeedsInteropReport", () => {

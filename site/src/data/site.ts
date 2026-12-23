@@ -16,7 +16,7 @@ export const migrationNotes = `${repo}/blob/main/docs/product/migration-notes.md
 export const doc = (path: string) => `${repo}/blob/main/docs/${path}`;
 
 export const okfSpec =
-  "https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf";
+  "https://github.com/open-knowledge-format/open-knowledge-format";
 export const odsfSpec = "https://saschb2b.github.io/Open-Design-System-Format/";
 
 export interface DownloadTarget {

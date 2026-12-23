@@ -22,7 +22,7 @@
   </a>
 </p>
 
-OKF Studio is a desktop reader for [Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) bundles. It finds bundles in a folder and opens the author's index. Follow a link in the text to see the same concept highlighted in the graph.
+OKF Studio is a desktop reader for [Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) bundles. It finds bundles in a folder and opens the author's index. Follow a link in the text to see the same concept highlighted in the graph.
 
 Local reading works offline. Opening a folder leaves its Markdown and YAML untouched. No account is required.
 
@@ -49,9 +49,9 @@ There is no macOS build in the release matrix. Builds are not code-signed, so yo
 
 ## Built on an open format
 
-[Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf) packages linked Markdown files and YAML frontmatter in a portable folder. The files open in any text editor.
+[Open Knowledge Format](https://github.com/open-knowledge-format/open-knowledge-format) packages linked Markdown files and YAML frontmatter in a portable folder. The files open in any text editor.
 
-Studio reads any conformant bundle from any producer, and never refuses one for soft issues. Problems surface as [validation](docs/features/validation.md) findings instead.
+Studio follows [version 0.3](docs/reference/okf-spec-summary.md) of the format and still opens older bundles. It reads any conformant bundle from any producer, and never refuses one for soft issues. Problems surface as [validation](docs/features/validation.md) findings instead.
 
 [Open Design System Format](https://saschb2b.github.io/Open-Design-System-Format/) is a profile of OKF for design systems. Studio renders the bundle’s tokens and HTML and CSS examples alongside the documentation.
 
@@ -87,7 +87,7 @@ cargo clippy -p okf-core --all-targets -- -D warnings
 cargo test -p okf-core                          # core tests, run against docs/
 cargo clippy -p okf-viewer --all-targets -- -D warnings
 cargo test -p okf-viewer --no-fail-fast         # native commands and file operations
-node scripts/okf-validate.mjs docs              # OKF conformance of the spec bundle
+node scripts/okf-validate.mjs docs --strict     # OKF conformance of the spec bundle
 ```
 
 The site under [`site/`](site/) builds separately with `pnpm --dir site build` and deploys to GitHub Pages.
@@ -102,7 +102,7 @@ The site under [`site/`](site/) builds separately with `pnpm --dir site build` a
 | [`docs/`](docs/) | The OKF product bundle: features, UX, architecture, reference. The source of truth, and the app's built-in sample. |
 | [`design-system/`](design-system/) | The ODSF bundle the site's visual language comes from. |
 | [`site/`](site/) | Astro marketing and download site. |
-| [`scripts/`](scripts/) | Repository tooling, including the zero-dependency OKF conformance checker. |
+| [`scripts/`](scripts/) | Repository tooling, including the command that checks a bundle with the core. |
 | [`AGENTS.md`](AGENTS.md) | Architecture, conventions, and the local check gate, for human and agent contributors alike. |
 
 ## The spec lives in `docs/`
@@ -112,7 +112,7 @@ The site under [`site/`](site/) builds separately with `pnpm --dir site build` a
 - Read the relevant concept before changing behavior. Start at [`docs/index.md`](docs/index.md).
 - Update the spec in the same change, so it never drifts from the code. On a conflict, the bundle wins.
 - Record decisions in the bundle, with a dated entry in [`docs/log.md`](docs/log.md), rather than only in a commit message.
-- Validate before finishing. `node scripts/okf-validate.mjs docs` must report 0 errors.
+- Validate before finishing. `node scripts/okf-validate.mjs docs --strict` must pass.
 
 ## Contributing
 

@@ -1,8 +1,6 @@
-import { Check, ChevronDown, ChevronRight, BookOpenText, Download, Palette, Settings2 } from "lucide-react";
+import { BookOpenText, ChevronRight, Download, Palette, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Select } from "@base-ui/react/select";
-import { Checkbox } from "@base-ui/react/checkbox";
 import { NumberField } from "@base-ui/react/number-field";
 import { hasUnseenUpdate, useApp } from "@/shared/store.tsx";
 import { DEFAULT_SETTINGS, type VizLabelSize } from "@/shared/types.ts";
@@ -15,6 +13,8 @@ import {
   SettingRow,
   SettingsEmptyState,
   SettingsGroup,
+  SettingsSelect,
+  SettingsToggle,
   SettingsWorkspace,
 } from "./SettingsWorkspace.tsx";
 import type {
@@ -25,16 +25,24 @@ import "@/shared/styles/chrome.css";
 import "@/shared/styles/baseui.css";
 import "./Settings.css";
 
+const THEMES: readonly ThemeMode[] = ["system", "light", "dark"];
 const THEME_LABELS: Record<ThemeMode, string> = {
   system: "System",
   light: "Light",
   dark: "Dark",
 };
 
+const LABEL_SIZES: readonly VizLabelSize[] = ["smaller", "default", "larger"];
+const LABEL_SIZE_LABELS: Record<VizLabelSize, string> = {
+  smaller: "Smaller",
+  default: "Default",
+  larger: "Larger",
+};
+
 const READER_SCALE_MIN = 0.8;
 const READER_SCALE_MAX = 1.6;
 const READER_SCALE_STEP = 0.1;
-const SCALE_OPTIONS = [0.9, 1.0, 1.15, 1.3] as const;
+const SCALE_OPTIONS: readonly number[] = [0.9, 1, 1.15, 1.3];
 const SCALE_LABELS: Record<string, string> = {
   "0.9": "Small",
   "1": "Default",
@@ -175,145 +183,6 @@ function sectionLabel(sectionId: SettingsSectionId): string {
   return SETTINGS_SECTIONS.find((section) => section.id === sectionId)?.label ?? sectionId;
 }
 
-function SettingsToggle({
-  label,
-  checked,
-  disabled = false,
-  onCheckedChange,
-}: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <Checkbox.Root
-      className="settings-toggle"
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
-      onCheckedChange={onCheckedChange}
-    >
-      <span className="settings-toggle__thumb" aria-hidden="true" />
-    </Checkbox.Root>
-  );
-}
-
-function ThemeSelect({
-  value,
-  onChange,
-}: {
-  value: ThemeMode;
-  onChange: (value: ThemeMode) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => { if (next) onChange(next); }}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Theme">
-        <Select.Value>
-          {(selected) => THEME_LABELS[(selected as ThemeMode | null) ?? "system"]}
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {(Object.keys(THEME_LABELS) as ThemeMode[]).map((mode) => (
-              <Select.Item key={mode} value={mode} className="ui-select-item">
-                <Select.ItemText>{THEME_LABELS[mode]}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
-const LABEL_SIZE_OPTIONS: readonly { value: VizLabelSize; label: string }[] = [
-  { value: "smaller", label: "Smaller" },
-  { value: "default", label: "Default" },
-  { value: "larger", label: "Larger" },
-];
-
-function LabelSizeSelect({
-  value,
-  onChange,
-}: {
-  value: VizLabelSize;
-  onChange: (value: VizLabelSize) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => {
-        if (next) onChange(next);
-      }}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Chart label size">
-        <Select.Value>
-          {(selected) =>
-            LABEL_SIZE_OPTIONS.find((o) => o.value === selected)?.label ?? "Default"
-          }
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {LABEL_SIZE_OPTIONS.map((option) => (
-              <Select.Item key={option.value} value={option.value} className="ui-select-item">
-                <Select.ItemText>{option.label}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
-function ReaderScaleSelect({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <Select.Root value={value} onValueChange={(next) => onChange(roundScale(Number(next)))}>
-      <Select.Trigger className="ui-select-trigger" aria-label="Reader text size">
-        <Select.Value>
-          {(selected) => scaleLabel((selected as number | null) ?? 1)}
-        </Select.Value>
-        <Select.Icon className="ui-select-icon" aria-hidden="true">
-          <ChevronDown size={14} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner className="ui-select-positioner" sideOffset={4}>
-          <Select.Popup className="ui-select-popup">
-            {SCALE_OPTIONS.map((scale) => (
-              <Select.Item key={scale} value={scale} className="ui-select-item">
-                <Select.ItemText>{scaleLabel(scale)}</Select.ItemText>
-                <Select.ItemIndicator className="ui-select-check">
-                  <Check size={13} aria-hidden="true" />
-                </Select.ItemIndicator>
-              </Select.Item>
-            ))}
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
-  );
-}
-
 function GeneralSettings({
   settings,
   onUpdate,
@@ -371,7 +240,15 @@ function AppearanceSettings({
         id="setting-theme"
         title="Theme"
         description="Follow the operating system or keep Studio light or dark."
-        control={<ThemeSelect value={settings.theme} onChange={(theme) => onUpdate({ theme })} />}
+        control={(
+          <SettingsSelect
+            label="Theme"
+            value={settings.theme}
+            options={THEMES}
+            optionLabel={(theme) => THEME_LABELS[theme]}
+            onChange={(theme) => onUpdate({ theme })}
+          />
+        )}
       />
       <SettingRow
         id="setting-reduce-motion"
@@ -390,8 +267,11 @@ function AppearanceSettings({
         title="Chart label size"
         description="Smaller labels fit more names in the treemap, sunburst, and circle packing. Larger labels are easier to read and leave more shapes unlabeled."
         control={(
-          <LabelSizeSelect
+          <SettingsSelect
+            label="Chart label size"
             value={settings.vizLabelSize}
+            options={LABEL_SIZES}
+            optionLabel={(size) => LABEL_SIZE_LABELS[size]}
             onChange={(vizLabelSize) => onUpdate({ vizLabelSize })}
           />
         )}
@@ -417,8 +297,11 @@ function ReadingSettings({
         title="Reader text size"
         description="Ctrl/Cmd +, -, and 0 adjust the same setting when focus is outside the graph."
         control={(
-          <ReaderScaleSelect
+          <SettingsSelect
+            label="Reader text size"
             value={settings.readerScale}
+            options={SCALE_OPTIONS}
+            optionLabel={scaleLabel}
             onChange={(readerScale) => onUpdate({ readerScale })}
           />
         )}

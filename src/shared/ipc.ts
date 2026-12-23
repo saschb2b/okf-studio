@@ -33,11 +33,7 @@ import type {
 } from "@/features/bundle/interop.ts";
 import { DEFAULT_SETTINGS } from "@/shared/types.ts";
 import { assessAccessHints } from "@/shared/access.ts";
-import { today } from "@/features/bundle/trust.ts";
-import {
-  inlineComputation,
-  mockAttestationFor,
-} from "@/features/bundle/mockAttestation.ts";
+import { mockAttestationFor } from "@/features/bundle/mockAttestation.ts";
 import {
   MOCK_ASSETS,
   MOCK_BUNDLE,
@@ -273,13 +269,13 @@ export async function readBundle(
 
 function mockCompatibilityReport(): CompatibilityReport {
   const findings: CompatibilityFinding[] = MOCK_BUNDLE.issues.map((issue) => ({
-    ruleId: issue.message.includes("link target not found")
+    ruleId: issue.code === "broken-link"
       ? "okf.conformance.link-target"
       : "okf.conformance.parser",
-    category: issue.message.includes("link target not found") ? "link" : "parser",
+    category: issue.code === "broken-link" ? "link" : "parser",
     level: issue.level,
     basis: "okf-conformance",
-    file: issue.message.split(":", 1)[0] || `${issue.conceptId ?? "bundle"}.md`,
+    file: issue.path,
     conceptId: issue.conceptId,
     message: issue.message,
     repair: null,
@@ -291,7 +287,7 @@ function mockCompatibilityReport(): CompatibilityReport {
     basis: "portability",
     file: "product/overview.md",
     conceptId: "product/overview",
-    message: "Bundle-absolute link /features/graph-view.md resolves in Studio but a relative target travels more reliably between OKF consumers.",
+    message: "OKF reads /features/graph-view.md from the bundle root. GitHub and most Markdown viewers read it from the root of the repository, so a relative link works in more places.",
     repair: {
       kind: "replace-markdown-target",
       authored: "/features/graph-view.md",
@@ -657,7 +653,7 @@ function mockInteropReport(): InteropReport {
     },
     externalBundles: [{
       alias: "upstream",
-      url: "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+      url: "https://github.com/open-knowledge-format/open-knowledge-format",
       expectedDigest: null,
       cachePath: null,
       status: "not-resolved",
@@ -969,21 +965,20 @@ export async function readDeclaredComputation(
 ): Promise<string | null> {
   if (!isTauri()) {
     const concept = MOCK_BUNDLE.concepts.find((item) => item.id === conceptId);
-    const declared = concept?.computation?.computation;
-    return declared ? MOCK_ASSETS[declared.replace(/^\/+/, "")] ?? null : null;
+    const declared = concept?.pathFields.find((entry) => entry.field === "computation");
+    return declared ? MOCK_ASSETS[declared.path] ?? null : null;
   }
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string | null>("read_declared_computation", { bundleRoot, conceptId });
 }
 
-/** Resolve the sanctioned computation the same way the backend does, then
- *  attest against it. Both halves live in mockAttestation.ts; this only finds
- *  the concept and its stored text. */
-function mockAttestation(
+/** Attest against the mock bundle. The rules live in mockAttestation.ts; this
+ *  only finds the concept and its stored text. */
+async function mockAttestation(
+  bundleRoot: string,
   conceptId: string,
   receipt: Record<string, string>,
-  on: string,
-): AttestationReport {
+): Promise<AttestationReport> {
   const concept = MOCK_BUNDLE.concepts.find((item) => item.id === conceptId);
   if (!concept) {
     return {
@@ -996,11 +991,8 @@ function mockAttestation(
       verdict: "contract-unreadable",
     };
   }
-  const path = concept.computation?.computation ?? null;
-  const stored = path
-    ? MOCK_ASSETS[path.replace(/^\/+/, "")] ?? null
-    : inlineComputation(concept.body);
-  return mockAttestationFor(concept, stored, path, receipt, on);
+  const fileText = await readDeclaredComputation(bundleRoot, conceptId);
+  return mockAttestationFor(concept, fileText, receipt);
 }
 
 /**
@@ -1019,15 +1011,13 @@ export async function attestComputationRun(
   bundleRoot: string,
   conceptId: string,
   receipt: Record<string, string>,
-  on = today(),
 ): Promise<AttestationReport> {
-  if (!isTauri()) return mockAttestation(conceptId, receipt, on);
+  if (!isTauri()) return mockAttestation(bundleRoot, conceptId, receipt);
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<AttestationReport>("attest_computation_run", {
     bundleRoot,
     conceptId,
     receipt,
-    today: on,
   });
 }
 

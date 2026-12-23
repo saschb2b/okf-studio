@@ -50,7 +50,8 @@ export interface LineageTraversalOptions {
   report?: ProfileReport | null;
   relation?: string;
   validity?: LineageValidity;
-  asOfDay?: string;
+  /** The moment to judge review dates at, in milliseconds. A test pins it. */
+  now?: number;
   maxNodes?: number;
   maxNeighbors?: number;
 }
@@ -202,9 +203,9 @@ function connectionFor(
 function stateFor(
   concept: Concept | undefined,
   report: ProfileReport | null | undefined,
-  asOfDay: string,
+  now: number | undefined,
 ): LineageState {
-  return concept ? assessReliability(concept, report, asOfDay).state : "missing";
+  return concept ? assessReliability(concept, report, now).state : "missing";
 }
 
 function stateMatches(state: LineageState, validity: LineageValidity): boolean {
@@ -213,12 +214,28 @@ function stateMatches(state: LineageState, validity: LineageValidity): boolean {
   return state !== "current";
 }
 
+function truncate(node: LineageNode, reason: LineageTruncation, omitted: number): void {
+  node.truncated = true;
+  node.truncationReason = reason;
+  node.omitted = omitted;
+}
+
+/** A row whose own relationships are still to be added. */
+interface PendingRow {
+  node: LineageNode;
+  depth: number;
+  /** The ids on the way from the root to this row, both ends included. */
+  path: ReadonlySet<string>;
+}
+
 /**
- * A bounded spanning tree of transitive relatives in one direction.
+ * A bounded tree of transitive relatives in one direction.
  *
- * Cycles and already-rendered diamond branches remain visible as labelled
- * reference leaves. Hubs, depth, and the global node budget state how much was
- * omitted instead of silently ending the tree.
+ * The tree grows one level at a time, so every concept is expanded where it is
+ * closest to the root. That keeps the depth limit exact: a concept within reach
+ * is never cut off because a longer route came to it first. A row that repeats a
+ * concept is a labelled reference and does not expand again. Hubs, depth and the
+ * node budget say how much they left out.
  */
 export function lineageTree(
   bundle: Bundle | null,
@@ -234,107 +251,73 @@ export function lineageTree(
   const edges = graphEdges(bundle, options.report);
   const relation = options.relation ?? "all";
   const validity = options.validity ?? "all";
-  const asOfDay = options.asOfDay ?? "1970-01-01";
   const maxNodes = Math.max(1, options.maxNodes ?? MAX_LINEAGE_NODES);
   const maxNeighbors = Math.max(1, options.maxNeighbors ?? MAX_LINEAGE_NEIGHBORS);
-  const visited = new Set<string>([rootId]);
-  let usedNodes = 1;
+  const stateOf = (id: string): LineageState =>
+    stateFor(byId.get(id), options.report, options.now);
+  const titleOf = (id: string): string => byId.get(id)?.title ?? id;
 
   const makeNode = (
     id: string,
-    depth: number,
-    direction: LineageDir | null,
-    relations: LineageRelation[],
-    ancestors: Set<string>,
-    reference?: LineageReference,
-  ): LineageNode => {
-    const concept = byId.get(id);
-    const node: LineageNode = {
-      id,
-      title: concept?.title ?? id,
-      type: concept?.type ?? "",
-      state: stateFor(concept, options.report, asOfDay),
-      direction,
-      relations,
-      children: [],
-      ...(reference ? { reference } : {}),
-    };
-    if (!concept || reference) return node;
+    direction: LineageDir | null = null,
+    relations: LineageRelation[] = [],
+  ): LineageNode => ({
+    id,
+    title: titleOf(id),
+    type: byId.get(id)?.type ?? "",
+    state: stateOf(id),
+    direction,
+    relations,
+    children: [],
+  });
 
-    const candidates = connectionFor(edges, id, dir, relation)
-      .filter((connection) =>
-        stateMatches(
-          stateFor(byId.get(connection.id), options.report, asOfDay),
-          validity,
-        )
-      )
-      .sort((left, right) => {
-        const leftTitle = byId.get(left.id)?.title ?? left.id;
-        const rightTitle = byId.get(right.id)?.title ?? right.id;
-        return leftTitle.localeCompare(rightTitle)
-          || left.id.localeCompare(right.id)
-          || left.direction.localeCompare(right.direction);
-      });
-    if (candidates.length === 0) return node;
+  const root = makeNode(rootId);
+  const expanded = new Set([rootId]);
+  const pending: PendingRow[] = [{ node: root, depth: 0, path: new Set([rootId]) }];
+  let rows = 1;
+
+  // `pending` grows while it is walked, which visits the rows level by level.
+  for (const { node, depth, path } of pending) {
+    const candidates = connectionFor(edges, node.id, dir, relation)
+      .filter((connection) => stateMatches(stateOf(connection.id), validity))
+      .sort((left, right) =>
+        titleOf(left.id).localeCompare(titleOf(right.id))
+        || left.id.localeCompare(right.id)
+        || left.direction.localeCompare(right.direction)
+      );
+    if (candidates.length === 0) continue;
     if (depth >= maxDepth) {
-      node.truncated = true;
-      node.truncationReason = "depth";
-      node.omitted = candidates.length;
-      return node;
+      truncate(node, "depth", candidates.length);
+      continue;
     }
 
     const selected = candidates.slice(0, maxNeighbors);
     if (selected.length < candidates.length) {
-      node.truncated = true;
-      node.truncationReason = "hub";
-      node.omitted = candidates.length - selected.length;
+      truncate(node, "hub", candidates.length - selected.length);
     }
-    for (let index = 0; index < selected.length; index += 1) {
-      const connection = selected[index];
-      if (usedNodes >= maxNodes) {
-        node.truncated = true;
-        node.truncationReason = "budget";
-        node.omitted = (node.omitted ?? 0) + selected.length - index;
+    for (const [index, connection] of selected.entries()) {
+      if (rows >= maxNodes) {
+        truncate(node, "budget", (node.omitted ?? 0) + selected.length - index);
         break;
       }
-      usedNodes += 1;
-      if (ancestors.has(connection.id)) {
-        node.children.push(makeNode(
-          connection.id,
-          depth + 1,
-          connection.direction,
-          connection.relations,
-          ancestors,
-          "cycle",
-        ));
-        continue;
+      rows += 1;
+      const child = makeNode(connection.id, connection.direction, connection.relations);
+      node.children.push(child);
+      if (path.has(connection.id)) {
+        child.reference = "cycle";
+      } else if (expanded.has(connection.id)) {
+        child.reference = "seen";
+      } else {
+        expanded.add(connection.id);
+        pending.push({
+          node: child,
+          depth: depth + 1,
+          path: new Set([...path, connection.id]),
+        });
       }
-      if (visited.has(connection.id)) {
-        node.children.push(makeNode(
-          connection.id,
-          depth + 1,
-          connection.direction,
-          connection.relations,
-          ancestors,
-          "seen",
-        ));
-        continue;
-      }
-      visited.add(connection.id);
-      const nextAncestors = new Set(ancestors);
-      nextAncestors.add(connection.id);
-      node.children.push(makeNode(
-        connection.id,
-        depth + 1,
-        connection.direction,
-        connection.relations,
-        nextAncestors,
-      ));
     }
-    return node;
-  };
-
-  return makeNode(rootId, 0, null, [], new Set([rootId]));
+  }
+  return root;
 }
 
 /** Count distinct expanded nodes; cycle and diamond reference leaves do not inflate the total. */
@@ -359,7 +342,6 @@ export function explainedPathBetween(
   const edges = graphEdges(bundle, options.report);
   const relation = options.relation ?? "all";
   const validity = options.validity ?? "all";
-  const asOfDay = options.asOfDay ?? "1970-01-01";
   const maxVisits = Math.max(1, options.maxNodes ?? MAX_PATH_VISITS);
   const previous = new Map<string, {
     id: string | null;
@@ -378,7 +360,7 @@ export function explainedPathBetween(
       .filter((connection) =>
         connection.id === bId
         || stateMatches(
-          stateFor(byId.get(connection.id), options.report, asOfDay),
+          stateFor(byId.get(connection.id), options.report, options.now),
           validity,
         )
       )

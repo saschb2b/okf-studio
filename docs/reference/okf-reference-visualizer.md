@@ -2,12 +2,12 @@
 type: Reference
 title: OKF Reference HTML Visualizer
 description: Google's single self-contained HTML consumer, which renders any OKF bundle as a force-directed graph. OKF Studio is the native desktop counterpart to this reference implementation.
-resource: https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf
+resource: https://github.com/open-knowledge-format/open-knowledge-format/tree/main/src/reference_agent/viewer
 tags: [reference, okf, visualizer, consumer, external]
-generated: { by: claude/unrecorded, at: 2026-07-11T04:45:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 sources:
-  - resource: "https://github.com/GoogleCloudPlatform/knowledge-catalog/tree/main/okf"
-    title: OKF reference repository (okf subdirectory)
+  - resource: "https://github.com/open-knowledge-format/open-knowledge-format/tree/main/src/reference_agent/viewer"
+    title: Viewer in the OKF reference agent
   - resource: ../reference/okf-spec-summary.md
     title: OKF Spec Summary
 ---

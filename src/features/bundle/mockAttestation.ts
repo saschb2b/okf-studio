@@ -12,106 +12,89 @@
 
 import type {
   AttestationReport,
-  AttestationVerdict,
   CheckOutcome,
-  Concept,
+  ComputationContract,
   ComputationSource,
+  Concept,
+  ContractError,
 } from "@/shared/types.ts";
-import { isStale } from "@/features/bundle/trust.ts";
+import { isStale } from "@/shared/trust.ts";
 
-/**
- * Shallow canonicalization, matching `attest::canonicalize`: line comments,
- * surrounding whitespace, and case. Deliberately not semantic — this is a
- * provenance check, so a rewrite that only reorders or renames still passes,
- * and claiming otherwise would overstate what the gate proves.
- */
+/** The comparable shape of a query: no comments, one space, one case. */
 export function canonicalize(computation: string): string {
   return computation
     .split("\n")
-    .map((line) => line.replace(/--.*$/, "").trim())
-    .filter((line) => line.length > 0)
+    .flatMap((line) => line.split("--", 1)[0].split(/\s+/))
+    .filter((word) => word.length > 0)
     .join(" ")
-    .replace(/\s+/g, " ")
     .toLowerCase();
 }
 
-/** The receipt field carrying what actually ran, per the engine's rule. */
-function executedField(receipt: Record<string, string>): [string, string] | null {
-  const key = Object.keys(receipt)
-    .sort()
-    .find((name) => name === "executed" || name.endsWith("_sql"));
-  return key ? [key, receipt[key]] : null;
-}
+const NUMBER = String.raw`[-+]?[0-9]+(?:\.[0-9]+)?(?:e[-+]?[0-9]+)?`;
+const QUOTED = String.raw`'(?:[^']|'')*'|"(?:[^"]|"")*"`;
+const LITERAL = `(?:${QUOTED}|${NUMBER}|null|true|false)`;
+const LIST = `${LITERAL}(?: ?, ?${LITERAL})*`;
+/** One bound value at the start of a canonical text. A query is not a value. */
+const BOUND_VALUE = new RegExp(
+  String.raw`^(?:(?:[a-z_]+ )?(?:${QUOTED})|[a-z_]*[(\[] ?${LIST}(?: as [a-z0-9_]+)? ?[)\]]|${LITERAL}|[@$:][a-z0-9_]+|\?)`,
+);
 
-/**
- * Whether the executed text matches the stored one once parameter placeholders
- * are treated as holes, mirroring `attest::matches_with_parameter_holes`.
- *
- * A bound parameter legitimately differs from its placeholder — that is the one
- * substitution an agent is *allowed* to make — so a stored computation with
- * holes is compared as a shape: split on each placeholder spelling a runtime
- * might use, then require the literal segments between them to appear in order.
- * Binding syntax belongs to the runtime, so this never tries to bind anything
- * itself.
- */
-function matchesWithParameterHoles(
+/** Whether the executed text is the stored one with a value in each placeholder. */
+function matchesWithBoundValues(
   stored: string,
   executed: string,
-  parameters: { name: string }[],
+  { parameters }: ComputationContract,
 ): boolean {
-  const placeholders: string[] = [];
-  for (const parameter of parameters) {
-    for (const spelling of [
-      `@${parameter.name}`,
-      `\${${parameter.name}}`,
-      `$${parameter.name}`,
-      `:${parameter.name}`,
-      `{{${parameter.name}}}`,
-      `{${parameter.name}}`,
-    ]) {
-      const canonical = canonicalize(spelling);
-      if (stored.includes(canonical)) placeholders.push(canonical);
-    }
-  }
-  if (placeholders.length === 0) return false;
+  if (parameters.length === 0) return false;
+  const names = parameters
+    .map(({ name }) => canonicalize(name).replace(/[\\^$.*+?()[\]{}|]/g, String.raw`\$&`))
+    .join("|");
+  const placeholder = new RegExp(
+    String.raw`[@$:](${names})\b|\{\{ ?(${names}) ?\}\}|\$?\{ ?(${names}) ?\}`,
+    "g",
+  );
 
-  let segments = [stored];
-  for (const placeholder of placeholders) {
-    segments = segments.flatMap((segment) => segment.split(placeholder));
+  const values = new Map<string, string>();
+  let rest = executed;
+  let compared = 0;
+  for (const found of stored.matchAll(placeholder)) {
+    // In `x::date` the colons cast a value to a type.
+    if (found[0].startsWith(":") && stored[found.index - 1] === ":") continue;
+    const name = found.slice(1).find(Boolean) ?? "";
+    const text = stored.slice(compared, found.index);
+    if (!rest.startsWith(text)) return false;
+    const value = BOUND_VALUE.exec(rest.slice(text.length))?.[0];
+    // A parameter that occurs again has the same value.
+    if (value === undefined || (values.get(name) ?? value) !== value) return false;
+    values.set(name, value);
+    rest = rest.slice(text.length + value.length);
+    compared = found.index + found[0].length;
   }
-
-  let cursor = 0;
-  for (const segment of segments) {
-    if (!segment) continue;
-    const found = executed.indexOf(segment, cursor);
-    if (found === -1) return false;
-    cursor = found + segment.length;
-  }
-  return true;
+  return values.size > 0 && rest === stored.slice(compared);
 }
 
 function provenanceCheck(
   stored: string,
+  contract: ComputationContract,
   receipt: Record<string, string>,
-  parameters: { name: string }[],
 ): CheckOutcome {
-  const found = executedField(receipt);
-  if (!found) {
+  const field = Object.keys(receipt)
+    .sort()
+    .find((name) => name === "executed" || name.endsWith("_sql"));
+  if (!field) {
     return {
       state: "unavailable",
       detail: "The receipt carries no executed-computation field to compare.",
     };
   }
-  const [field, executed] = found;
-  if (!executed.trim()) {
+  if (!receipt[field].trim()) {
     return { state: "unavailable", detail: `The receipt's ${field} is empty.` };
   }
   const storedShape = canonicalize(stored);
-  const executedShape = canonicalize(executed);
-  if (storedShape === executedShape) return { state: "passed" };
+  const executedShape = canonicalize(receipt[field]);
   if (
-    parameters.length > 0 &&
-    matchesWithParameterHoles(storedShape, executedShape, parameters)
+    storedShape === executedShape ||
+    matchesWithBoundValues(storedShape, executedShape, contract)
   ) {
     return { state: "passed" };
   }
@@ -123,78 +106,77 @@ function provenanceCheck(
   };
 }
 
-/**
- * The single fenced block under a `# Computation` heading, mirroring
- * `attest::inline_computation`. Scoped to that heading rather than the body's
- * first fence: a concept may show an example query in its prose, and attesting
- * against the wrong block is worse than finding none.
- */
+/** The first fenced block in the section `Computation`, at any heading level. */
 export function inlineComputation(body: string): string | null {
-  const lines = body.split("\n");
-  let inSection = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const trimmed = lines[i].trim();
-    if (trimmed.startsWith("#")) {
-      inSection = trimmed.replace(/^#+/, "").trim().toLowerCase() === "computation";
-      continue;
+  let section: number | null = null;
+  let fence: string | null = null;
+  let block: string[] = [];
+  for (const line of body.split("\n")) {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence !== null) {
+      if (mark?.startsWith(fence)) {
+        if (section !== null) return block.join("\n");
+        fence = null;
+      } else {
+        block.push(line);
+      }
+    } else if (mark) {
+      fence = mark;
+      block = [];
+    } else {
+      const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(line);
+      if (!heading) continue;
+      const level = heading[1].length;
+      if (section !== null && level <= section) return null;
+      if (section === null && heading[2].toLowerCase() === "computation") section = level;
     }
-    if (!inSection || !trimmed.startsWith("```")) continue;
-    const collected: string[] = [];
-    for (let j = i + 1; j < lines.length; j += 1) {
-      if (lines[j].trim().startsWith("```")) return collected.join("\n");
-      collected.push(lines[j]);
-    }
-    // An unterminated fence runs to the end of the body; taking it beats
-    // discarding the computation over a missing close.
-    return collected.join("\n");
   }
-  return null;
+  // A block without its closing line runs to the end of the body.
+  return section !== null && fence !== null ? block.join("\n") : null;
 }
 
+/** The computation of a contract, or why it cannot be read. */
+function resolveComputation(
+  concept: Concept,
+  contract: ComputationContract | null,
+  fileText: string | null,
+): ComputationSource | ContractError {
+  if (!contract) return { reason: "notAComputation" };
+  if (!contract.runtime) return { reason: "missingRuntime" };
+  const path = contract.computation;
+  if (path !== null) {
+    return fileText === null
+      ? { reason: "unreadableComputation", detail: path }
+      : { kind: "file", path, text: fileText };
+  }
+  const text = inlineComputation(concept.body);
+  return text === null ? { reason: "noComputation" } : { kind: "inline", text };
+}
+
+/** Attest a run. `fileText` is the content of the file that the contract names. */
 export function mockAttestationFor(
   concept: Concept,
-  storedText: string | null,
-  storedPath: string | null,
+  fileText: string | null,
   receipt: Record<string, string>,
-  on: string,
 ): AttestationReport {
   const contract = concept.computation;
-  const base = {
-    conceptId: concept.id,
-    conceptTitle: concept.title,
-    runtime: null,
-    source: null,
-    attestation: null,
-    verdict: "contract-unreadable" as AttestationVerdict,
-  };
-  if (!contract) return { ...base, contractError: { reason: "notAComputation" } };
-  if (!contract.runtime) return { ...base, contractError: { reason: "missingRuntime" } };
-  if (storedText === null) {
-    return { ...base, contractError: { reason: "noComputation" } };
+  const source = resolveComputation(concept, contract, fileText);
+  if (!contract || "reason" in source) {
+    return {
+      conceptId: concept.id,
+      conceptTitle: concept.title,
+      runtime: null,
+      source: null,
+      contractError: "reason" in source ? source : { reason: "notAComputation" },
+      attestation: null,
+      verdict: "contract-unreadable",
+    };
   }
 
-  const source: ComputationSource = storedPath
-    ? { kind: "file", path: storedPath, text: storedText }
-    : { kind: "inline", text: storedText };
-
-  const declared = contract.executor?.receipt ?? [];
-  // Absent key or blank value, mirroring the engine's
-  // `receipt.get(field).is_none_or(|value| value.trim().is_empty())`. Written
-  // as an explicit presence check because `Record<string, string>` types a
-  // missing key as `string`, so both `?.` and `??` read as redundant here even
-  // though the value is `undefined` at runtime.
-  const missingReceiptFields = declared.filter(
+  const missingReceiptFields = (contract.executor?.receipt ?? []).filter(
     (field) => !Object.hasOwn(receipt, field) || receipt[field].trim() === "",
   );
-  const provenance = provenanceCheck(storedText, receipt, contract.parameters);
-  // Never `passed`: only the executor's runtime can re-read the result by job
-  // id. Saying "unavailable" is the difference between a gate and a rubber stamp.
-  const fidelity: CheckOutcome = {
-    state: "unavailable",
-    detail:
-      "Fidelity is checked by the executor's runtime, by re-reading the result by job id.",
-  };
-
+  const provenance = provenanceCheck(source.text, contract, receipt);
   return {
     conceptId: concept.id,
     conceptTitle: concept.title,
@@ -204,12 +186,19 @@ export function mockAttestationFor(
     attestation: {
       missingReceiptFields,
       provenance,
-      fidelity,
+      // Never `passed`: only the executor's runtime can re-read the result by job
+      // id. Saying "unavailable" is the difference between a gate and a rubber
+      // stamp.
+      fidelity: {
+        state: "unavailable",
+        detail:
+          "Fidelity is checked by the executor's runtime, by re-reading the result by job id.",
+      },
       // Always false, exactly as in the engine: fidelity is unavailable by
       // construction, so the spec's full bar is never met. `verdict` is what a
       // consumer renders.
       attested: false,
-      stale: isStale(concept, on),
+      stale: isStale(concept),
     },
     verdict:
       missingReceiptFields.length === 0 && provenance.state === "passed"

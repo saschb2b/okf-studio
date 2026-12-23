@@ -3,12 +3,12 @@ type: Feature
 title: Metadata Inspector
 description: Inspect producer-defined bundle and concept fields safely without requiring a custom renderer.
 tags: [feature, metadata, extensions, reader, portability]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # What it does
 
-The Metadata Inspector renders preserved producer fields from the bundle root and the active concept. Bundle metadata has its own view in **Bundle details**, opened from the Info action beside Share in the persistent [title bar](../ux/browsing-layout.md). The dialog keeps bundle identity, format, concept count, [OKF conformance](validation.md), root metadata, [ignore rules](ignore-rules.md), and [advisory profiles](advisory-profiles.md) together. Bundle Home stays a working surface rather than an administration page. Its Connections view is a compact summary that opens the dedicated [Bundle Connections](interoperability-lab.md) workspace instead of fitting operational controls into the About dialog. Concept metadata stays in the Concept Reader context rail with its bundle-relative Markdown file as the source.
+The Metadata Inspector renders preserved producer fields from the bundle root and the active concept. Bundle metadata has its own view in **Bundle details**, opened from the Info action beside Share in the persistent [title bar](../ux/browsing-layout.md). The dialog keeps bundle identity, description, license, format, concept count, [OKF conformance](validation.md), root metadata, [ignore rules](ignore-rules.md), and [advisory profiles](advisory-profiles.md) together. Bundle Home stays a working surface rather than an administration page. Its Connections view is a compact summary that opens the dedicated [Bundle Connections](interoperability-lab.md) workspace instead of fitting operational controls into the About dialog. Concept metadata stays in the Concept Reader context rail with its bundle-relative Markdown file as the source.
 
 Keys, scalar values, objects, and arrays render as React text. Metadata never becomes HTML. Each scalar and top-level branch has a copy action. A copied object uses the same bounded representation the inspector shows. The source label and dotted path make a copied or reported value traceable to its authored location.
 
@@ -20,7 +20,7 @@ These limits apply only to the display. The complete parsed value remains in the
 
 # Profile-specific rendering
 
-Recognized ODSF keys remain owned by [Design-System Rendering](design-system-rendering.md): `tokens`, `examples`, `status`, and `applies_to` do not repeat in the generic concept inspector. Unknown keys stay visible. Future advisory profiles may add their own renderer, but absence of one never hides the preserved field.
+The keys that OKF defines have their own places in the [Concept Reader](concept-reader.md). Recognized ODSF keys remain owned by [Design-System Rendering](design-system-rendering.md): `tokens`, `examples` and `applies_to` do not repeat in the generic concept inspector. Unknown keys stay visible. Future advisory profiles may add their own renderer, but absence of one never hides the preserved field.
 
 # Security and conformance
 

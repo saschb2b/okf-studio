@@ -176,6 +176,10 @@ export const families: Family[] = [
             body: "Read the recorded source behind a claim. A review date, replacement or contradiction can explain why a page needs another look.",
           },
           {
+            title: "Who confirmed a page",
+            body: "The reader shows who wrote a page and who confirmed it. A confirmation that is older than the last change no longer counts, and Studio says so.",
+          },
+          {
             title: "Sharing",
             body: "Choose which concepts to include, inspect the omitted links and export a separate copy. The original bundle stays in place.",
           },

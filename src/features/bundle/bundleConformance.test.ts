@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
+import type { Issue } from "@/shared/types.ts";
 import { getBundleConformance } from "./bundleConformance.ts";
+
+const BROKEN_LINK: Issue = {
+  code: "broken-link",
+  level: "warning",
+  path: "tables/orders.md",
+  conceptId: "tables/orders",
+  message: "The link target is not in the bundle: gone.md",
+};
+const DUPLICATE_KEY: Issue = {
+  code: "duplicate-key",
+  level: "error",
+  path: "tables/orders.md",
+  conceptId: "tables/orders",
+  message: "A key occurs more than once.",
+};
 
 describe("getBundleConformance", () => {
   it.each([
@@ -8,7 +24,7 @@ describe("getBundleConformance", () => {
       expected: { kind: "ok", label: "Conformant", detail: "No OKF issues" },
     },
     {
-      issues: [{ conceptId: null, level: "warning" as const, message: "Broken link" }],
+      issues: [BROKEN_LINK],
       expected: {
         kind: "warning",
         label: "Conformant with warnings",
@@ -16,10 +32,7 @@ describe("getBundleConformance", () => {
       },
     },
     {
-      issues: [
-        { conceptId: null, level: "error" as const, message: "Missing type" },
-        { conceptId: null, level: "warning" as const, message: "Broken link" },
-      ],
+      issues: [DUPLICATE_KEY, BROKEN_LINK],
       expected: {
         kind: "error",
         label: "Not conformant",

@@ -1,16 +1,4 @@
-import type { ReliabilityAssessment } from "@/shared/reliability.ts";
-
-const STATE_LABEL: Record<ReliabilityAssessment["state"], string> = {
-  current: "Current",
-  uncertain: "Uncertain",
-  contradicted: "Contradicted",
-  "review-overdue": "Review overdue",
-  "not-yet-effective": "Not yet effective",
-  expired: "Outside effective period",
-  deprecated: "Deprecated",
-  superseded: "Superseded",
-  retired: "Retired",
-};
+import { RELIABILITY_LABEL, type ReliabilityAssessment } from "@/shared/reliability.ts";
 
 export function ReliabilityNotice({
   assessment,
@@ -40,7 +28,7 @@ export function ReliabilityNotice({
       aria-label="Reliability advisory"
     >
       <header>
-        <strong>{STATE_LABEL[assessment.state]}</strong>
+        <strong>{RELIABILITY_LABEL[assessment.state]}</strong>
         <span>Advisory profile</span>
       </header>
       {details.length > 0 && (

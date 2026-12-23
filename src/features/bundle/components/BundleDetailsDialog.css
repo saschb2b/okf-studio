@@ -63,10 +63,19 @@
 }
 
 .bundle-details-summary h2,
+.bundle-details-summary p,
 .bundle-details-section h2,
 .bundle-details-section p,
 .bundle-details-summary dl {
   margin: 0;
+}
+
+.bundle-details-summary__about {
+  max-width: 72ch;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  overflow-wrap: anywhere;
 }
 
 .bundle-details-summary h2,
@@ -93,6 +102,11 @@
   border-top: 1px solid var(--border);
 }
 
+.bundle-details-summary dl:has(.bundle-details-summary__license) {
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.35fr);
+}
+
 .bundle-details-summary dl > div {
   display: grid;
   gap: var(--space-2);
@@ -116,6 +130,12 @@
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* An SPDX expression or a path, so it can be long. */
+.bundle-details-summary__license dd {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .bundle-details-summary__health {
@@ -304,12 +324,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .bundle-details-summary dl {
+  .bundle-details-summary dl,
+  .bundle-details-summary dl:has(.bundle-details-summary__license) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: var(--space-12);
   }
 
-  .bundle-details-summary dl > div:nth-child(3) {
+  .bundle-details-summary dl > .bundle-details-summary__license,
+  .bundle-details-summary dl > .bundle-details-summary__status {
     grid-column: 1 / -1;
     padding: var(--space-12) 0 0;
     border-top: 1px solid var(--border);

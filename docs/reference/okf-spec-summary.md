@@ -1,53 +1,76 @@
 ---
 type: Reference
 title: OKF Spec Summary
-description: The Open Knowledge Format v0.1 rules Studio must honor: conformance, the consumer contract, reserved files, links, and versioning.
-resource: https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md
+description: The rules of Open Knowledge Format 0.3 that Studio follows when it finds, reads and checks a bundle.
+resource: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md
 tags: [reference, okf, spec, external]
-generated: { by: claude/unrecorded, at: 2026-07-13T19:42:50Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T03:25:00Z }
 sources:
-  - resource: "https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md"
-    title: OKF Specification (v0.1)
-  - resource: "https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing/"
+  - id: spec
+    resource: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md
+    title: Open Knowledge Format, version 0.3
+  - id: announcement
+    resource: https://cloud.google.com/blog/products/data-analytics/how-the-open-knowledge-format-can-improve-data-sharing/
     title: How the Open Knowledge Format can improve data sharing
 ---
 
 # Summary
 
-OKF (Open Knowledge Format) v0.1 is Google's vendor-neutral spec for the context an AI agent needs. The spec represents that context as a **bundle**: a directory of markdown **concept** files with YAML frontmatter, kept in version control. It is the format OKF Studio reads. This is a condensed snapshot for implementers. The canonical spec is the `resource` above.
+The Open Knowledge Format (OKF) describes a **bundle**: a directory of Markdown files with YAML frontmatter that people and agents read without special tools.[^announcement] Studio reads version 0.3.[^spec] This page condenses the rules for people who work on Studio. Where the two differ, the specification decides.
 
-# What Studio must honor
+The specification has moved twice. It started in `GoogleCloudPlatform/knowledge-catalog`, moved to `GoogleCloudPlatform/open-knowledge-format`, and is now maintained in [open-knowledge-format/open-knowledge-format](https://github.com/open-knowledge-format/open-knowledge-format). Both older copies stop at version 0.2.
 
-## Conformance (the producer side)
+# What a bundle contains
 
-A bundle is conformant when:
-1. Every non-reserved `.md` file has a parseable YAML frontmatter block.
-2. Every such block has a non-empty **`type`** field. *(This is the one hard rule.)*
-3. Reserved files (`index.md`, `log.md`) follow their defined structure.
+- A **concept** is a file that ends in `.md`, has a non-empty `type`, and is not called `index.md` or `log.md`. Its ID is its path without `.md`.
+- A `.md` file without a `type` is not a concept. The bundle still conforms, so it can hold a `README.md`.
+- Every other file is an **asset**, such as an image, a query or a script.
+- Names that start with `.` are not part of the bundle.
+- `index.md` lists a directory. Only the one in the bundle root can have frontmatter, with `okf_version`, `title`, `description` and `license`.
+- `log.md` has no frontmatter. Its headings are dates in the form `YYYY-MM-DD`, newest first.
 
-## The consumer contract (our side)
+# Frontmatter
 
-A consumer MUST NOT reject a bundle for any of: missing optional fields, unknown `type` values, unknown extra frontmatter keys, broken cross-links, or missing `index.md`. A consumer that doesn't understand the declared version should still attempt best-effort rendering. This is the basis of Studio's [tolerant-consumer principle](../product/principles.md) and its [Validation](../features/validation.md) feature.
+The block sits between two lines that are exactly `---`. It is a YAML 1.2 mapping without duplicate keys. Only `type` is required. Producers can add keys at any level, and a reader keeps the ones it does not know. A null, an empty string and an empty list mean that the key is absent. One item stands for a list with one item, so `tags: a, b` is one tag.
 
-The reference repo ships its own consumer, the [OKF Reference HTML Visualizer](okf-reference-visualizer.md). OKF Studio is the native desktop counterpart to it. The repo also ships a set of [sample bundles](okf-sample-bundles.md) that any conformant consumer should render.
+A timestamp is a date and time with an offset, or a date alone, which means the start of that day in UTC.
 
-## Concepts
+# Trust and lifecycle
 
-- Frontmatter: `type` is required. Recommended fields are `title`, `description`, `resource`, `tags`, and `timestamp`. Producers may add any other keys, and consumers preserve them (our [`extra`](../architecture/data-model.md) map).
-- **Concept ID** = file path minus `.md`. `tables/orders.md` becomes `tables/orders`.
-- Body: ordinary markdown. Conventional headings are `# Schema`, `# Examples`, and `# Citations`.
+- `sources` lists what the content came from. A footnote whose label is the `id` of a source attributes one claim to it.
+- `generated` records who wrote the content and when it last changed. `verified` records who confirmed it.
+- A verification is **current** when it is at least as new as `generated.at`. Only current ones give the trust tier: human-reviewed for a `human:` actor, machine-confirmed for any other actor, unverified without one.
+- An absent `status` means `stable`. An unknown value is not stable, and a reader shows it as written.
+- `superseded_by` names the concept that replaces a deprecated one.
+- Content is stale from `stale_after` on. Stale means that someone must check it again, not that it is false. A value that does not parse never counts as fresh.
 
-## Links
+# Links and paths
 
-- Bundle-absolute (`/tables/x.md`, from the bundle root). Recommended, because it survives file moves.
-- Relative (`x.md`, `../d/x.md`).
-- A link asserts a relationship, and the surrounding prose carries its meaning. Studio tolerates broken links. See [OKF Parsing](../architecture/okf-parsing.md) for resolution.
+Links and path fields resolve in the same way. A value with a scheme is a URL. A value that starts with `/` starts at the bundle root. Any other value starts at the directory of its file. Values are percent-encoded and case-sensitive. A reader does not open anything outside the bundle root.
 
-## Reserved files
+The path fields are `resource`, `sources[].resource`, `superseded_by`, `computation`, `executor.resource` and `attester.resource`. A link or a path field that leads to a concept is an edge of the graph. A link to something that does not exist is not an error.
 
-- **`index.md`**: a directory listing for progressive disclosure. It carries no frontmatter, except the bundle-root `index.md`, which may declare `okf_version`.
-- **`log.md`**: dated change history, newest first, ISO `YYYY-MM-DD` headings.
+# Attested computations
 
-## Versioning
+A concept with the type `Attested Computation` holds the approved way to compute a value. `runtime` is required. The computation is the file named in `computation`, else the first code block in the section `Computation`. An agent supplies values for `parameters` and does not write the computation. A reader does not call a value attested when `runtime` or `attester` is missing. The [example](attested-computation-example.md) shows the whole contract, and [OKF Parsing](../architecture/okf-parsing.md) describes what Studio checks.
 
-`okf_version` is a `<major>.<minor>` string (e.g. `"0.1"`), declared only in the bundle-root `index.md`. Minor versions are backward-compatible.
+# Conformance
+
+A bundle conforms when every frontmatter block is a valid YAML mapping and every `index.md` and `log.md` follows its rules. Everything else is advice. A reader never refuses a bundle because of unknown types or keys, missing fields, broken links or missing index files. [Validation](../features/validation.md) shows both kinds of findings, and the [design principles](../product/principles.md) explain why Studio always opens the bundle.
+
+# Older bundles
+
+Bundles that declare an earlier version, or none, stay readable.
+
+| Older form | How Studio reads it |
+|---|---|
+| A path field without a leading `/`, written from the bundle root | From its own directory first, then from the root, with a warning that names the new form |
+| `timestamp` (0.1) | As the date of the last change when `generated.at` is absent |
+| A `# Citations` list (0.1) | As the sources when `sources` is absent |
+| A verification from before the last change | Kept as history. It no longer raises the trust tier |
+
+# Where Studio goes further
+
+- It skips build directories such as `node_modules` and `target`, and the paths in [`.okfignore`](../features/ignore-rules.md). The specification excludes only names that start with a dot.
+- It accepts `status: experimental`, which the [design-system profile](../features/design-system-rendering.md) uses for components that shipped and can still change.
+- It opens a bundle that lives in a `.okf` directory. That directory is then the bundle root.

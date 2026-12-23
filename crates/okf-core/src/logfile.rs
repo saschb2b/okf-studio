@@ -1,7 +1,7 @@
 //! `log.md` parsing into dated entries, in file order (newest first as written).
 //!
 //! Splits the root `log.md` on `## ` headings — the date is taken verbatim,
-//! even when not ISO `YYYY-MM-DD` (validation warns separately). Each heading's
+//! even when not ISO `YYYY-MM-DD` (validation reports it). Each heading's
 //! following non-empty lines are collected as raw-markdown entries.
 
 use crate::model::LogEntry;

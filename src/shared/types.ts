@@ -2,7 +2,8 @@
 // The Rust core serializes these as camelCase JSON across the IPC boundary.
 
 export type Confidence = "confident" | "candidate";
-export type EntryKind = "concept" | "directory";
+/** `file` is anything else in the bundle, such as a query or a script. */
+export type EntryKind = "concept" | "directory" | "file";
 export type IssueLevel = "error" | "warning";
 
 export interface BundleRoot {
@@ -15,11 +16,10 @@ export interface BundleRoot {
   types: string[];
 }
 
-// --- OKF v0.2 provenance, trust and lifecycle -------------------------------
+// --- Provenance, trust and lifecycle (OKF section 5) --------------------------
 //
-// v0.1 answered "what does an agent need to know?". v0.2 adds "should the agent
-// believe it, and is it still true?". These mirror the promoted fields in
-// crates/okf-core/src/model.rs.
+// These fields let a reader decide whether to believe a concept and whether it
+// still holds.
 
 /** Where a claim came from, and how credible that origin is (spec 5.1). */
 export interface Source {
@@ -30,8 +30,10 @@ export interface Source {
   title: string | null;
   /** Authority, in the actor convention. */
   author: string | null;
-  /** Adoption and liveness, over the concept's usageWindow. */
+  /** Adoption and liveness, over the usage window. */
   usageCount: number | null;
+  /** The period of this usageCount. It replaces the concept's own window. */
+  usageWindow: UsageWindow | null;
   /** Recency of the source, distinct from when the concept was written. */
   lastModified: string | null;
 }
@@ -42,24 +44,36 @@ export interface UsageWindow {
 }
 
 /**
- * An identity: `<producer>/<version>` for agents and tools, `human:<id>` for a
- * person, `process:<id>` for automation (spec 7).
+ * Who wrote the content, and when it last changed. `by` is an actor:
+ * `<producer>/<version>` for a tool, and `<scheme>:<id>` for anyone else, such as
+ * `human:<id>` for a person (spec 7).
  */
 export interface Attribution {
   by: string;
   at: string | null;
 }
 
-/**
- * `experimental` is ODSF's, not OKF's. ODSF v0.2 makes OKF's set normative and
- * keeps it as a profile extension, because design systems ship components that
- * are neither drafts nor stable.
- */
-export type ConceptStatus = "draft" | "stable" | "experimental" | "deprecated";
+/** One event in which someone confirmed the content (spec 5.2). */
+export interface Verification {
+  by: string;
+  at: string;
+  /** Whether the event is as new as the content it confirms (spec 5.3). */
+  current: boolean;
+}
+
+/** A frontmatter value that leads to something inside the bundle (spec 6.2). */
+export interface PathField {
+  /** The key, such as `superseded_by`, `executor.resource` or `sources[0].resource`. */
+  field: string;
+  /** What the value resolves to, relative to the bundle root. */
+  path: string;
+  /** Present when the target is a concept. */
+  conceptId: string | null;
+}
 
 /**
- * How much to believe a concept, derived from `verified` (spec 5.3). Ordered
- * lowest to highest.
+ * How much to believe a concept, derived from the current verifications (spec
+ * 5.3). Ordered lowest to highest.
  */
 export type TrustTier = "unverified" | "machine-confirmed" | "human-reviewed";
 
@@ -92,25 +106,37 @@ export interface Concept {
   title: string;
   description: string;
   tags: string[];
-  /**
-   * v0.1's authored-at. Read it through `authoredAt()` rather than directly, so
-   * the `generated.at` fallback applies.
-   */
+  /** v0.1's field for when the content was written. `changedAt` falls back to it. */
   timestamp: string | null;
+  /** When the content last changed in a meaningful way, as written. */
+  changedAt: string | null;
   resource: string | null;
   sources: Source[];
+  /** The period of every `usageCount` in `sources`. */
   usageWindow: UsageWindow | null;
   generated: Attribution | null;
-  verified: Attribution[];
-  status: ConceptStatus;
+  /** Everyone who confirmed it, whether or not the event is still current. */
+  verified: Verification[];
+  /**
+   * `draft`, `stable`, `deprecated`, ODSF's `experimental`, or an unknown value
+   * as its author wrote it. Absent in the file means `stable`.
+   */
+  status: string;
+  /** What replaces a deprecated concept, as written. `pathFields` says where it leads. */
+  supersededBy: string | null;
+  /** When the content must be checked again, as written. */
   staleAfter: string | null;
+  /** `staleAfter` in milliseconds since 1970, or null when it is not a timestamp. */
+  staleAt: number | null;
   /** Present on a `type: Attested Computation` concept. */
   computation: ComputationContract | null;
   extra: Record<string, unknown>;
   body: string;
+  /** Concepts that this one leads to, from its body and from its path fields. */
   links: string[];
   externalLinks: string[];
   brokenLinks: string[];
+  pathFields: PathField[];
   citedBy: string[];
   degree: number;
 }
@@ -141,7 +167,6 @@ export type ContractError =
   | { reason: "notAComputation" }
   | { reason: "missingRuntime" }
   | { reason: "noComputation" }
-  | { reason: "ambiguousComputation" }
   | { reason: "unreadableComputation"; detail: string };
 
 export interface Attestation {
@@ -218,8 +243,13 @@ export interface LogEntry {
 }
 
 export interface Issue {
-  conceptId: string | null;
+  /** The rule behind the finding, such as `broken-link`. The names are stable. */
+  code: string;
   level: IssueLevel;
+  /** The file, relative to the bundle root. */
+  path: string;
+  /** Present when the file is a concept. */
+  conceptId: string | null;
   message: string;
 }
 
@@ -363,6 +393,10 @@ export interface ProfileReport {
 export interface Bundle {
   root: string;
   name: string;
+  /** What the bundle covers and when to use it. */
+  description: string | null;
+  /** An SPDX expression, or the path of a license file in the bundle. */
+  license: string | null;
   okfVersion: string | null;
   /** ODSF profile version from the root index, if the bundle declares one. */
   odsfVersion: string | null;
@@ -371,6 +405,11 @@ export interface Bundle {
   concepts: Concept[];
   indexes: IndexNode[];
   log: LogEntry[];
+  /**
+   * Files and directories that a text in the bundle links to and that are not
+   * concepts. They tell a link to a file apart from a broken one.
+   */
+  linkedFiles: string[];
   issues: Issue[];
   confidence: Confidence;
 }

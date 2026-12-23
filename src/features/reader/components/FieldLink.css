@@ -1,0 +1,12 @@
+/* A control of its own and not a link inside a sentence, so it has to reach the
+   24px target size by itself. */
+.field-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 24px;
+}
+
+.field-text {
+  overflow-wrap: anywhere;
+}

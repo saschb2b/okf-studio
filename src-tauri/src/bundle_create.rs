@@ -1,11 +1,12 @@
 //! Static bundle generation. A form's inputs become
-//! a small, conformant OKF v0.1 bundle on disk: a root `index.md` declaring
-//! `okf_version`, a dated `log.md`, the user's first concept, and (optionally)
+//! a small, conformant OKF bundle on disk: a root `index.md` with the bundle
+//! metadata, a dated `log.md`, the user's first concept, and (optionally)
 //! a starter guide concept cross-linked with it so the graph starts connected.
 //! The tree is written atomically (temp dir + rename, never over an existing
 //! folder) and self-checked with `okf-core` before it is handed back. See
 //! docs/features/create-bundle.md.
 
+use crate::bundle_projection::markdown_link_label;
 use serde::Deserialize;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -47,6 +48,10 @@ fn validate_bundle_directory_name(requested: &str) -> Result<String, String> {
     Ok(requested.to_string())
 }
 
+/// The version of the format that the starter files follow.
+const OKF_VERSION: &str = "0.3";
+/// Who wrote the starter text, in the actor form of OKF.
+const AUTHOR: &str = concat!("okf-studio/", env!("CARGO_PKG_VERSION"));
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_DESCRIPTION_CHARS: usize = 400;
 const MAX_TYPE_CHARS: usize = 64;
@@ -163,62 +168,127 @@ fn generate_files(input: &CreateBundleInput) -> Result<Vec<GeneratedFile>, Strin
         }
     };
     let slug = slugify(&concept_title);
-    let concept_rel = format!("concepts/{slug}.md");
     let now = iso_timestamp()?;
     let today = &now[..10];
 
-    let mut index = format!(
-        "---\nokf_version: \"0.1\"\n---\n\n# {title}\n\n{body}\n\n# Concepts\n* [{concept_title}](concepts/{slug}.md) - The starting point of this bundle.\n",
-        body = if description.is_empty() {
-            "A new OKF bundle, created with OKF Studio.".to_string()
-        } else {
-            description.clone()
-        },
+    let concept_label = markdown_link_label(&concept_title);
+    let concept_type = yaml_string(&concept_type);
+    let concept_title = yaml_string(&concept_title);
+    let generated = format!("generated: {{ by: \"{AUTHOR}\", at: \"{now}\" }}");
+
+    let mut metadata = format!(
+        "okf_version: \"{OKF_VERSION}\"\ntitle: {}\n",
+        yaml_string(&title)
     );
+    let intro = if description.is_empty() {
+        "A new OKF bundle, created with OKF Studio."
+    } else {
+        metadata.push_str(&format!("description: {}\n", yaml_string(&description)));
+        &description
+    };
+    let mut index = format!(
+        "\
+---
+{metadata}---
+
+# {title}
+
+{intro}
+
+# Concepts
+
+* [{concept_label}](concepts/{slug}.md) - The starting point of this bundle.
+"
+    );
+    let mut concept = format!(
+        "\
+---
+type: {concept_type}
+title: {concept_title}
+description: The starting point of this bundle.
+{generated}
+---
+
+# Notes
+
+Start writing here: replace this section with the knowledge this concept holds.
+Give each fact its sharpest form - a table for field-by-field facts, a list for
+an enumeration, plain prose for meaning and reasoning.
+"
+    );
+    let mut log = format!(
+        "\
+# Log
+
+## {today}
+
+* **Creation**: Created \"{title}\" with OKF Studio's new-bundle starter: this log, a root index, and [{concept_label}](concepts/{slug}.md)"
+    );
+
+    let mut files = Vec::new();
     if input.include_guide {
         index.push_str(
-            "\n# Guide\n* [Working in this bundle](guide/working-in-this-bundle.md) - How to grow this bundle and keep it conformant.\n",
-        );
-    }
+            "
+# Guide
 
-    let mut concept = format!(
-        "---\ntype: {concept_type}\ntitle: {concept_title_yaml}\ndescription: \"The starting point of this bundle.\"\ntimestamp: {now}\n---\n\n# Notes\n\nStart writing here: replace this section with the knowledge this concept holds.\nGive each fact its sharpest form - a table for field-by-field facts, a list for\nan enumeration, plain prose for meaning and reasoning.\n",
-        concept_title_yaml = yaml_string(&concept_title),
-    );
-    if input.include_guide {
+* [Working in this bundle](guide/working-in-this-bundle.md) - How to add concepts, link them, and keep this bundle conformant.
+",
+        );
         concept.push_str(
-            "\nNew to OKF? [Working in this bundle](/guide/working-in-this-bundle.md) explains\nhow to add concepts and keep the bundle conformant.\n",
+            "
+New to OKF? [Working in this bundle](../guide/working-in-this-bundle.md) explains
+how to add concepts and keep the bundle conformant.
+",
         );
-    }
-
-    let mut files = vec![
-        GeneratedFile { path: "index.md".to_string(), content: index },
-        GeneratedFile {
-            path: "log.md".to_string(),
-            content: format!(
-                "# Log\n\n## {today}\n* **Creation**: Created \"{title}\" with OKF Studio's new-bundle starter: this log, a root index, and [{concept_title}](concepts/{slug}.md){guide_note}.\n",
-                guide_note = if input.include_guide {
-                    " plus the working guide"
-                } else {
-                    ""
-                },
-            ),
-        },
-    ];
-
-    if input.include_guide {
+        log.push_str(" plus the working guide");
         files.push(GeneratedFile {
             path: "guide/working-in-this-bundle.md".to_string(),
             content: format!(
-                "---\ntype: Guide\ntitle: \"Working in this bundle\"\ndescription: \"How to add concepts, link them, and keep this bundle conformant.\"\ntimestamp: {now}\n---\n\nThis bundle follows the Open Knowledge Format (OKF v0.1): a folder of markdown\nfiles where every concept carries YAML frontmatter with a non-empty `type`.\nThat is the one hard rule - everything else is convention that keeps the\nbundle pleasant to read and traverse.\n\n# Growing the bundle\n\n- **Add a concept**: create a `.md` file (its path is its identity), start it\n  with frontmatter (`type` required; `title`, `description`, and a `timestamp`\n  recommended), and write structural markdown below.\n- **Link concepts**: a markdown link to another concept file, like\n  [{concept_title}](/{concept_rel}), is a graph edge. Name the relationship in\n  the surrounding prose.\n- **Keep the index current**: list new concepts in `index.md` so a reader can navigate by descending from the root.\n- **Log meaningful changes**: append a dated entry to `log.md`, newest first.\n- **One fact, one place**: link to a concept instead of restating it.\n\n# Reserved files\n\n`index.md` and `log.md` are navigation and history, never concepts - only the\nroot `index.md` carries frontmatter (its `okf_version`).\n",
+                "\
+---
+type: Guide
+title: Working in this bundle
+description: How to add concepts, link them, and keep this bundle conformant.
+{generated}
+---
+
+This bundle follows the Open Knowledge Format (OKF) {OKF_VERSION}: a folder of
+Markdown files with YAML frontmatter. A file is a concept when its frontmatter
+has a `type`. No other key is required.
+
+# Growing the bundle
+
+- **Add a concept**: create a `.md` file. Its path is its identity. Start it with
+  frontmatter that has a `type`, a `title` and a `description`, and write the
+  knowledge below.
+- **Say who wrote it**: `generated` holds the author and the time of the last
+  change. Write yourself as `human:` and a name, so readers can tell your text
+  from generated text.
+- **Link concepts**: a Markdown link to another concept file, like
+  [{concept_label}](../concepts/{slug}.md), is an edge of the graph. Say in the
+  text how the two relate.
+- **Keep the index current**: list new concepts in `index.md` so a reader can
+  start at the root.
+- **Log changes**: add a dated entry to `log.md`, with the newest date first.
+- **One fact, one place**: link to a concept instead of repeating it.
+
+# Reserved files
+
+`index.md` and `log.md` hold navigation and history. They are never concepts, and
+only the `index.md` in the root has frontmatter.
+"
             ),
         });
     }
+    log.push_str(".\n");
 
-    files.push(GeneratedFile {
-        path: concept_rel,
-        content: concept,
-    });
+    for (path, content) in [
+        ("index.md".to_string(), index),
+        ("log.md".to_string(), log),
+        (format!("concepts/{slug}.md"), concept),
+    ] {
+        files.push(GeneratedFile { path, content });
+    }
     Ok(files)
 }
 
@@ -245,19 +315,9 @@ fn bounded_line(value: &str, max_chars: usize) -> String {
         .to_string()
 }
 
-/// Quote a scalar so it round-trips identically under real YAML parsers AND
-/// okf-core's tolerant frontmatter reader (which strips outer quotes without
-/// unescaping): pick the quote the value doesn't contain, and never emit
-/// escape sequences. A value holding both quote kinds trades its double
-/// quotes for singles — a rare, visible mutation over a silent misparse.
+/// Quote a value for YAML, where a JSON string is a double-quoted scalar.
 fn yaml_string(value: &str) -> String {
-    if !value.contains('"') {
-        return format!("\"{value}\"");
-    }
-    if !value.contains('\'') {
-        return format!("'{value}'");
-    }
-    format!("\"{}\"", value.replace('"', "'"))
+    serde_json::Value::from(value).to_string()
 }
 
 /// Lowercase alphanumeric slug with single dashes; falls back to "concept".
@@ -338,10 +398,13 @@ mod tests {
 
         let bundle = okf_core::read_bundle(&created);
         assert_eq!(bundle.concepts.len(), 2);
-        assert!(bundle
-            .issues
-            .iter()
-            .all(|issue| issue.level != okf_core::IssueLevel::Error));
+        assert_eq!(bundle.issues, []);
+        assert_eq!(bundle.okf_version.as_deref(), Some(OKF_VERSION));
+        assert_eq!(bundle.name, "Team Knowledge");
+        assert_eq!(
+            bundle.description.as_deref(),
+            Some("What the team knows, as connected concepts.")
+        );
         // The guide links the first concept and the concept links back, so
         // the starter graph is connected (no orphan warning on day one).
         let guide = bundle
@@ -360,6 +423,9 @@ mod tests {
             .iter()
             .any(|link| link == "guide/working-in-this-bundle"));
         assert_eq!(welcome.concept_type, "Note");
+        let author = welcome.generated.as_ref().expect("author");
+        assert_eq!(author.by, AUTHOR);
+        assert!(author.at.as_deref().is_some_and(|at| at.ends_with('Z')));
 
         let log = std::fs::read_to_string(created.join("log.md")).expect("log");
         assert!(log.starts_with("# Log\n\n## 2"));
@@ -379,6 +445,7 @@ mod tests {
         .expect("bundle created");
         let bundle = okf_core::read_bundle(&created);
         assert_eq!(bundle.concepts.len(), 1);
+        assert_eq!(bundle.issues, []);
         assert!(!created.join("guide").exists());
         let _ = std::fs::remove_dir_all(&parent);
     }
@@ -404,6 +471,8 @@ mod tests {
         let created = create_bundle(
             &parent,
             &CreateBundleInput {
+                title: "Sam's \"plans\" [2027]: draft".to_string(),
+                description: "Notes: C:\\plans #1".to_string(),
                 first_concept_title: "  Ship it: \"Q3\" plan!  ".to_string(),
                 first_concept_type: String::new(),
                 ..input()
@@ -411,6 +480,9 @@ mod tests {
         )
         .expect("bundle created");
         let bundle = okf_core::read_bundle(&created);
+        assert_eq!(bundle.issues, []);
+        assert_eq!(bundle.name, "Sam's \"plans\" [2027]: draft");
+        assert_eq!(bundle.description.as_deref(), Some("Notes: C:\\plans #1"));
         let concept = bundle
             .concepts
             .iter()

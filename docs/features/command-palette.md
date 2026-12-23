@@ -1,7 +1,7 @@
 ---
 type: Feature
 title: Command Palette
-description: A global launcher (Ctrl/Cmd + K or /) that jumps to any concept, searches body text, and runs quick actions: keyboard-only, grouped results.
+description: "A global launcher (Ctrl/Cmd + K or /) that jumps to any concept, searches body text, and runs quick actions: keyboard-only, grouped results."
 tags: [feature, palette, launcher, navigation, keyboard, search]
 generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T01:36:00Z }
 ---

@@ -12,7 +12,8 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::event::ModifyKind;
+use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -41,27 +42,22 @@ struct ActiveWatch {
 #[derive(Default)]
 pub struct WatchState(Mutex<Option<ActiveWatch>>);
 
-/// Whether an event's paths are relevant enough to trigger a reload. We keep
-/// changes to `.md` files (and structural changes like directory create/remove,
-/// where the path may have no extension) and drop pure noise inside ignored
-/// dirs.
-fn is_relevant(root: &Path, paths: &[PathBuf]) -> bool {
+/// Whether an event can change what Studio shows. That is the case for a change
+/// to a page, and for any file that appears, disappears or gets another name,
+/// because a link or a path field can lead to it.
+fn is_relevant(root: &Path, event: &Event) -> bool {
+    let changes_the_tree = matches!(
+        event.kind,
+        EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_))
+    );
     let ignore = okf_core::ignore::IgnoreMatcher::load(root);
-    paths.iter().any(|p| {
-        let is_directory = p.is_dir();
-        if p.file_name().and_then(|name| name.to_str()) != Some(".okfignore")
-            && ignore.is_ignored(p, is_directory)
-        {
-            return false;
+    event.paths.iter().any(|path| {
+        if path.file_name().is_some_and(|name| name == ".okfignore") {
+            return true;
         }
-        match p.extension().and_then(|e| e.to_str()) {
-            // Markdown changes always matter.
-            Some("md") => true,
-            // No extension: likely a directory add/remove (structural change).
-            None => true,
-            // Other files (assets, lockfiles, editor temp files) are noise.
-            Some(_) => false,
-        }
+        // A path without an extension is likely a directory.
+        let is_page = path.extension().is_none_or(|extension| extension == "md");
+        (is_page || changes_the_tree) && !ignore.is_ignored(path, path.is_dir())
     })
 }
 
@@ -164,7 +160,7 @@ fn debounce_loop(
 /// Maps a single raw notify result to whether it should count toward an emit.
 fn consume(root: &Path, res: notify::Result<Event>) -> bool {
     match res {
-        Ok(event) => is_relevant(root, &event.paths),
+        Ok(event) => is_relevant(root, &event),
         Err(err) => {
             eprintln!("[watch] notify error: {err}");
             false
@@ -186,6 +182,7 @@ fn emit(app: &AppHandle, folder: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use notify::event::{CreateKind, DataChange, RemoveKind};
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -200,15 +197,22 @@ mod tests {
         fs::write(root.join(".okfignore"), "private/**\n!private/public.md\n")
             .expect("ignore rules");
 
-        assert!(!is_relevant(
-            &root,
-            &[root.join("private").join("secret.md")]
-        ));
-        assert!(is_relevant(
-            &root,
-            &[root.join("private").join("public.md")]
-        ));
-        assert!(is_relevant(&root, &[root.join(".okfignore")]));
+        let edited = EventKind::Modify(ModifyKind::Data(DataChange::Content));
+        let relevant =
+            |kind, path: &str| is_relevant(&root, &Event::new(kind).add_path(root.join(path)));
+        assert!(!relevant(edited, "private/secret.md"));
+        assert!(relevant(edited, "private/public.md"));
+        assert!(relevant(edited, ".okfignore"));
+
+        // The content of an asset is not shown, but links depend on its presence.
+        assert!(!relevant(edited, "sql/revenue.sql"));
+        let created = EventKind::Create(CreateKind::File);
+        let removed = EventKind::Remove(RemoveKind::File);
+        for kind in [created, removed] {
+            assert!(relevant(kind, "sql/revenue.sql"));
+            assert!(!relevant(kind, "private/revenue.sql"));
+            assert!(!relevant(kind, ".page.md.swp"));
+        }
 
         fs::remove_dir_all(root).expect("cleanup");
     }

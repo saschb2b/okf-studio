@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Bundle, Concept } from "@/shared/types.ts";
 import { conceptExamples, exampleKind } from "@/shared/odsf.ts";
 import type { ExampleKind } from "@/shared/odsf.ts";
-import { resolveAssetHref } from "@/shared/render/markdown.ts";
+import { assetPath } from "@/shared/links.ts";
 import { readAsset } from "@/shared/ipc.ts";
 import "./ExamplePreview.css";
 
@@ -32,7 +32,7 @@ const KIND_LABEL: Record<ExampleKind, string> = {
 
 /** Replace each `<link rel="stylesheet">` with the stylesheet's text inlined as
  *  a `<style>`, resolved relative to the asset. A missing sheet is dropped. */
-async function inlineStylesheets(html: string, assetPath: string, root: string): Promise<string> {
+async function inlineStylesheets(html: string, from: string, root: string): Promise<string> {
   const links = [...html.matchAll(/<link\b[^>]*>/gi)].filter((m) =>
     /rel\s*=\s*["']?stylesheet/i.test(m[0]),
   );
@@ -40,7 +40,7 @@ async function inlineStylesheets(html: string, assetPath: string, root: string):
   for (const m of links) {
     const hrefMatch = /href\s*=\s*["']([^"']+)["']/i.exec(m[0]);
     if (!hrefMatch) continue;
-    const rel = resolveAssetHref(hrefMatch[1], assetPath);
+    const rel = assetPath(hrefMatch[1], from);
     const css = rel ? await readAsset(root, rel) : null;
     out = out.replace(m[0], css != null ? `<style>${css}</style>` : "");
   }
@@ -53,11 +53,11 @@ async function inlineStylesheets(html: string, assetPath: string, root: string):
 function exampleAssetPaths(concept: Concept): string[] {
   const paths = new Set<string>();
   for (const ex of conceptExamples(concept)) {
-    const p = resolveAssetHref(ex, concept.id);
+    const p = assetPath(ex, concept.id);
     if (p && /\.(html|css)$/i.test(p)) paths.add(p);
   }
   for (const m of concept.body.matchAll(/\]\(([^)\s#]+\.(?:html|css))\)/gi)) {
-    const p = resolveAssetHref(m[1], concept.id);
+    const p = assetPath(m[1], concept.id);
     if (p) paths.add(p);
   }
   return [...paths];

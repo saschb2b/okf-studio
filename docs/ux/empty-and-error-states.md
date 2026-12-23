@@ -1,9 +1,9 @@
 ---
 type: UX Flow
 title: Empty and Error States
-description: Every no-content, loading, and failure state: what it shows and how to recover.
+description: "Every no-content, loading, and failure state: what it shows and how to recover."
 tags: [ux, flow, errors, empty-states]
-generated: { by: codex/gpt-6.3-astra, at: 2026-12-15T10:58:00Z }
+generated: { by: claude/opus-5.6, at: 2026-12-23T05:06:00Z }
 ---
 
 # Stance
@@ -20,7 +20,8 @@ Report, never refuse. Like the [tolerant-consumer principle](../product/principl
 
 # Malformed or broken content
 
-- **Conformance error / malformed frontmatter.** A concept missing a non-empty `type` or with an unparseable frontmatter block still renders, flagged through [Validation](../features/validation.md). This is the [tolerant-consumer principle](../product/principles.md) in action.
+- **Malformed frontmatter.** A page whose frontmatter is not valid YAML still renders with the keys that Studio can recognize. [Validation](../features/validation.md) reports it. This is the [tolerant-consumer principle](../product/principles.md) in action.
+- **A Markdown file without a `type`.** OKF does not count it as a concept, so it has no page, no graph node and no search result. Validation lists it with the reason, and the rest of the bundle opens as usual.
 - **Broken cross-link.** Clicking a link whose target doesn't resolve does not error. The [reader](../features/concept-reader.md) styles it as unresolved and says the target is missing. The [parser](../architecture/okf-parsing.md) tolerates broken links by design.
 
 # Failures

@@ -169,17 +169,17 @@ describe("OKF Studio navigation features", () => {
 
     const search = screen.getByRole("searchbox", { name: /search and filter/i });
 
-    // Matches exist (the Revenue cluster) but none are index entries → the
-    // tree explains itself and offers the launcher.
-    await fillText(user, search, "Revenue");
+    // Matches exist (the on-call runbooks), but no index leads to their folder →
+    // the tree explains itself and offers the launcher.
+    await fillText(user, search, "On-call");
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent(/none are listed in this index/i);
     await user.click(screen.getByRole("button", { name: /open full search/i }));
     // The launcher opens seeded with the sidebar's query, results ready.
     const combo = await screen.findByRole("combobox");
-    expect(combo).toHaveValue("Revenue");
+    expect(combo).toHaveValue("On-call");
     expect(
-      await screen.findAllByRole("option", { name: /revenue/i }),
+      await screen.findAllByRole("option", { name: /on-call/i }),
     ).not.toHaveLength(0);
     await user.keyboard("{Escape}");
 
@@ -191,6 +191,26 @@ describe("OKF Studio navigation features", () => {
     expect(
       screen.queryByRole("button", { name: /open full search/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lists a file in an index without offering to open it", async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp();
+    await openBundle(user);
+
+    await user.click(screen.getByRole("treeitem", { name: /^metrics\// }));
+    const row = await screen.findByRole("treeitem", { name: "Recognized revenue query" });
+    expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveAttribute("title", expect.stringContaining("File in this bundle"));
+
+    const home = container.querySelector<HTMLElement>(".folder-home")!;
+    const card = within(home).getByRole("button", { name: /^Recognized revenue query/ });
+    expect(card).toHaveAttribute("aria-disabled", "true");
+
+    for (const closed of [row, card]) {
+      await user.click(closed);
+      expect(within(home).getByRole("heading", { level: 1, name: "Metrics" })).toBeInTheDocument();
+    }
   });
 
   it("lands on the root folder home, showing its index.md prose and entry cards", async () => {

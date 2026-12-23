@@ -1,7 +1,7 @@
 ---
 type: Guideline
 title: Dark-first, never flat black
-description: Build on near-black surfaces with defined edges, not pure #000.
+description: "Build on near-black surfaces with defined edges, not pure #000."
 tags: [guidelines, color, dark]
 status: stable
 generated: { by: claude/unrecorded, at: 2026-07-01T16:31:45Z }
